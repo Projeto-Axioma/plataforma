@@ -12,10 +12,13 @@ services:
     environment:
       NEXT_TELEMETRY_DISABLED: "1"
       WATCHPACK_POLLING: "true"
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5001}
     volumes:
       - .:/app
       - axioma_web_node_modules:/app/node_modules
       - axioma_web_next:/app/.next
+    depends_on:
+      - api
     restart: unless-stopped
 
   web-prod:
@@ -25,12 +28,13 @@ services:
       dockerfile: Dockerfile
       target: runner
     ports:
-      - "127.0.0.1:${WEB_PROD_PORT:-5001}:5000"
+      - "127.0.0.1:${WEB_PROD_PORT:-5002}:5000"
     env_file:
       - path: .env.local
         required: false
     environment:
       NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5001}
     restart: unless-stopped
 
   db:
@@ -50,22 +54,40 @@ services:
       retries: 5
     restart: unless-stopped
 
-  # Fase 2: descomentar quando criarmos api/ (FastAPI + uv)
-  # api:
-  #   build:
-  #     context: ./api
-  #     dockerfile: Dockerfile
-  #   ports:
-  #     - "127.0.0.1:${API_PORT:-8000}:8000"
-  #   env_file:
-  #     - path: .env.local
-  #       required: false
-  #   depends_on:
-  #     db:
-  #       condition: service_healthy
-  #   restart: unless-stopped
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+      target: dev
+    ports:
+      - "127.0.0.1:${API_PORT:-5001}:5001"
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      APP_ENV: development
+      DEV_AUTH_BYPASS: "true"
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-axioma}:${POSTGRES_PASSWORD:-axioma_dev_password}@db:5432/${POSTGRES_DB:-axioma_dev}
+      ALLOWED_ORIGINS: http://localhost:5000,http://127.0.0.1:5000
+      FRONTEND_URL: http://localhost:5000
+      UPLOAD_DIR: /app/storage
+    volumes:
+      - ./api:/app
+      - axioma_api_venv:/app/.venv
+      - axioma_uploads:/app/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/health')\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
 
 volumes:
   axioma_pgdata:
   axioma_web_node_modules:
   axioma_web_next:
+  axioma_api_venv:
+  axioma_uploads:

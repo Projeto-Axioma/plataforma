@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
+import AuthLoginPanel from "@/components/AuthLoginPanel";
 import Footer from "@/components/Footer";
 import { EDITION_CONFIG } from "@/config/edition";
 
@@ -9,31 +11,13 @@ export const metadata: Metadata = {
     "Acesso à área de estudantes, candidatos, equipe, coordenação e supervisão do Projeto Axioma no IMPA Tech.",
 };
 
-const ACCESS_PROFILES = [
-  {
-    id: "equipe",
-    eyebrow: "Login institucional",
-    title: "Equipe, coordenação e supervisão",
-    description:
-      "Acesso com Google OAuth vinculado ao e-mail institucional (@impatech.edu.br) para chamada presencial, notas, tarefas, horas de extensão e dashboards.",
-    actionLabel: "Entrar com Google",
-    buttonHint: "Disponível na Fase 2",
-  },
-  {
-    id: "estudantes",
-    eyebrow: "Conta da plataforma",
-    title: "Estudantes e candidatos",
-    description:
-      "Acesso para inscrição no processo seletivo, confirmação de matrícula, consulta individual de notas e frequência, materiais da turma e check-in por QR.",
-    actionLabel: "Acessar área do aluno",
-    buttonHint: "Disponível na Fase 2",
-  },
-];
-
 export default function EntrarPage() {
   return (
     <>
-      <main id="conteudo-principal" className="flex-1 bg-background px-4 py-12 text-text sm:px-6 lg:py-20">
+      <main
+        id="conteudo-principal"
+        className="flex-1 bg-background px-4 py-12 text-text sm:px-6 lg:py-20"
+      >
         <div className="mx-auto max-w-4xl">
           <Link
             href="/"
@@ -50,42 +34,20 @@ export default function EntrarPage() {
             Acesso à plataforma
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-text/80 sm:text-lg">
-            As áreas internas e de alunos serão ativadas na{" "}
-            <strong className="font-semibold text-secondary">Fase 2</strong>,
-            junto com a API em FastAPI, o banco PostgreSQL e a autenticação
-            institucional do IMPA Tech.
+            Entre com sua conta para acompanhar o processo seletivo, acessar a
+            área do aluno ou operar as frentes da equipe no IMPA Tech.
           </p>
 
-          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
-            {ACCESS_PROFILES.map((profile) => (
-              <section
-                key={profile.id}
-                className="flex flex-col justify-between rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm sm:p-7"
-              >
-                <div>
-                  <p className="font-mono text-xs font-medium uppercase tracking-wider text-primary">
-                    {profile.eyebrow}
-                  </p>
-                  <h2 className="mt-2 font-display text-xl font-bold text-secondary">
-                    {profile.title}
-                  </h2>
-                  <p className="mt-3 text-sm leading-relaxed text-text/80 sm:text-base">
-                    {profile.description}
-                  </p>
+          <div className="mt-10">
+            <Suspense
+              fallback={
+                <div className="rounded-2xl border border-secondary/15 bg-surface p-6 text-sm text-secondary/75">
+                  Carregando opções de acesso...
                 </div>
-
-                <div className="mt-6 border-t border-secondary/10 pt-5">
-                  <button
-                    type="button"
-                    disabled
-                    aria-disabled="true"
-                    className="w-full cursor-not-allowed rounded-lg border border-secondary/20 bg-background px-4 py-2.5 text-sm font-semibold text-secondary/65"
-                  >
-                    {profile.actionLabel} · {profile.buttonHint}
-                  </button>
-                </div>
-              </section>
-            ))}
+              }
+            >
+              <AuthLoginPanel />
+            </Suspense>
           </div>
 
           <p className="mt-8 text-sm text-text/75">

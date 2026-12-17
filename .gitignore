@@ -46,3 +46,11 @@ next-env.d.ts
 /.agents/skills/github-actions-templates
 /.agents/skills/mcp-builder
 /.agents/skills/postgres-best-practices
+
+# python / fastapi (api/)
+api/.venv/
+api/storage/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/

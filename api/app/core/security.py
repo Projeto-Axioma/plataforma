@@ -1,0 +1,94 @@
+import hashlib
+import secrets
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerifyMismatchError
+
+from app.core.config import Settings
+from app.models.user import UserRole
+
+_password_hasher = PasswordHasher()
+
+
+def ensure_utc(dt: datetime) -> datetime:
+    """Normaliza datetimes naive (ex.: SQLite em testes) para UTC aware."""
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
+def hash_password(plain_password: str) -> str:
+    return _password_hasher.hash(plain_password)
+
+
+def verify_password(plain_password: str, password_hash: str) -> bool:
+    try:
+        return _password_hasher.verify(password_hash, plain_password)
+    except (VerifyMismatchError, InvalidHashError):
+        return False
+
+
+def create_access_token(user_id: UUID, role: UserRole, settings: Settings) -> str:
+    now = datetime.now(UTC)
+    payload: dict[str, Any] = {
+        "sub": str(user_id),
+        "role": role.value,
+        "type": "session",
+        "iss": "axioma-api",
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(minutes=settings.jwt_expire_minutes)).timestamp()),
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+def decode_access_token(token: str, settings: Settings) -> dict[str, Any] | None:
+    try:
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret_key,
+            algorithms=[settings.jwt_algorithm],
+            issuer="axioma-api",
+        )
+    except jwt.PyJWTError:
+        return None
+    if payload.get("type") != "session" or not payload.get("sub"):
+        return None
+    return payload
+
+
+def generate_reset_token() -> tuple[str, str]:
+    raw_token = secrets.token_urlsafe(32)
+    return raw_token, hash_reset_token(raw_token)
+
+
+def hash_reset_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def create_oauth_state(settings: Settings) -> str:
+    now = datetime.now(UTC)
+    payload: dict[str, Any] = {
+        "nonce": secrets.token_urlsafe(16),
+        "type": "oauth_state",
+        "iss": "axioma-api",
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(minutes=10)).timestamp()),
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+def verify_oauth_state(state: str, settings: Settings) -> bool:
+    try:
+        payload = jwt.decode(
+            state,
+            settings.jwt_secret_key,
+            algorithms=[settings.jwt_algorithm],
+            issuer="axioma-api",
+        )
+    except jwt.PyJWTError:
+        return False
+    return payload.get("type") == "oauth_state"

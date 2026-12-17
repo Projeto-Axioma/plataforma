@@ -1,0 +1,335 @@
+from datetime import date, datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import EmailStr, Field, field_validator, model_validator
+
+from app.models.selection import (
+    ApplicationStatus,
+    CourseModality,
+    DocumentReviewStatus,
+    EnrollmentDocType,
+    ExamAttemptStatus,
+    GradeLevel,
+    SchoolType,
+)
+from app.models.user import UserRole
+from app.schemas.admin import EditionPublic
+from app.schemas.common import StrictORMResponse, StrictSchema
+
+REQUIRED_OPTION_KEYS = ("A", "B", "C", "D", "E")
+
+
+def _clean_optional_str(value: object) -> object:
+    if isinstance(value, str):
+        stripped = value.strip()
+        return stripped or None
+    return value
+
+
+def _validate_options_dict(value: dict[str, str]) -> dict[str, str]:
+    normalized: dict[str, str] = {}
+    for key in REQUIRED_OPTION_KEYS:
+        raw = value.get(key) or value.get(key.lower())
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError(f"A alternativa {key} deve estar preenchida.")
+        normalized[key] = raw.strip()
+    if set(value.keys()) - set(REQUIRED_OPTION_KEYS) - {k.lower() for k in REQUIRED_OPTION_KEYS}:
+        raise ValueError("Use apenas as alternativas A, B, C, D e E.")
+    return normalized
+
+
+class CoursePublic(StrictORMResponse):
+    id: UUID
+    edition_id: UUID
+    slug: str
+    name: str
+    modality: CourseModality
+    capacity: int
+    is_active: bool
+
+
+class SelectionCurrentResponse(StrictSchema):
+    edition: EditionPublic
+    courses: list[CoursePublic]
+    published_questions_count: int
+    total_exam_points: float
+
+
+class ApplicationCreateRequest(StrictSchema):
+    modality: CourseModality
+    is_returning_student: bool = False
+    first_choice_course_id: UUID | None = None
+    second_choice_course_id: UUID | None = None
+    school_name: str = Field(min_length=2, max_length=180)
+    school_type: SchoolType
+    grade_level: GradeLevel
+    birth_date: date
+    guardian_name: str | None = Field(default=None, max_length=180)
+    guardian_email: EmailStr | None = None
+    previous_edition_note: str | None = Field(default=None, max_length=240)
+
+    @field_validator("school_name", mode="before")
+    @classmethod
+    def strip_school_name(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("guardian_name", "previous_edition_note", mode="before")
+    @classmethod
+    def clean_optional_texts(cls, value: object) -> object:
+        return _clean_optional_str(value)
+
+    @field_validator("guardian_email", mode="before")
+    @classmethod
+    def normalize_guardian_email(cls, value: object) -> object:
+        cleaned = _clean_optional_str(value)
+        return cleaned.lower() if isinstance(cleaned, str) else cleaned
+
+    @model_validator(mode="after")
+    def validate_business_rules(self) -> "ApplicationCreateRequest":
+        today = date.today()
+        if self.birth_date > today:
+            raise ValueError("Data de nascimento não pode estar no futuro.")
+
+        age = (
+            today.year
+            - self.birth_date.year
+            - ((today.month, today.day) < (self.birth_date.month, self.birth_date.day))
+        )
+        if age < 10 or age > 35:
+            raise ValueError("Informe uma data de nascimento compatível com o projeto.")
+
+        if age < 18:
+            if not self.guardian_name or len(self.guardian_name) < 2:
+                raise ValueError(
+                    "Candidatos menores de 18 anos devem informar o nome completo do responsável."
+                )
+            if not self.guardian_email:
+                raise ValueError(
+                    "Candidatos menores de 18 anos devem informar o e-mail do responsável."
+                )
+
+        if self.modality == CourseModality.EXTENSIVO:
+            if self.first_choice_course_id is None or self.second_choice_course_id is None:
+                raise ValueError(
+                    "Nos cursos extensivos, selecione obrigatoriamente 1ª e 2ª opção."
+                )
+            if self.first_choice_course_id == self.second_choice_course_id:
+                raise ValueError(
+                    "A 1ª e a 2ª opção do curso extensivo devem ser diferentes."
+                )
+
+        return self
+
+
+class ApplicationResponse(StrictORMResponse):
+    id: UUID
+    edition_id: UUID
+    user_id: UUID
+    modality: CourseModality
+    is_returning_student: bool
+    first_choice_course_id: UUID | None
+    second_choice_course_id: UUID | None
+    assigned_course_id: UUID | None
+    first_choice_name: str | None = None
+    second_choice_name: str | None = None
+    assigned_course_name: str | None = None
+    school_name: str
+    school_type: SchoolType
+    grade_level: GradeLevel
+    birth_date: date
+    guardian_name: str | None
+    guardian_email: EmailStr | None
+    previous_edition_note: str | None
+    status: ApplicationStatus
+    exam_score: float | None
+    ranking_position: int | None
+    admin_notes: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ApplicationMeResponse(StrictSchema):
+    application: ApplicationResponse | None = None
+
+
+class AdminApplicationItemResponse(ApplicationResponse):
+    user_name: str
+    user_email: EmailStr
+    user_role: UserRole
+    approved_docs_count: int = 0
+    total_docs_count: int = 0
+
+
+class AdminApplicationsListResponse(StrictSchema):
+    total: int
+    items: list[AdminApplicationItemResponse] = Field(default_factory=list)
+
+
+class AdminEditionUpdateRequest(StrictSchema):
+    status: str | None = Field(default=None, min_length=2, max_length=32)
+    registration_open: bool | None = None
+    exam_open: bool | None = None
+    exam_duration_minutes: int | None = Field(default=None, ge=10, le=360)
+
+
+class AdminApplicationUpdateRequest(StrictSchema):
+    status: ApplicationStatus | None = None
+    assigned_course_id: UUID | None = None
+    admin_notes: str | None = Field(default=None, max_length=500)
+
+    @field_validator("admin_notes", mode="before")
+    @classmethod
+    def clean_admin_notes(cls, value: object) -> object:
+        return _clean_optional_str(value)
+
+
+class RankingRunRequest(StrictSchema):
+    include_ties_at_cutoff: bool = True
+
+
+class RankingRunResponse(StrictSchema):
+    convocados_minicurso: int
+    convocados_extensivo: int
+    lista_espera: int
+    ties_included: int
+    course_allocations: dict[str, int]
+
+
+class CandidateExamQuestionResponse(StrictORMResponse):
+    id: UUID
+    order_index: int
+    statement: str
+    options_json: dict[str, str]
+    points: float
+    is_annulled: bool
+
+
+class AdminExamQuestionResponse(CandidateExamQuestionResponse):
+    edition_id: UUID
+    correct_option: str
+    is_published: bool
+    created_at: datetime
+
+
+class AdminExamQuestionUpdateResponse(AdminExamQuestionResponse):
+    regraded_attempts: int = 0
+
+
+class ExamQuestionCreateRequest(StrictSchema):
+    order_index: int = Field(ge=1, le=200)
+    statement: str = Field(min_length=5, max_length=4000)
+    options_json: dict[str, str]
+    correct_option: Literal["A", "B", "C", "D", "E"]
+    points: float = Field(default=1.0, gt=0.0, le=100.0)
+    is_published: bool = True
+
+    @field_validator("statement", mode="before")
+    @classmethod
+    def strip_statement(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("options_json")
+    @classmethod
+    def validate_options(cls, value: dict[str, str]) -> dict[str, str]:
+        return _validate_options_dict(value)
+
+
+class ExamQuestionUpdateRequest(StrictSchema):
+    order_index: int | None = Field(default=None, ge=1, le=200)
+    statement: str | None = Field(default=None, min_length=5, max_length=4000)
+    options_json: dict[str, str] | None = None
+    correct_option: Literal["A", "B", "C", "D", "E"] | None = None
+    points: float | None = Field(default=None, gt=0.0, le=100.0)
+    is_annulled: bool | None = None
+    is_published: bool | None = None
+
+    @field_validator("statement", mode="before")
+    @classmethod
+    def strip_statement(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("options_json")
+    @classmethod
+    def validate_options(cls, value: dict[str, str] | None) -> dict[str, str] | None:
+        if value is None:
+            return None
+        return _validate_options_dict(value)
+
+
+class ExamAnswerPublic(StrictORMResponse):
+    question_id: UUID
+    selected_option: str
+    updated_at: datetime
+
+
+class ExamAttemptPublic(StrictORMResponse):
+    id: UUID
+    application_id: UUID
+    edition_id: UUID
+    started_at: datetime
+    expires_at: datetime
+    submitted_at: datetime | None
+    status: ExamAttemptStatus
+    score: float | None
+
+
+class ExamAttemptStateResponse(StrictSchema):
+    attempt: ExamAttemptPublic | None = None
+    questions: list[CandidateExamQuestionResponse] = Field(default_factory=list)
+    answers: list[ExamAnswerPublic] = Field(default_factory=list)
+    max_score: float = 0.0
+    remaining_seconds: int = 0
+
+
+class SaveExamAnswerRequest(StrictSchema):
+    selected_option: Literal["A", "B", "C", "D", "E"]
+
+
+class EnrollmentDocumentResponse(StrictORMResponse):
+    id: UUID
+    application_id: UUID
+    doc_type: EnrollmentDocType
+    original_filename: str
+    content_type: str
+    size_bytes: int
+    review_status: DocumentReviewStatus
+    review_note: str | None
+    reviewed_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class EnrollmentMeResponse(StrictSchema):
+    application: ApplicationResponse | None = None
+    required_doc_types: list[EnrollmentDocType]
+    documents: list[EnrollmentDocumentResponse]
+
+
+class AdminEnrollmentItemResponse(StrictSchema):
+    application: AdminApplicationItemResponse
+    documents: list[EnrollmentDocumentResponse]
+    ready_to_confirm: bool
+
+
+class AdminEnrollmentsListResponse(StrictSchema):
+    total: int
+    items: list[AdminEnrollmentItemResponse] = Field(default_factory=list)
+
+
+class ReviewDocumentRequest(StrictSchema):
+    review_status: Literal["aprovado", "pendencia_correcao", "recusado"]
+    review_note: str | None = Field(default=None, max_length=400)
+
+    @field_validator("review_note", mode="before")
+    @classmethod
+    def clean_note(cls, value: object) -> object:
+        return _clean_optional_str(value)
+
+    @model_validator(mode="after")
+    def require_note_on_rejection(self) -> "ReviewDocumentRequest":
+        if self.review_status in ("pendencia_correcao", "recusado") and not self.review_note:
+            raise ValueError(
+                "Informe o motivo ou instrução de correção ao sinalizar pendência ou recusa."
+            )
+        return self
