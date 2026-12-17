@@ -43,10 +43,10 @@ const SLIDES: CarouselSlide[] = [
   {
     kind: "photo",
     id: "foto-campus-maravalley",
-    eyebrow: "Ambiente universitário",
-    title: "Integração direta com o IMPA Tech",
+    eyebrow: "Campus Porto Maravalley",
+    title: "Vivência no IMPA Tech",
     description:
-      "Encontros gratuitos no campus do IMPA Tech no Rio de Janeiro, aproximando estudantes de escolas públicas e privadas da graduação.",
+      "Os sábados acontecem no campus do IMPA Tech no Rio de Janeiro — um ambiente universitário aberto que recebe gratuitamente estudantes de escolas públicas e privadas.",
     mediaSlot: MEDIA_SLOTS_BY_ID["carousel-2"],
     ctaLabel: "Ver elegibilidade",
     ctaHref: "#para-quem",
@@ -214,11 +214,10 @@ export default function FeaturedCarousel() {
             >
               <span
                 aria-hidden="true"
-                className={`h-1.5 w-1.5 rounded-full ${
-                  isPaused || prefersReducedMotion
+                className={`h-1.5 w-1.5 rounded-full ${isPaused || prefersReducedMotion
                     ? "bg-dados"
                     : "bg-computacao"
-                }`}
+                  }`}
               />
               {isPaused || prefersReducedMotion ? "Retomar" : "Pausar"}
             </button>
@@ -231,8 +230,9 @@ export default function FeaturedCarousel() {
               <div className="lg:col-span-7">
                 <EditorialMediaFrame
                   slot={currentSlide.mediaSlot}
-                  aspectClass="aspect-[16/10]"
+                  aspectClass="aspect-[4/3]"
                   sizes="(max-width: 1024px) 100vw, 55vw"
+                  compact
                 />
               </div>
 
@@ -346,11 +346,10 @@ export default function FeaturedCarousel() {
                   onClick={() => setActiveIndex(index)}
                   aria-label={`Ir para slide ${index + 1}: ${slide.title}`}
                   aria-current={isActive ? "true" : undefined}
-                  className={`rounded-full border px-3 py-1 font-mono text-xs font-medium transition-colors ${
-                    isActive
+                  className={`rounded-full border px-3 py-1 font-mono text-xs font-medium transition-colors ${isActive
                       ? "border-secondary bg-secondary text-white"
                       : "border-secondary/20 bg-surface text-secondary hover:border-primary"
-                  }`}
+                    }`}
                 >
                   {String(index + 1).padStart(2, "0")}
                 </button>

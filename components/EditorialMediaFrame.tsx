@@ -25,19 +25,14 @@ export default function EditorialMediaFrame({
         className={`relative w-full overflow-hidden rounded-2xl border border-secondary/15 bg-surface shadow-sm ${aspectClass}`}
       >
         {slot.src ? (
-          <>
-            <Image
-              src={slot.src}
-              alt={slot.alt}
-              fill
-              sizes={sizes}
-              priority={priority}
-              className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-            />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-secondary/85 via-secondary/40 to-transparent p-4 text-white">
-              <p className="font-display text-sm font-semibold">{slot.title}</p>
-            </div>
-          </>
+          <Image
+            src={slot.src}
+            alt={slot.alt}
+            fill
+            sizes={sizes}
+            priority={priority}
+            className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+          />
         ) : (
           <div className="relative flex h-full w-full flex-col justify-between overflow-hidden p-5 sm:p-6">
             <div
@@ -74,7 +69,13 @@ export default function EditorialMediaFrame({
           </div>
         )}
       </div>
-      <figcaption className="sr-only">{slot.alt}</figcaption>
+      {slot.src && !compact ? (
+        <figcaption className="mt-2.5 text-xs leading-relaxed text-secondary/75">
+          {slot.title}
+        </figcaption>
+      ) : (
+        <figcaption className="sr-only">{slot.alt}</figcaption>
+      )}
     </figure>
   );
 }

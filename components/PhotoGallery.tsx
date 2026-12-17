@@ -16,8 +16,8 @@ export default function PhotoGallery() {
             Registros das turmas e atividades
           </h2>
           <p className="mt-3 text-base leading-relaxed text-text/80">
-            Espaços reservados para as fotografias autorizadas dos encontros,
-            oficinas e encerramentos de ciclo.
+            Momentos das aulas presenciais, discussões no quadro, apresentações
+            finais e encerramentos de semestre no IMPA Tech.
           </p>
         </div>
 
@@ -25,7 +25,7 @@ export default function PhotoGallery() {
           <div className="lg:col-span-7">
             <EditorialMediaFrame
               slot={MEDIA_SLOTS_BY_ID["gallery-1"]}
-              aspectClass="aspect-[16/10]"
+              aspectClass="aspect-[4/3]"
               sizes="(max-width: 1024px) 100vw, 58vw"
             />
           </div>
@@ -33,7 +33,7 @@ export default function PhotoGallery() {
           <div className="lg:col-span-5">
             <EditorialMediaFrame
               slot={MEDIA_SLOTS_BY_ID["gallery-2"]}
-              aspectClass="aspect-[16/10] lg:aspect-[10/9]"
+              aspectClass="aspect-square lg:aspect-[10/9]"
               sizes="(max-width: 1024px) 100vw, 40vw"
             />
           </div>
@@ -41,7 +41,7 @@ export default function PhotoGallery() {
           <div className="lg:col-span-6">
             <EditorialMediaFrame
               slot={MEDIA_SLOTS_BY_ID["gallery-3"]}
-              aspectClass="aspect-[16/9]"
+              aspectClass="aspect-[3/2]"
               sizes="(max-width: 1024px) 100vw, 48vw"
             />
           </div>
@@ -49,16 +49,11 @@ export default function PhotoGallery() {
           <div className="lg:col-span-6">
             <EditorialMediaFrame
               slot={MEDIA_SLOTS_BY_ID["gallery-4"]}
-              aspectClass="aspect-[16/9]"
+              aspectClass="aspect-[3/2]"
               sizes="(max-width: 1024px) 100vw, 48vw"
             />
           </div>
         </div>
-
-        <p className="mt-6 font-mono text-xs text-secondary/70">
-          Fotos autorizadas previstas para Fotos_Site/ (Drive) →
-          public/images/galeria/ e config/media.ts.
-        </p>
       </div>
     </section>
   );

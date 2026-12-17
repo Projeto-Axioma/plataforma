@@ -70,8 +70,8 @@ export default function About() {
         <div className="lg:col-span-5">
           <EditorialMediaFrame
             slot={MEDIA_SLOTS_BY_ID.about}
-            aspectClass="aspect-[4/3] lg:aspect-[5/6]"
-            sizes="(max-width: 1024px) 100vw, 40vw"
+            aspectClass="aspect-[3/2]"
+            sizes="(max-width: 1024px) 100vw, 42vw"
           />
         </div>
       </div>

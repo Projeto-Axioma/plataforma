@@ -60,7 +60,7 @@ export default function Hero() {
           </dl>
         </div>
 
-        <div className="relative lg:col-span-5">
+        <div className="relative mx-auto w-full max-w-md lg:col-span-5 lg:max-w-none">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -bottom-5 -right-5 hidden h-28 w-28 rounded-tl-full bg-alternative/75 sm:block"
@@ -68,9 +68,10 @@ export default function Hero() {
           <div className="relative">
             <EditorialMediaFrame
               slot={MEDIA_SLOTS_BY_ID.hero}
-              aspectClass="aspect-[4/3] lg:aspect-[5/6]"
+              aspectClass="aspect-[3/4]"
               sizes="(max-width: 1024px) 100vw, 40vw"
               priority
+              compact
             />
           </div>
         </div>
