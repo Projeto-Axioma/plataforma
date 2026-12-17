@@ -1,0 +1,105 @@
+name: Deploy Vercel
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Ambiente de deploy na Vercel"
+        required: true
+        default: "preview"
+        type: choice
+        options:
+          - preview
+          - production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vercel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Build & Deploy (Vercel)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: >
+      github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - name: Verify Vercel secrets
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "::error::Configure VERCEL_TOKEN, VERCEL_ORG_ID e VERCEL_PROJECT_ID em Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Pull Vercel environment (Preview)
+        if: >
+          (github.event_name == 'pull_request') ||
+          (github.event_name == 'workflow_dispatch' && inputs.environment == 'preview')
+        run: vercel pull --yes --environment=preview
+
+      - name: Pull Vercel environment (Production)
+        if: >
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')
+        run: vercel pull --yes --environment=production
+
+      - name: Build for Vercel (Preview)
+        if: >
+          (github.event_name == 'pull_request') ||
+          (github.event_name == 'workflow_dispatch' && inputs.environment == 'preview')
+        run: vercel build
+
+      - name: Build for Vercel (Production)
+        if: >
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')
+        run: vercel build --prod
+
+      - name: Deploy prebuilt artifact (Preview)
+        id: deploy_preview
+        if: >
+          (github.event_name == 'pull_request') ||
+          (github.event_name == 'workflow_dispatch' && inputs.environment == 'preview')
+        run: |
+          URL=$(vercel deploy --prebuilt)
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "### Preview Deploy (Vercel)" >> "$GITHUB_STEP_SUMMARY"
+          echo "$URL" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy prebuilt artifact (Production)
+        id: deploy_prod
+        if: >
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')
+        run: |
+          URL=$(vercel deploy --prebuilt --prod)
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "### Production Deploy (Vercel)" >> "$GITHUB_STEP_SUMMARY"
+          echo "$URL" >> "$GITHUB_STEP_SUMMARY"

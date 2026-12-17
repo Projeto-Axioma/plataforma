@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local agent skill symlinks
+/.agents/skills/docker-expert
+/.agents/skills/fastapi-pro
+/.agents/skills/github-actions-templates
+/.agents/skills/mcp-builder
+/.agents/skills/postgres-best-practices

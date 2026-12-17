@@ -1,0 +1,19 @@
+{
+  "exclude": [
+    "agent-reach",
+    "diagnosing-superpowers",
+    "exploratory-data-analysis",
+    "find-skills",
+    "ml-best-practices",
+    "networkx",
+    "notebook-guidance",
+    "omabuntu",
+    "scientific-visualization",
+    "scientific-writing",
+    "sympy",
+    "system-diagnostics",
+    "transformers",
+    "vercel-react-native-skills",
+    "writing-skills"
+  ]
+}

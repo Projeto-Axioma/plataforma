@@ -1,19 +1,35 @@
-/* Importação do Tailwind v4 */
 @import "tailwindcss";
 
-/* Configurações do tema (substitui o antigo tailwind.config.js) */
-@theme {
-  --font-sans: Arial, sans-serif;
+@theme inline {
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-dm-mono), ui-monospace, monospace;
+}
 
-  /* Cores do projeto */
+@theme {
   --color-primary: #519cab;
-  --color-navbar: #315E7D;
   --color-secondary: #335c67;
   --color-alternative: #c3e7f1;
   --color-matematica: #c3e7f1;
-  --color-computacao: #4f957d;
+  --color-computacao: #4f957e;
   --color-dados: #e09f3e;
   --color-fisica: #9e2a2b;
   --color-background: #efebe3;
-  --color-text: #000;
+  --color-surface: #f8f5ef;
+  --color-text: #142227;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }

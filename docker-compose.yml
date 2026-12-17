@@ -1,0 +1,71 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: dev
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5000}:5000"
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      NEXT_TELEMETRY_DISABLED: "1"
+      WATCHPACK_POLLING: "true"
+    volumes:
+      - .:/app
+      - axioma_web_node_modules:/app/node_modules
+      - axioma_web_next:/app/.next
+    restart: unless-stopped
+
+  web-prod:
+    profiles: ["prod"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+    ports:
+      - "127.0.0.1:${WEB_PROD_PORT:-5001}:5000"
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      NEXT_TELEMETRY_DISABLED: "1"
+    restart: unless-stopped
+
+  db:
+    image: postgres:17-alpine
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-axioma_dev}
+      POSTGRES_USER: ${POSTGRES_USER:-axioma}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-axioma_dev_password}
+    volumes:
+      - axioma_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-axioma} -d ${POSTGRES_DB:-axioma_dev}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Fase 2: descomentar quando criarmos api/ (FastAPI + uv)
+  # api:
+  #   build:
+  #     context: ./api
+  #     dockerfile: Dockerfile
+  #   ports:
+  #     - "127.0.0.1:${API_PORT:-8000}:8000"
+  #   env_file:
+  #     - path: .env.local
+  #       required: false
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
+  #   restart: unless-stopped
+
+volumes:
+  axioma_pgdata:
+  axioma_web_node_modules:
+  axioma_web_next:

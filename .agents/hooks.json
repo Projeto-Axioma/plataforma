@@ -1,0 +1,30 @@
+{
+  "eslint-autofix": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c 'import json,os,subprocess,sys; d=json.load(sys.stdin); p=d.get(\"toolCall\",{}).get(\"args\",{}).get(\"Path\",\"\"); cwd=d.get(\"cwd\") or \"..\"; p.endswith((\".ts\",\".tsx\",\".js\",\".jsx\",\".mjs\")) and os.path.isfile(p) and subprocess.run([\"npx\",\"eslint\",\"--fix\",p], cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False); print(\"{}\")'",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  },
+  "protect-sensitive-files": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c 'import json,os,sys; d=json.load(sys.stdin); p=os.path.basename(d.get(\"toolCall\",{}).get(\"args\",{}).get(\"Path\",\"\")); blocked={\".env\",\".env.local\",\".env.production\",\"credentials.json\",\"token.json\",\"secrets.yaml\",\"package-lock.json\",\"uv.lock\"}; print(json.dumps({\"decision\":\"deny\",\"reason\":f\"Blocked direct edit to {p}\"}) if p in blocked or p.startswith(\".env.\") else json.dumps({\"decision\":\"allow\"}))'",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,72 +1,69 @@
-import { CardProps } from '@/types'
+import { EDITION_CONFIG } from "@/config/edition";
 
-const cards: Omit<CardProps, 'icon'>[] = [
+const ITEMS = [
   {
-    title: 'Aos sábados',
-    description: 'As aulas acontecem toda semana aos sábados, das 8h às 12h.',
-    accentColor: 'var(--color-primary)',
+    number: "01",
+    title: "Aos sábados",
+    description: `As aulas acontecem semanalmente aos sábados durante o semestre letivo. ${EDITION_CONFIG.scheduleSummary}.`,
   },
   {
-    title: 'No IMPA Tech',
+    number: "02",
+    title: "No IMPA Tech",
+    description: `Atividades presenciais no Porto Maravalley (${EDITION_CONFIG.location.street}), integrando estudantes do ensino médio ao ambiente universitário no Rio de Janeiro.`,
+  },
+  {
+    number: "03",
+    title: "Aulas gratuitas",
     description:
-      'Presencial no Porto Maravalley — Av. Prof. Pereira Reis, 76, Santo Cristo, Rio de Janeiro.',
-    accentColor: 'var(--color-secondary)',
+      "Participação integralmente gratuita para todos os alunos selecionados. O transporte até o campus fica sob responsabilidade individual.",
   },
   {
-    title: 'Aulas gratuitas',
+    number: "04",
+    title: "Conteúdo universitário",
     description:
-      'Sem nenhum custo para o aluno. O transporte até o campus é responsabilidade individual.',
-    accentColor: 'var(--color-matematica)',
+      "As turmas partem de minicursos introdutórios independentes e avançam para cursos extensivos estruturados com foco em rigor e demonstrações.",
   },
-  {
-    title: 'Conteúdo universitário',
-    description:
-      'As aulas partem de tópicos independentes e avançam para conteúdo estruturado e interconectado.',
-    accentColor: 'var(--color-computacao)',
-  },
-]
+];
 
 export default function HowItWorks() {
   return (
     <section
-      className="px-6 py-20 bg-white"
+      id="como-funciona"
+      className="border-b border-secondary/15 bg-surface px-4 py-16 sm:px-6 lg:py-24"
     >
-      <div className="max-w-4xl mx-auto">
-        <h2
-          className="text-3xl font-bold mb-12 text-secondary"
-        >
-          Como funciona
-        </h2>
+      <div className="mx-auto max-w-6xl">
+        <div className="max-w-2xl">
+          <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
+            02 / Como funciona
+          </p>
+          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-secondary sm:text-4xl">
+            Rotina presencial, ritmo universitário
+          </h2>
+          <p className="mt-4 text-base leading-relaxed text-text/80">
+            Cada encontro equilibra exposição teórica, resolução guiada de
+            problemas e acompanhamento próximo dos monitores da graduação.
+          </p>
+        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          {cards.map((card) => (
-              <div
-                key={card.title}
-                className="rounded-xl p-8 border bg-white shadow-sm"
-                style={{
-                  borderColor: card.accentColor,
-                }}
-              >
-              <div className="flex items-center gap-3 mb-3">
-                <span
-                  className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                  style={{ backgroundColor: card.accentColor }}
-                />
-                <h3
-                  className="text-xl font-bold text-secondary"
-                >
-                  {card.title}
-                </h3>
-              </div>
-              <p
-                className="text-base leading-relaxed text-text"
-              >
-                {card.description}
+        <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
+          {ITEMS.map((item) => (
+            <article
+              key={item.number}
+              className="rounded-2xl border border-secondary/15 bg-background p-6 sm:p-7"
+            >
+              <span className="font-mono text-xs font-medium text-primary">
+                {item.number}
+              </span>
+              <h3 className="mt-3 font-display text-xl font-bold text-secondary">
+                {item.title}
+              </h3>
+              <p className="mt-2.5 text-base leading-relaxed text-text/80">
+                {item.description}
               </p>
-            </div>
+            </article>
           ))}
         </div>
       </div>
     </section>
-  )
+  );
 }

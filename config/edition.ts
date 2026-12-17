@@ -1,0 +1,28 @@
+import type { EditionConfig } from "@/types";
+
+export const EDITION_CONFIG: EditionConfig = {
+  editionLabel: "Ciclo 2027.1",
+  registrationStatus: "em_breve",
+  registrationBadge: "Inscrições 2027.1 em breve",
+  scheduleSummary:
+    "Encontros aos sábados · horário oficial de 2027.1 a confirmar",
+  vacanciesSummary: "Vagas definidas a cada edição",
+  vacanciesDetail:
+    "O número de vagas por modalidade, o horário exato e o calendário são publicados na abertura de cada ciclo semestral.",
+  email: "projeto.axioma@impatech.edu.br",
+  impaTechUrl: "https://impatech.edu.br",
+  location: {
+    institution: "IMPA Tech",
+    campus: "Porto Maravalley",
+    street: "Av. Prof. Pereira Reis, 76",
+    neighborhood: "Santo Cristo — Porto Maravalley",
+    cityState: "Rio de Janeiro, RJ",
+    mapsUrl:
+      "https://www.google.com/maps/search/?api=1&query=Av.+Prof.+Pereira+Reis,+76,+Santo+Cristo,+Rio+de+Janeiro",
+  },
+  coordination: {
+    orientation: "Profª Cilene Rodrigues",
+    scientificConsultancy: "Prof. Vinicius Ramos",
+  },
+  copyrightYear: 2026,
+};
