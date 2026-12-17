@@ -40,6 +40,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# credenciais temporárias do google-github-actions/auth
+gha-creds-*.json
+
 # local agent skill symlinks
 /.agents/skills/docker-expert
 /.agents/skills/fastapi-pro
