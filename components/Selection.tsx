@@ -5,7 +5,7 @@ const SELECTION_STEPS = [
     number: 1,
     title: "Inscrição online",
     description:
-      "Na abertura de cada ciclo, os estudantes preenchem o formulário de inscrição dentro do prazo divulgado pelo projeto e pelo IMPA Tech.",
+      "Na abertura do ciclo, os candidatos preenchem o formulário de inscrição — indicando 1ª e 2ª opção nos cursos extensivos — enquanto egressos podem solicitar reingresso em vagas adicionais.",
   },
   {
     number: 2,

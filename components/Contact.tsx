@@ -28,8 +28,8 @@ export default function Contact() {
               </h3>
               <p className="mt-3 text-sm leading-relaxed text-white/85 sm:text-base">
                 Questões sobre o edital, participação de estudantes ou
-                funcionamento das aulas presenciais são respondidas pelo nosso
-                e-mail oficial:
+                funcionamento das aulas presenciais são respondidas pelo e-mail
+                da coordenação de extensão do IMPA Tech:
               </p>
             </div>
 

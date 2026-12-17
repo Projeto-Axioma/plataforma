@@ -33,7 +33,7 @@ const SLIDES: CarouselSlide[] = [
       { label: "Minicursos temáticos", value: "19 módulos" },
     ],
     highlights: [
-      "Extensivos em Álgebra, Análise e Geometria para base estruturada.",
+      "Extensivos em Álgebra, Análise e Cálculo com Probabilidade para base estruturada.",
       "Minicursos cobrindo de Provas Matemáticas a Martingais e Planos Projetivos.",
       "Materiais organizados no repositório Projeto-Axioma/aulas.",
     ],

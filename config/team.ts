@@ -73,14 +73,14 @@ export const TEAM_MEMBERS: TeamMember[] = [
     accent: "secondary",
   },
   {
-    id: "prof-geometria",
-    name: "Docente — Geometria",
+    id: "prof-calculo-probabilidade",
+    name: "Docente — Cálculo com Probabilidade",
     role: "Curso Extensivo · A definir",
     group: "professores",
-    bio: "Espaço reservado para foto e apresentação do professor ou professora responsável pela frente de Geometria.",
+    bio: "Espaço reservado para foto e apresentação do professor ou professora responsável pela frente de Cálculo com Probabilidade.",
     photoSrc: null,
-    photoAlt: "Espaço reservado para retrato docente de Geometria.",
-    initials: "GE",
+    photoAlt: "Espaço reservado para retrato docente de Cálculo com Probabilidade.",
+    initials: "CP",
     accent: "computacao",
   },
   {
@@ -126,7 +126,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     bio: "Espaço reservado para apresentação de quem cuida da identidade visual, canais públicos e plataforma digital.",
     photoSrc: null,
     photoAlt: "Espaço reservado para retrato da equipe de comunicação e plataforma.",
-    initials: "CP",
+    initials: "PL",
     accent: "fisica",
   },
 ];

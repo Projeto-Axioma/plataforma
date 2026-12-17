@@ -5,11 +5,11 @@ export const EDITION_CONFIG: EditionConfig = {
   registrationStatus: "em_breve",
   registrationBadge: "Inscrições 2027.1 em breve",
   scheduleSummary:
-    "Encontros aos sábados · horário oficial de 2027.1 a confirmar",
-  vacanciesSummary: "Vagas definidas a cada edição",
+    "Encontros aos sábados, das 8h30 às 12h30 · previsão para o Ciclo 2027.1",
+  vacanciesSummary: "25 vagas em minicursos + 10 por curso extensivo",
   vacanciesDetail:
-    "O número de vagas por modalidade, o horário exato e o calendário são publicados na abertura de cada ciclo semestral.",
-  email: "projeto.axioma@impatech.edu.br",
+    "Previsão de 25 vagas nos minicursos e 10 vagas em cada curso extensivo (com indicação de 1ª e 2ª opção para equilíbrio das turmas), além de vagas adicionais para reingressantes. Datas e regras definitivas serão confirmadas na Chamada 2027.1.",
+  email: "extensao@impatech.edu.br",
   impaTechUrl: "https://impatech.edu.br",
   location: {
     institution: "IMPA Tech",

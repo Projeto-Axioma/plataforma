@@ -23,13 +23,13 @@ export const COURSES_CATALOG: CourseItem[] = [
     accent: "secondary",
   },
   {
-    slug: "geometria",
-    repoFolder: "Cursos_Extensivos/Cursos/Geometria",
-    title: "Geometria",
+    slug: "calculo-com-probabilidade",
+    repoFolder: "Cursos_Extensivos/Cursos/Calculo_com_Probabilidade",
+    title: "Cálculo com Probabilidade",
     modality: "extensivo",
-    area: "Geometria",
+    area: "Combinatória e Probabilidade",
     summary:
-      "Estudo aprofundado de propriedades métricas, transformações geométricas e argumentos sintéticos em nível universitário.",
+      "Introdução formal à probabilidade e combinatória até o Teorema Central do Limite, introduzindo conceitos de cálculo conforme o estudo exige.",
     accent: "computacao",
   },
 
