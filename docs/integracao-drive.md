@@ -1,6 +1,6 @@
 # Integração com o Google Drive
 
-O Drive do projeto segue a estrutura de [orientacoes-drive-nicholas.md](orientacoes-drive-nicholas.md). Por enquanto o site lê do Drive só as fotos públicas. Planilhas-espelho e envio de termos estão descritos no [planejamento](../planejamento.md) e ainda não têm código.
+O Drive do projeto segue a estrutura de [orientacoes-drive-nicholas.md](orientacoes-drive-nicholas.md). Este guia cobre especificamente a sincronização das **fotos públicas do site** a partir das pastas `Fotos_Site` via `npm run sync:fotos`. Além disso, a API da plataforma também já implementa o envio de documentos de matrícula, a sincronização de notas com o Google Sheets (documentada em `docs/deploy-nuvem.md`) e a importação dos perfis da equipe via Google Forms/Drive (`docs/perfis-equipe.md`). A conta de serviço usada aqui para as fotos públicas recebe acesso **somente leitura** apenas às pastas `Fotos_Site`, mantendo isolamento total de `01_Administrativo`.
 
 ## Fotos do site
 
@@ -11,7 +11,7 @@ Exemplo: `HERO_01 - aula de sábado.jpg` vai para o espaço `HERO_01`. Maiúscul
 O script recusa a foto, e o espaço fica com o arquivo que já está no repositório, quando:
 
 - o formato não é o da extensão de `targetPath` (hoje todos os espaços esperam JPEG);
-- o arquivo passa de 10 MB;
+- o arquivo passa de 5 MB;
 - o JPEG tem coordenadas de GPS nos metadados.
 
 Com duas fotos para o mesmo código, vale a modificada por último. Espaço com `src: null` fica de fora. Atalho do Drive não conta: a foto precisa estar dentro da pasta.
@@ -31,10 +31,13 @@ O repositório guarda uma cópia de reserva de cada foto em `public/images/galer
 ### Google Cloud
 
 1. Num projeto do Google Cloud da instituição, ativar a Google Drive API.
-2. Criar a conta de serviço da plataforma, sem papéis de IAM no projeto e sem chave JSON.
-3. Criar o pool e o provedor de Workload Identity Federation para o GitHub e liberar a conta de serviço só para este repositório:
+2. Criar a conta de serviço da plataforma (por exemplo, `axioma-site-fotos@<PROJECT_ID>.iam.gserviceaccount.com`), sem papéis de IAM no projeto e sem chave JSON.
+3. Exportar `PROJECT_ID` (ID do projeto no Google Cloud) e `SA_EMAIL` (e-mail da conta de serviço), criar o pool e o provedor de Workload Identity Federation para o GitHub e liberar a conta de serviço só para este repositório:
 
 ```bash
+export PROJECT_ID="<id-do-projeto-gcp>"
+export SA_EMAIL="<conta-de-servico>@${PROJECT_ID}.iam.gserviceaccount.com"
+
 gcloud iam workload-identity-pools create github \
   --project="$PROJECT_ID" --location=global --display-name="GitHub Actions"
 

@@ -38,7 +38,7 @@ const PUBLIC_DIR = path.join(ROOT, "public");
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
 const DEFAULT_API_BASE = "https://www.googleapis.com";
 const DEFAULT_TOKEN_URI = "https://oauth2.googleapis.com/token";
-const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_BYTES = 5 * 1024 * 1024;
 const FOLDER_ID = /^[A-Za-z0-9_-]{10,200}$/;
 const MIME_BY_EXTENSION: Record<string, string> = {
   ".jpg": "image/jpeg",
