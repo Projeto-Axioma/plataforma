@@ -5,7 +5,7 @@ A página `/equipe` mostra coordenação, professores, organização, fundadores
 ## Fluxo
 
 1. A pessoa responde ao formulário "Perfil na página Equipe do site do Projeto Axioma": nome, situação na equipe, funções, períodos, dois textos curtos, link opcional, duas fotos e a autorização de uso. O formulário exige login no Google porque recebe arquivos.
-2. Um ADM abre `/painel/equipe` e clica em **Importar respostas do formulário**. A API lê as respostas pela Forms API, baixa as fotos pelo Drive e grava tudo no PostgreSQL. As fotos são convertidas para JPEG com no máximo 1200 px no maior lado, sem EXIF (o GPS sai junto) e com a orientação corrigida.
+2. Um ADM abre `/painel/equipe` e clica em **Importar respostas do formulário**. A API lê as respostas pela Forms API, baixa as fotos pelo Drive e grava tudo no PostgreSQL. As fotos aceitas (até 5 MB e 16 megapixels na entrada) são convertidas para JPEG com no máximo 960 px no maior lado, sem EXIF (o GPS sai junto) e com a orientação corrigida.
    - E-mail sem perfil: cria um perfil **aguardando revisão**.
    - E-mail que já tem perfil: guarda a resposta como nova versão. O perfil não muda até um ADM clicar em **Aplicar esta versão**, depois de comparar o texto atual com o enviado.
    - Resposta já importada: é ignorada. Importar várias vezes não duplica nada.
@@ -98,7 +98,7 @@ A chave nunca entra no Git, nem em `.env` versionado. Sem `TEAM_FORM_ID`, o bot�
 
 ### Vercel (site)
 
-Nada novo. A página busca os perfis direto na API (`API_INTERNAL_URL` ou `NEXT_PUBLIC_API_URL`, a mesma regra do proxy em `next.config.ts`), e as fotos passam pelo proxy `/api/backend`, então o `next/image` as trata como imagens locais.
+Nada novo. A página busca os perfis direto na API (`API_INTERNAL_URL` ou `NEXT_PUBLIC_API_URL`, a mesma regra do proxy em `next.config.ts`), e as fotos passam diretamente pelo proxy `/api/backend` com `unoptimized`, já que a API entrega JPEGs otimizados (até 960 px) com cache imutável.
 
 ## Privacidade e pedidos de retirada
 

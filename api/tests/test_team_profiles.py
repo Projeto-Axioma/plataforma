@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 
+import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 from PIL import ExifTags, Image
@@ -16,15 +17,17 @@ from app.main import create_app
 from app.models.audit import AuditLog
 from app.models.team import TeamProfile, TeamProfileSubmission, TeamSection
 from app.models.user import UserRole
+from app.services import team_photos
 from app.services.seed import ensure_initial_data
 from app.services.team_form_import import (
     FORM_QUESTIONS,
     FormAnswer,
     FormResponse,
     FormSnapshot,
+    GoogleFormsSource,
     TeamFormError,
 )
-from app.services.team_photos import PhotoError, process_photo
+from app.services.team_photos import MAX_INPUT_BYTES, PhotoError, process_photo
 from app.services.team_profiles import (
     build_headline,
     normalize_periods,
@@ -426,3 +429,155 @@ async def test_manual_profile_photo_upload_and_removal_request(
     audit = await _audit_actions(db_session_factory)
     removal = next(entry for entry in audit if entry.action == "equipe.perfil_excluido")
     assert removal.metadata_json == {"slug": "profa-cilene-rodrigues"}
+
+
+def test_process_photo_enforces_size_pixel_bomb_limits_resize_and_icc_profile(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with pytest.raises(PhotoError, match="5 MB"):
+        process_photo(b"0" * (MAX_INPUT_BYTES + 1))
+
+    large_rgb = BytesIO()
+    Image.new("RGB", (1600, 1000), (10, 80, 120)).save(
+        large_rgb, format="JPEG", icc_profile=b"fake-rgb-icc"
+    )
+    resized = process_photo(large_rgb.getvalue())
+    assert (resized.width, resized.height) == (960, 600)
+    with Image.open(BytesIO(resized.data)) as img:
+        assert img.info.get("icc_profile") == b"fake-rgb-icc"
+
+    gray_buf = BytesIO()
+    Image.new("L", (40, 40), 128).save(gray_buf, format="JPEG", icc_profile=b"gray-icc")
+    gray_processed = process_photo(gray_buf.getvalue())
+    with Image.open(BytesIO(gray_processed.data)) as img:
+        assert img.mode == "RGB"
+        assert img.info.get("icc_profile") is None
+
+    monkeypatch.setattr(team_photos, "MAX_PIXELS", 500)
+    with pytest.raises(PhotoError, match="16 megapixels"):
+        process_photo(_png_bytes())
+
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 200)
+    with pytest.raises(PhotoError, match="16 megapixels"):
+        process_photo(_png_bytes())
+
+
+async def test_negative_consent_is_rejected(
+    team_client: AsyncClient,
+    fake_source: FakeFormSource,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    resp = _response(consent=False)
+    resp.answers[FORM_QUESTIONS["autorizacao"]] = FormAnswer(texts=["Não autorizo"])
+    fake_source.responses = [resp]
+    await _login(team_client, UserRole.ADM)
+
+    result = (await team_client.post("/api/v1/admin/equipe/importar")).json()
+    assert result["skipped_without_consent"] == 1
+    assert result["created_profiles"] == 0
+    async with db_session_factory() as session:
+        assert (await session.execute(select(TeamProfileSubmission))).first() is None
+        assert (await session.execute(select(TeamProfile))).first() is None
+
+
+async def test_apply_submission_guards_order_consent_and_photo_errors(
+    team_client: AsyncClient,
+    fake_source: FakeFormSource,
+) -> None:
+    t0 = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
+    t1 = t0 + timedelta(days=1)
+    t2 = t0 + timedelta(days=2)
+
+    fake_source.responses = [_response("resp-0", submitted_at=t0)]
+    await _login(team_client, UserRole.ADM)
+    await team_client.post("/api/v1/admin/equipe/importar")
+    profile_id = (await team_client.get("/api/v1/admin/equipe")).json()["items"][0]["id"]
+
+    # Importa uma versão intermediária (t1) e uma mais nova (t2) com foto faltante no Drive.
+    fake_source.responses = [
+        _response("resp-1", submitted_at=t1, bio_axioma="Versão intermediária"),
+        _response("resp-2", submitted_at=t2, bio_axioma="Versão mais recente", photo_id="foto-2"),
+    ]
+    await team_client.post("/api/v1/admin/equipe/importar")
+
+    detail = (await team_client.get(f"/api/v1/admin/equipe/{profile_id}")).json()
+    by_resp = {item["response_id"]: item for item in detail["submissions"]}
+    sub_old = by_resp["resp-1"]["id"]
+    sub_new = by_resp["resp-2"]["id"]
+
+    # Quando a foto falha, o envio continua pendente e o consentimento avança para t2.
+    partial = await team_client.post(f"/api/v1/admin/equipe/envios/{sub_new}/aplicar")
+    assert partial.status_code == 200, partial.text
+    partial_body = partial.json()
+    assert len(partial_body["photo_errors"]) == 1
+    assert partial_body["profile"]["axioma_bio"] == "Versão mais recente"
+    assert partial_body["profile"]["pending_submissions"] == 2
+    consent_after_t2 = partial_body["profile"]["consent_at"]
+
+    # Agora a foto está disponível: nova tentativa conclui a aplicação.
+    fake_source.files["foto-2"] = _png_bytes()
+    retried = await team_client.post(f"/api/v1/admin/equipe/envios/{sub_new}/aplicar")
+    assert retried.status_code == 200, retried.text
+    assert retried.json()["photo_errors"] == []
+    assert "foto_institucional" in retried.json()["changed_fields"]
+    assert retried.json()["profile"]["pending_submissions"] == 1
+
+    # Reaplicar envio já aplicado devolve 409.
+    already_applied = await team_client.post(f"/api/v1/admin/equipe/envios/{sub_new}/aplicar")
+    assert already_applied.status_code == 409
+
+    # Aplicar envio mais antigo (t1 < t2) devolve 409 e não retrocede consent_at.
+    older = await team_client.post(f"/api/v1/admin/equipe/envios/{sub_old}/aplicar")
+    assert older.status_code == 409
+    current_profile = (await team_client.get(f"/api/v1/admin/equipe/{profile_id}")).json()
+    assert current_profile["consent_at"] == consent_after_t2
+
+
+async def test_google_forms_source_wraps_http_errors_and_url_encodes_ids() -> None:
+    class DummyCreds:
+        valid = True
+        token = "fake-token"
+
+        def refresh(self, _request: object) -> None:
+            return None
+
+    seen_urls: list[str] = []
+
+    async def forbidden(request: httpx.Request) -> httpx.Response:
+        seen_urls.append(str(request.url))
+        return httpx.Response(403, json={"error": "forbidden"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(forbidden)) as client:
+        src_403 = GoogleFormsSource("form/1?x", DummyCreds(), client=client)
+        with pytest.raises(TeamFormError, match="não acessa o formulário"):
+            await src_403.fetch_snapshot()
+        assert "form%2F1%3Fx" in seen_urls[0]
+
+    async def server_error(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, text="err")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(server_error)) as client:
+        src_500 = GoogleFormsSource("form-1", DummyCreds(), client=client)
+        with pytest.raises(TeamFormError, match="erro 500"):
+            await src_500.fetch_snapshot()
+
+    async def connect_boom(request: httpx.Request) -> httpx.Response:
+        seen_urls.append(str(request.url))
+        raise httpx.ConnectError("boom", request=request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(connect_boom)) as client:
+        src_net = GoogleFormsSource("form-1", DummyCreds(), client=client)
+        with pytest.raises(TeamFormError, match="Falha de rede"):
+            await src_net.fetch_snapshot()
+        with pytest.raises(TeamFormError, match="Falha de rede"):
+            await src_net.download_file("file/2#y")
+        assert "file%2F2%23y" in seen_urls[-1]
+
+    async def drive_404(request: httpx.Request) -> httpx.Response:
+        seen_urls.append(str(request.url))
+        return httpx.Response(404, text="not found")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(drive_404)) as client:
+        src_drive_404 = GoogleFormsSource("form-1", DummyCreds(), client=client)
+        with pytest.raises(TeamFormError, match="erro 404"):
+            await src_drive_404.download_file("file/2#y")

@@ -59,7 +59,7 @@ export const ROLE_NAV_LINKS: Record<UserRole, NavItem[]> = {
     { label: "Seleção", href: "/painel/selecao" },
     { label: "Matrículas", href: "/painel/matricula" },
     { label: "Turmas", href: "/painel/turmas" },
-    { label: "Equipe do site", href: "/painel/equipe" },
+    { label: "Equipe", href: "/painel/equipe" },
     { label: "Dashboard", href: "/painel/dashboard" },
     { label: "Auditoria", href: "/painel/auditoria" },
   ],

@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     membro_emails: str = ""
 
     upload_dir: str = "./storage"
-    max_upload_bytes: int = 10 * 1024 * 1024
+    max_upload_bytes: int = 5 * 1024 * 1024
 
     google_service_account_json: str | None = None
     google_service_account_json_b64: str | None = None

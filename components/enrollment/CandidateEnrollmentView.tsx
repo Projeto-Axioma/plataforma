@@ -153,7 +153,7 @@ export default function CandidateEnrollmentView({
         <p className="mt-2 max-w-2xl text-sm text-white/90">
           {app.status === "matriculado"
             ? "Todos os seus documentos obrigatórios foram validados e sua conta já possui acesso às áreas de Aluno."
-            : "Envie os 3 documentos abaixo em PDF, PNG ou JPEG (máximo 10 MB por arquivo). Após aprovação da equipe, sua conta passa automaticamente para ALUNO."}
+            : "Envie os 3 documentos abaixo em PDF, PNG ou JPEG (máximo 5 MB por arquivo). Após aprovação da equipe, sua conta passa automaticamente para ALUNO."}
         </p>
       </section>
 

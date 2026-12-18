@@ -30,20 +30,20 @@ function initialsOf(name: string): string {
  * Origem da API vista pelo servidor do Next (mesma regra do proxy em
  * next.config.ts). No navegador, as chamadas passam por /api/backend.
  */
-function getServerApiOrigin(): string {
-  return (
-    process.env.API_INTERNAL_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    "http://localhost:5001"
-  ).replace(/\/+$/, "");
+function getServerApiOrigin(): string | null {
+  const configured =
+    process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL;
+  if (configured) return configured.replace(/\/+$/, "");
+  if (process.env.NODE_ENV === "production") return null;
+  return "http://localhost:5001";
 }
 
 export function profileToMember(
   profile: TeamProfilePublic,
   index: number,
 ): TeamMember {
-  // Caminho relativo pelo proxy /api/backend: o next/image otimiza a foto
-  // sem precisar liberar o domínio da API.
+  // Caminho relativo pelo proxy /api/backend; os componentes usam `unoptimized`
+  // porque a API já entrega JPEGs reduzidos (<=960 px) com cache imutável.
   const photo = (path: string | null) => (path ? `${getApiBaseUrl()}${path}` : null);
   const summary = profile.axioma_bio || profile.current_bio;
   return {
@@ -86,11 +86,14 @@ function canFallBackToConfig(): boolean {
  * aparece nas seções que a API ainda não preencheu.
  */
 export async function getTeamMembers(): Promise<TeamMember[]> {
+  const apiOrigin = getServerApiOrigin();
+  if (!apiOrigin) return TEAM_MEMBERS;
+
   let profiles: TeamProfilePublic[];
   try {
-    const response = await fetch(`${getServerApiOrigin()}/api/v1/equipe`, {
+    const response = await fetch(`${apiOrigin}/api/v1/equipe`, {
       next: { revalidate: TEAM_REVALIDATE_SECONDS },
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) {
       throw new Error(`A API de perfis respondeu ${response.status}.`);

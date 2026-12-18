@@ -21,13 +21,27 @@ function hasFullBio(member: TeamMember): boolean {
 export default function TeamDirectory({ groups, members }: TeamDirectoryProps) {
   const [activeGroup, setActiveGroup] = useState<TeamFilter>("todos");
   const [selected, setSelected] = useState<TeamMember | null>(null);
+  const [failedPhotos, setFailedPhotos] = useState<Record<string, true>>({});
   const dialogRef = useRef<HTMLDialogElement>(null);
+
+  function markPhotoFailed(src: string) {
+    setFailedPhotos((prev) => (prev[src] ? prev : { ...prev, [src]: true }));
+  }
 
   useEffect(() => {
     if (selected && dialogRef.current && !dialogRef.current.open) {
       dialogRef.current.showModal();
     }
   }, [selected]);
+
+  const modalPhotoSrc = selected
+    ? ((selected.casualPhotoSrc && !failedPhotos[selected.casualPhotoSrc]
+        ? selected.casualPhotoSrc
+        : null) ??
+      (selected.photoSrc && !failedPhotos[selected.photoSrc]
+        ? selected.photoSrc
+        : null))
+    : null;
 
   const groupsWithMembers = groups.filter((group) =>
     members.some((member) => member.group === group.id),
@@ -132,19 +146,25 @@ export default function TeamDirectory({ groups, members }: TeamDirectoryProps) {
                 <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
                   {groupMembers.map((member) => {
                     const accent = ACCENT_STYLES[member.accent];
+                    const cardPhotoSrc =
+                      member.photoSrc && !failedPhotos[member.photoSrc]
+                        ? member.photoSrc
+                        : null;
                     return (
                       <article
                         key={member.id}
                         className="flex flex-col overflow-hidden rounded-2xl border border-secondary/15 bg-surface shadow-sm"
                       >
                         <div className="relative aspect-[4/5] w-full overflow-hidden border-b border-secondary/10 bg-background">
-                          {member.photoSrc ? (
+                          {cardPhotoSrc ? (
                             <Image
-                              src={member.photoSrc}
+                              src={cardPhotoSrc}
                               alt={member.photoAlt}
                               fill
+                              unoptimized
                               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                               className="object-cover"
+                              onError={() => markPhotoFailed(cardPhotoSrc)}
                             />
                           ) : (
                             <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
@@ -189,6 +209,7 @@ export default function TeamDirectory({ groups, members }: TeamDirectoryProps) {
                               aria-haspopup="dialog"
                             >
                               Ver bio
+                              <span className="sr-only"> de {member.name}</span>
                             </button>
                           )}
                         </div>
@@ -209,22 +230,26 @@ export default function TeamDirectory({ groups, members }: TeamDirectoryProps) {
         onClick={(event) => {
           if (event.target === event.currentTarget) dialogRef.current?.close();
         }}
-        className="m-auto w-[min(92vw,40rem)] rounded-2xl border border-secondary/15 bg-surface p-0 text-text shadow-xl backdrop:bg-secondary/40"
+        className="m-auto max-h-[90dvh] w-[min(92vw,40rem)] overflow-y-auto rounded-2xl border border-secondary/15 bg-surface p-0 text-text shadow-xl backdrop:bg-secondary/40"
       >
         {selected && (
           <div className="p-6 sm:p-8">
             <div className="flex items-start gap-4">
-              {(selected.casualPhotoSrc ?? selected.photoSrc) && (
-                <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-full border border-secondary/15 bg-background">
+              <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border border-secondary/15 bg-background font-display text-lg font-bold text-secondary">
+                {modalPhotoSrc ? (
                   <Image
-                    src={(selected.casualPhotoSrc ?? selected.photoSrc) as string}
+                    src={modalPhotoSrc}
                     alt={`Foto de ${selected.name}`}
                     fill
+                    unoptimized
                     sizes="80px"
                     className="object-cover"
+                    onError={() => markPhotoFailed(modalPhotoSrc)}
                   />
-                </div>
-              )}
+                ) : (
+                  <span aria-hidden="true">{selected.initials}</span>
+                )}
+              </div>
               <div className="min-w-0 flex-1">
                 <p className="font-mono text-xs font-medium text-primary">
                   {selected.role}

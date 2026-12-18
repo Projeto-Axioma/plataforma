@@ -44,6 +44,7 @@ const ROLE_DESCRIPTION: Record<
       { label: "Gerenciar Seleção 2027.1 →", href: "/painel/selecao" },
       { label: "Revisar Matrículas →", href: "/painel/matricula" },
       { label: "Turmas e Presença →", href: "/painel/turmas" },
+      { label: "Perfis da Equipe →", href: "/painel/equipe" },
       { label: "Lançamento de Notas →", href: "/painel/notas" },
     ],
   },

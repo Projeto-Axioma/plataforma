@@ -5,10 +5,13 @@ importação do formulário e fotos. Toda mudança vai para audit_logs; o servid
 axioma-mcp, quando existir, deve chamar estas mesmas rotas.
 """
 
+import asyncio
+from collections.abc import AsyncGenerator
 from dataclasses import asdict
 from typing import Annotated, Any
 from uuid import UUID
 
+import httpx
 from fastapi import (
     APIRouter,
     Depends,
@@ -54,8 +57,9 @@ from app.services.team_form_import import (
     TeamFormError,
     TeamFormNotConfigured,
     TeamFormSource,
+    as_utc,
+    download_submission_photos,
     import_form_responses,
-    store_photo_from_source,
 )
 from app.services.team_photos import MAX_INPUT_BYTES, PhotoError, process_photo
 from app.services.team_profiles import (
@@ -80,20 +84,27 @@ ADMIN_PHOTO_PATH = "/api/v1/admin/equipe/fotos/{photo_id}?v={version}"
 _AUDIT_TEXT_LIMIT = 600
 
 
-def get_team_form_source(settings: AppSettings) -> TeamFormSource:
-    try:
-        return GoogleFormsSource.from_settings(settings)
-    except TeamFormNotConfigured as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
-        ) from exc
+async def get_team_form_source(settings: AppSettings) -> AsyncGenerator[TeamFormSource]:
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        try:
+            source = GoogleFormsSource.from_settings(settings, client=client)
+        except TeamFormNotConfigured as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+            ) from exc
+        yield source
 
 
-def get_optional_team_form_source(settings: AppSettings) -> TeamFormSource | None:
-    try:
-        return GoogleFormsSource.from_settings(settings)
-    except TeamFormNotConfigured:
-        return None
+async def get_optional_team_form_source(
+    settings: AppSettings,
+) -> AsyncGenerator[TeamFormSource | None]:
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        try:
+            source = GoogleFormsSource.from_settings(settings, client=client)
+        except TeamFormNotConfigured:
+            yield None
+            return
+        yield source
 
 
 FormSource = Annotated[TeamFormSource, Depends(get_team_form_source)]
@@ -224,8 +235,8 @@ def _audit_value(value: Any) -> Any:
     return value
 
 
-def _mark_reviewed(profile: TeamProfile, admin: User) -> None:
-    profile.reviewed_by_id = admin.id
+def _mark_reviewed(profile: TeamProfile, admin: User | UUID) -> None:
+    profile.reviewed_by_id = admin if isinstance(admin, UUID) else admin.id
     profile.reviewed_at = utc_now()
 
 
@@ -379,21 +390,39 @@ async def apply_submission(
     admin: AdmUser,
     source: OptionalFormSource,
 ) -> TeamApplyResult:
+    admin_id = admin.id
     submission = await db.get(TeamProfileSubmission, submission_id)
     if submission is None or submission.profile_id is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Envio não encontrado.")
-    profile = await _load_profile(db, submission.profile_id)
+    if submission.applied_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Este envio já foi aplicado."
+        )
 
-    changed = apply_answers(profile, dict(submission.answers_json or {}))
+    newer_rows = await db.execute(
+        select(TeamProfileSubmission.submitted_at).where(
+            TeamProfileSubmission.profile_id == submission.profile_id,
+            TeamProfileSubmission.applied_at.is_not(None),
+            TeamProfileSubmission.id != submission.id,
+        )
+    )
+    submission_submitted_at = submission.submitted_at
+    sub_time = as_utc(submission_submitted_at)
+    if any(as_utc(other_time) > sub_time for other_time in newer_rows.scalars().all()):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Já existe um envio mais recente aplicado a este perfil.",
+        )
+
+    profile = await _load_profile(db, submission.profile_id)
+    existing_source_ids = {photo.kind: photo.source_file_id for photo in profile.photos}
+    download_targets: list[tuple[TeamPhotoKind, str]] = []
     photo_errors: list[str] = []
     for kind, file_id in (
         (TeamPhotoKind.INSTITUCIONAL, submission.photo_institutional_file_id),
         (TeamPhotoKind.LIVRE, submission.photo_casual_file_id),
     ):
-        if not file_id:
-            continue
-        current = profile.photo(kind)
-        if current is not None and current.source_file_id == file_id:
+        if not file_id or existing_source_ids.get(kind) == file_id:
             continue
         if source is None:
             photo_errors.append(
@@ -401,22 +430,47 @@ async def apply_submission(
                 "a foto não foi trocada."
             )
             continue
-        try:
-            await store_photo_from_source(profile, kind, file_id, source)
-            changed.append(f"foto_{kind.value}")
-        except (PhotoError, TeamFormError) as exc:
-            photo_errors.append(f"{kind.value}: {exc}")
+        download_targets.append((kind, file_id))
 
-    submission.applied_at = utc_now()
-    submission.applied_by_id = admin.id
-    profile.consent_at = submission.submitted_at
-    _mark_reviewed(profile, admin)
+    answers_payload = dict(submission.answers_json or {})
+    profile_id = profile.id
+    downloaded_photos = []
+    if download_targets:
+        assert source is not None
+        if not (db.new or db.dirty or db.deleted):
+            await db.rollback()
+        downloaded_photos, download_errors = await download_submission_photos(
+            download_targets, source
+        )
+        photo_errors.extend(f"{kind.value}: {message}" for kind, message in download_errors)
+        submission = await db.get(TeamProfileSubmission, submission_id)
+        if submission is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Envio não encontrado."
+            )
+        profile = await _load_profile(db, profile_id)
+
+    changed = apply_answers(profile, answers_payload)
+    for kind, file_id, processed in downloaded_photos:
+        set_photo(profile, kind, processed, source_file_id=file_id)
+        changed.append(f"foto_{kind.value}")
+
+    if not photo_errors:
+        submission.applied_at = utc_now()
+        submission.applied_by_id = admin_id
+    if profile.consent_at is None or sub_time > as_utc(profile.consent_at):
+        profile.consent_at = submission_submitted_at
+    _mark_reviewed(profile, admin_id)
     await record_audit(
         db,
-        actor_id=admin.id,
+        actor_id=admin_id,
         action="equipe.envio_aplicado",
         target=str(profile.id),
-        metadata={"envio": str(submission.id), "campos": changed},
+        metadata={
+            "envio": str(submission.id),
+            "campos": changed,
+            "erros_foto": len(photo_errors),
+        },
     )
     await db.commit()
     reloaded = await _load_profile(db, profile.id)
@@ -563,7 +617,7 @@ async def upload_photo(
     profile = await _load_profile(db, profile_id)
     raw = await file.read(MAX_INPUT_BYTES + 1)
     try:
-        processed = process_photo(raw)
+        processed = await asyncio.to_thread(process_photo, raw)
     except PhotoError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     set_photo(profile, kind, processed)

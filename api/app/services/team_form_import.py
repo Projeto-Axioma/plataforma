@@ -7,16 +7,17 @@ publicar continua sendo uma ação de um ADM.
 
 import asyncio
 import re
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Protocol
+from urllib.parse import quote
 from uuid import UUID
 
 import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.core.config import Settings
 from app.models.base import utc_now
@@ -27,7 +28,13 @@ from app.models.team import (
     TeamProfileSubmission,
 )
 from app.services.audit import record_audit
-from app.services.team_photos import MAX_INPUT_BYTES, PhotoError, process_photo
+from app.services.team_photos import (
+    MAX_INPUT_BYTES,
+    MAX_INPUT_MB,
+    PhotoError,
+    ProcessedPhoto,
+    process_photo,
+)
 from app.services.team_profiles import (
     MAX_BIO,
     MAX_NAME,
@@ -111,10 +118,29 @@ class ImportSummary:
     photo_errors: list[str] = field(default_factory=list)
 
 
+def as_utc(value: datetime) -> datetime:
+    """Normaliza datetimes ingênuos (SQLite) e com fuso (Postgres) para comparação."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+def _safe_google_id(raw_id: str, label: str) -> str:
+    cleaned = raw_id.strip()
+    if not cleaned:
+        raise TeamFormError(f"{label} está vazio.")
+    return quote(cleaned, safe="")
+
+
 def _parse_time(value: str) -> datetime:
     # O Google manda até nanossegundos; o datetime guarda até microssegundos.
     trimmed = re.sub(r"(\.\d{6})\d+", r"\1", value.strip())
     return datetime.fromisoformat(trimmed.replace("Z", "+00:00"))
+
+
+def _has_consent(texts: list[str]) -> bool:
+    cleaned = [fold(text) for text in texts if text.strip()]
+    return bool(cleaned) and any(not text.startswith("nao") for text in cleaned)
 
 
 class GoogleFormsSource:
@@ -123,14 +149,32 @@ class GoogleFormsSource:
     FORMS_API = "https://forms.googleapis.com/v1/forms"
     DRIVE_API = "https://www.googleapis.com/drive/v3/files"
 
-    def __init__(self, form_id: str, credentials: Any, *, timeout: float = 30.0) -> None:
-        self.form_id = form_id
+    def __init__(
+        self,
+        form_id: str,
+        credentials: Any,
+        *,
+        timeout: float = 30.0,
+        client: httpx.AsyncClient | None = None,
+    ) -> None:
+        cleaned = form_id.strip()
+        if not cleaned:
+            raise TeamFormNotConfigured(
+                "A importação do formulário está desligada: falta TEAM_FORM_ID na API."
+            )
+        self.form_id = cleaned
         self._credentials = credentials
         self._timeout = timeout
+        self._client = client
 
     @classmethod
-    def from_settings(cls, settings: Settings) -> "GoogleFormsSource":
-        if not settings.team_form_id:
+    def from_settings(
+        cls,
+        settings: Settings,
+        *,
+        client: httpx.AsyncClient | None = None,
+    ) -> "GoogleFormsSource":
+        if not settings.team_form_id or not settings.team_form_id.strip():
             raise TeamFormNotConfigured(
                 "A importação do formulário está desligada: falta TEAM_FORM_ID na API."
             )
@@ -161,14 +205,30 @@ class GoogleFormsSource:
                 raise TeamFormNotConfigured(
                     "A API não tem credencial do Google: defina GOOGLE_SERVICE_ACCOUNT_JSON_B64."
                 ) from exc
-        return cls(settings.team_form_id, credentials)
+        return cls(settings.team_form_id, credentials, client=client)
+
+    @asynccontextmanager
+    async def _http_client(self) -> AsyncIterator[httpx.AsyncClient]:
+        if self._client is not None:
+            yield self._client
+            return
+        async with httpx.AsyncClient(timeout=self._timeout) as client:
+            yield client
 
     async def _auth_headers(self) -> dict[str, str]:
         from google.auth.transport.requests import Request as GoogleAuthRequest
 
         if not self._credentials.valid:
-            await asyncio.to_thread(self._credentials.refresh, GoogleAuthRequest())
-        return {"Authorization": f"Bearer {self._credentials.token}"}
+            try:
+                await asyncio.to_thread(self._credentials.refresh, GoogleAuthRequest())
+            except Exception as exc:
+                raise TeamFormError(
+                    "Não foi possível autenticar a conta de serviço no Google."
+                ) from exc
+        token = getattr(self._credentials, "token", None)
+        if not token:
+            raise TeamFormError("A conta de serviço não obteve token de acesso no Google.")
+        return {"Authorization": f"Bearer {token}"}
 
     async def _get_json(
         self,
@@ -176,7 +236,11 @@ class GoogleFormsSource:
         url: str,
         params: dict[str, str | int] | None = None,
     ) -> dict[str, Any]:
-        response = await client.get(url, headers=await self._auth_headers(), params=params)
+        headers = await self._auth_headers()
+        try:
+            response = await client.get(url, headers=headers, params=params)
+        except httpx.HTTPError as exc:
+            raise TeamFormError("Falha de rede ao consultar o Google Forms.") from exc
         if response.status_code in {403, 404}:
             raise TeamFormError(
                 "A conta de serviço não acessa o formulário. Compartilhe o formulário "
@@ -184,74 +248,104 @@ class GoogleFormsSource:
             )
         if response.status_code >= 400:
             raise TeamFormError(f"O Google Forms respondeu com erro {response.status_code}.")
-        return response.json()
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise TeamFormError("O Google Forms devolveu uma resposta inválida.") from exc
+        if not isinstance(data, dict):
+            raise TeamFormError("O Google Forms devolveu uma resposta inesperada.")
+        return data
+
+    def _parse_responses_page(
+        self,
+        data: dict[str, Any],
+        titles_by_id: dict[str, str],
+    ) -> list[FormResponse]:
+        parsed: list[FormResponse] = []
+        for raw in data.get("responses", []):
+            answers: dict[str, FormAnswer] = {}
+            for question_id, answer in raw.get("answers", {}).items():
+                title = titles_by_id.get(question_id, question_id)
+                texts = [
+                    str(item.get("value", ""))
+                    for item in answer.get("textAnswers", {}).get("answers", [])
+                ]
+                file_ids = [
+                    str(item["fileId"])
+                    for item in answer.get("fileUploadAnswers", {}).get("answers", [])
+                    if item.get("fileId")
+                ]
+                answers[title] = FormAnswer(texts=texts, file_ids=file_ids)
+            submitted = raw.get("lastSubmittedTime") or raw.get("createTime")
+            if not submitted:
+                raise TeamFormError("Resposta do Google Forms veio sem data de envio.")
+            parsed.append(
+                FormResponse(
+                    response_id=str(raw["responseId"]),
+                    submitted_at=_parse_time(str(submitted)),
+                    respondent_email=raw.get("respondentEmail"),
+                    answers=answers,
+                )
+            )
+        return parsed
 
     async def fetch_snapshot(self) -> FormSnapshot:
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
-            form = await self._get_json(client, f"{self.FORMS_API}/{self.form_id}")
-            titles_by_id: dict[str, str] = {}
-            for item in form.get("items", []):
-                question = item.get("questionItem", {}).get("question")
-                if question and question.get("questionId"):
-                    titles_by_id[question["questionId"]] = item.get("title", "")
+        safe_form_id = _safe_google_id(self.form_id, "TEAM_FORM_ID")
+        async with self._http_client() as client:
+            form = await self._get_json(client, f"{self.FORMS_API}/{safe_form_id}")
+            try:
+                titles_by_id: dict[str, str] = {}
+                for item in form.get("items", []):
+                    question = item.get("questionItem", {}).get("question")
+                    if question and question.get("questionId"):
+                        titles_by_id[question["questionId"]] = item.get("title", "")
 
-            responses: list[FormResponse] = []
-            page_token: str | None = None
-            while True:
-                params: dict[str, str | int] = {"pageSize": 5000}
-                if page_token:
-                    params["pageToken"] = page_token
-                data = await self._get_json(
-                    client, f"{self.FORMS_API}/{self.form_id}/responses", params
-                )
-                for raw in data.get("responses", []):
-                    answers: dict[str, FormAnswer] = {}
-                    for question_id, answer in raw.get("answers", {}).items():
-                        title = titles_by_id.get(question_id, question_id)
-                        texts = [
-                            str(item.get("value", ""))
-                            for item in answer.get("textAnswers", {}).get("answers", [])
-                        ]
-                        file_ids = [
-                            str(item["fileId"])
-                            for item in answer.get("fileUploadAnswers", {}).get("answers", [])
-                            if item.get("fileId")
-                        ]
-                        answers[title] = FormAnswer(texts=texts, file_ids=file_ids)
-                    submitted = raw.get("lastSubmittedTime") or raw.get("createTime")
-                    responses.append(
-                        FormResponse(
-                            response_id=str(raw["responseId"]),
-                            submitted_at=_parse_time(str(submitted)),
-                            respondent_email=raw.get("respondentEmail"),
-                            answers=answers,
-                        )
+                responses: list[FormResponse] = []
+                page_token: str | None = None
+                while True:
+                    params: dict[str, str | int] = {"pageSize": 5000}
+                    if page_token:
+                        params["pageToken"] = page_token
+                    data = await self._get_json(
+                        client, f"{self.FORMS_API}/{safe_form_id}/responses", params
                     )
-                page_token = data.get("nextPageToken")
-                if not page_token:
-                    break
+                    responses.extend(self._parse_responses_page(data, titles_by_id))
+                    page_token = data.get("nextPageToken")
+                    if not page_token:
+                        break
+            except TeamFormError:
+                raise
+            except (AttributeError, KeyError, TypeError, ValueError) as exc:
+                raise TeamFormError("Resposta inesperada do Google Forms.") from exc
         return FormSnapshot(question_titles=list(titles_by_id.values()), responses=responses)
 
     async def download_file(self, file_id: str) -> bytes:
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
-            async with client.stream(
-                "GET",
-                f"{self.DRIVE_API}/{file_id}",
-                params={"alt": "media", "supportsAllDrives": "true"},
-                headers=await self._auth_headers(),
-            ) as response:
-                if response.status_code != 200:
-                    raise TeamFormError(
-                        f"O Drive não entregou a foto (erro {response.status_code}). "
-                        "Compartilhe a pasta de uploads do formulário com a conta de serviço."
-                    )
-                chunks: list[bytes] = []
-                total = 0
-                async for chunk in response.aiter_bytes():
-                    total += len(chunk)
-                    if total > MAX_INPUT_BYTES:
-                        raise TeamFormError("A foto passa de 10 MB.")
-                    chunks.append(chunk)
+        safe_file_id = _safe_google_id(file_id, "ID do arquivo")
+        headers = await self._auth_headers()
+        async with self._http_client() as client:
+            try:
+                async with client.stream(
+                    "GET",
+                    f"{self.DRIVE_API}/{safe_file_id}",
+                    params={"alt": "media", "supportsAllDrives": "true"},
+                    headers=headers,
+                ) as response:
+                    if response.status_code != 200:
+                        raise TeamFormError(
+                            f"O Drive não entregou a foto (erro {response.status_code}). "
+                            "Compartilhe a pasta de uploads do formulário com a conta de serviço."
+                        )
+                    chunks: list[bytes] = []
+                    total = 0
+                    async for chunk in response.aiter_bytes():
+                        total += len(chunk)
+                        if total > MAX_INPUT_BYTES:
+                            raise TeamFormError(f"A foto passa de {MAX_INPUT_MB} MB.")
+                        chunks.append(chunk)
+            except TeamFormError:
+                raise
+            except httpx.HTTPError as exc:
+                raise TeamFormError("Falha de rede ao baixar a foto no Google Drive.") from exc
         return b"".join(chunks)
 
 
@@ -288,13 +382,32 @@ def normalize_answers(response: FormResponse) -> tuple[dict[str, Any], dict[str,
         "bio_atual": clean_multiline(first_text("bio_atual"), MAX_BIO),
         "portfolio": normalize_url(raw_portfolio),
         "portfolio_informado": raw_portfolio or None,
-        "autorizacao": any(text.strip() for text in answer("autorizacao").texts),
+        "autorizacao": _has_consent(answer("autorizacao").texts),
     }
     photos = {
         "institucional": next(iter(answer("foto_institucional").file_ids), None),
         "livre": next(iter(answer("foto_livre").file_ids), None),
     }
     return answers, photos
+
+
+async def download_submission_photos(
+    targets: Sequence[tuple[TeamPhotoKind, str | None]],
+    source: TeamFormSource,
+) -> tuple[list[tuple[TeamPhotoKind, str, ProcessedPhoto]], list[tuple[TeamPhotoKind, str]]]:
+    """Baixa e trata fotos em thread dedicada, fora de transações de banco."""
+    downloaded: list[tuple[TeamPhotoKind, str, ProcessedPhoto]] = []
+    errors: list[tuple[TeamPhotoKind, str]] = []
+    for kind, file_id in targets:
+        if not file_id:
+            continue
+        try:
+            raw = await source.download_file(file_id)
+            processed = await asyncio.to_thread(process_photo, raw)
+            downloaded.append((kind, file_id, processed))
+        except (PhotoError, TeamFormError) as exc:
+            errors.append((kind, str(exc)))
+    return downloaded, errors
 
 
 async def store_photo_from_source(
@@ -304,8 +417,26 @@ async def store_photo_from_source(
     source: TeamFormSource,
 ) -> None:
     raw = await source.download_file(file_id)
-    processed = process_photo(raw)
+    processed = await asyncio.to_thread(process_photo, raw)
     set_photo(profile, kind, processed, source_file_id=file_id)
+
+
+@dataclass
+class _StagedNewProfile:
+    response: FormResponse
+    email: str | None
+    answers: dict[str, Any]
+    photo_ids: dict[str, str | None]
+    photos: list[tuple[TeamPhotoKind, str, ProcessedPhoto]]
+
+
+@dataclass
+class _StagedUpdate:
+    response: FormResponse
+    email: str
+    answers: dict[str, Any]
+    photo_ids: dict[str, str | None]
+    existing_profile_id: UUID | None
 
 
 async def import_form_responses(
@@ -321,17 +452,34 @@ async def import_form_responses(
             "O formulário não tem estas perguntas (o título mudou?): " + "; ".join(missing)
         )
 
-    summary = ImportSummary(responses_seen=len(snapshot.responses))
-    for response in sorted(snapshot.responses, key=lambda item: item.submitted_at):
-        duplicate = await db.execute(
-            select(TeamProfileSubmission.id).where(
-                TeamProfileSubmission.response_id == response.response_id,
-                TeamProfileSubmission.submitted_at == response.submitted_at,
-            )
+    existing_sub_rows = await db.execute(
+        select(TeamProfileSubmission.response_id, TeamProfileSubmission.submitted_at)
+    )
+    seen_keys = {(resp_id, as_utc(submitted)) for resp_id, submitted in existing_sub_rows.all()}
+
+    existing_prof_rows = await db.execute(
+        select(TeamProfile.contact_email, TeamProfile.id).where(
+            TeamProfile.contact_email.is_not(None)
         )
-        if duplicate.first() is not None:
+    )
+    existing_profile_ids = {
+        email: profile_id for email, profile_id in existing_prof_rows.all() if email
+    }
+    # Encerra a leitura antes dos downloads do Drive para não segurar transação aberta.
+    if not (db.new or db.dirty or db.deleted):
+        await db.rollback()
+
+    summary = ImportSummary(responses_seen=len(snapshot.responses))
+    staged_new: list[_StagedNewProfile] = []
+    staged_updates: list[_StagedUpdate] = []
+    new_emails_in_batch: set[str] = set()
+
+    for response in sorted(snapshot.responses, key=lambda item: as_utc(item.submitted_at)):
+        key = (response.response_id, as_utc(response.submitted_at))
+        if key in seen_keys:
             summary.skipped_duplicates += 1
             continue
+        seen_keys.add(key)
 
         answers, photo_ids = normalize_answers(response)
         if not answers["autorizacao"] or not answers["nome"]:
@@ -340,62 +488,77 @@ async def import_form_responses(
             continue
 
         email = (response.respondent_email or "").strip().lower() or None
-        profile: TeamProfile | None = None
-        if email:
-            result = await db.execute(
-                select(TeamProfile)
-                .options(selectinload(TeamProfile.photos))
-                .where(TeamProfile.contact_email == email)
-            )
-            profile = result.scalar_one_or_none()
-
-        submission = TeamProfileSubmission(
-            source="google_forms",
-            response_id=response.response_id,
-            submitted_at=response.submitted_at,
-            respondent_email=email,
-            answers_json=answers,
-            photo_institutional_file_id=photo_ids["institucional"],
-            photo_casual_file_id=photo_ids["livre"],
-        )
         summary.new_submissions += 1
 
-        if profile is not None:
-            # Perfil já existe: o envio novo espera um ADM aplicar.
-            submission.profile_id = profile.id
-            db.add(submission)
+        if email and (email in existing_profile_ids or email in new_emails_in_batch):
+            staged_updates.append(
+                _StagedUpdate(
+                    response=response,
+                    email=email,
+                    answers=answers,
+                    photo_ids=photo_ids,
+                    existing_profile_id=existing_profile_ids.get(email),
+                )
+            )
             summary.pending_updates += 1
             continue
 
+        downloaded, photo_errors = await download_submission_photos(
+            (
+                (TeamPhotoKind.INSTITUCIONAL, photo_ids["institucional"]),
+                (TeamPhotoKind.LIVRE, photo_ids["livre"]),
+            ),
+            source,
+        )
+        for kind, message in photo_errors:
+            summary.photo_errors.append(f"{answers['nome']} ({kind.value}): {message}")
+
+        staged_new.append(
+            _StagedNewProfile(
+                response=response,
+                email=email,
+                answers=answers,
+                photo_ids=photo_ids,
+                photos=downloaded,
+            )
+        )
+        if email:
+            new_emails_in_batch.add(email)
+        summary.created_profiles += 1
+
+    created_by_email: dict[str, TeamProfile] = {}
+    for item in staged_new:
         profile = TeamProfile(
-            slug=await unique_slug(db, answers["nome"]),
-            display_name=answers["nome"],
-            contact_email=email,
-            section=suggest_section(answers["ainda_na_equipe"], answers["funcoes"]),
-            headline=build_headline(answers["funcoes"], answers["periodos"]),
+            slug=await unique_slug(db, item.answers["nome"]),
+            display_name=item.answers["nome"],
+            contact_email=item.email,
+            section=suggest_section(item.answers["ainda_na_equipe"], item.answers["funcoes"]),
+            headline=build_headline(item.answers["funcoes"], item.answers["periodos"]),
             status=TeamProfileStatus.PENDENTE,
-            consent_at=response.submitted_at,
+            consent_at=item.response.submitted_at,
             display_order=100,
             photos=[],
         )
-        apply_answers(profile, answers)
-        for kind, file_id in (
-            (TeamPhotoKind.INSTITUCIONAL, photo_ids["institucional"]),
-            (TeamPhotoKind.LIVRE, photo_ids["livre"]),
-        ):
-            if not file_id:
-                continue
-            try:
-                await store_photo_from_source(profile, kind, file_id, source)
-            except (PhotoError, TeamFormError) as exc:
-                summary.photo_errors.append(f"{profile.display_name} ({kind.value}): {exc}")
+        apply_answers(profile, item.answers)
+        for kind, file_id, processed in item.photos:
+            set_photo(profile, kind, processed, source_file_id=file_id)
 
-        submission.profile = profile
-        submission.applied_at = utc_now()
+        submission = TeamProfileSubmission(
+            source="google_forms",
+            response_id=item.response.response_id,
+            submitted_at=item.response.submitted_at,
+            respondent_email=item.email,
+            answers_json=item.answers,
+            photo_institutional_file_id=item.photo_ids["institucional"],
+            photo_casual_file_id=item.photo_ids["livre"],
+            profile=profile,
+            applied_at=utc_now(),
+        )
         db.add(profile)
         db.add(submission)
         await db.flush()
-        summary.created_profiles += 1
+        if item.email:
+            created_by_email[item.email] = profile
         await record_audit(
             db,
             actor_id=actor_id,
@@ -403,6 +566,21 @@ async def import_form_responses(
             action="equipe.perfil_criado_pelo_formulario",
             target=str(profile.id),
             metadata={"slug": profile.slug, "secao": profile.section.value},
+        )
+
+    for item in staged_updates:
+        profile_id = item.existing_profile_id or created_by_email[item.email].id
+        db.add(
+            TeamProfileSubmission(
+                profile_id=profile_id,
+                source="google_forms",
+                response_id=item.response.response_id,
+                submitted_at=item.response.submitted_at,
+                respondent_email=item.email,
+                answers_json=item.answers,
+                photo_institutional_file_id=item.photo_ids["institucional"],
+                photo_casual_file_id=item.photo_ids["livre"],
+            )
         )
 
     await record_audit(

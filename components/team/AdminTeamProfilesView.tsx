@@ -67,8 +67,19 @@ const PHOTO_SLOTS: { kind: TeamPhotoKind; label: string; hint: string }[] = [
   },
 ];
 
-const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const MAX_BIO_CHARS = 600;
+
+const FIELD_LABELS: Record<string, string> = {
+  display_name: "nome",
+  roles: "funções",
+  periods: "períodos",
+  axioma_bio: "no Axioma",
+  current_bio: "hoje",
+  portfolio_url: "portfólio",
+  foto_institucional: "foto do IMPA Tech",
+  foto_livre: "outra foto",
+};
 
 const DATE_FORMAT = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short",
@@ -190,7 +201,7 @@ function errorText(error: unknown, fallback: string): string {
 }
 
 const inputClass =
-  "w-full rounded-lg border border-secondary/20 bg-surface px-3 py-2 text-sm text-text focus:border-primary focus:outline-none";
+  "w-full rounded-lg border border-secondary/20 bg-surface px-3 py-2 text-sm text-text focus:border-primary";
 const labelClass = "text-xs font-semibold text-secondary";
 
 export default function AdminTeamProfilesView() {
@@ -356,7 +367,7 @@ export default function AdminTeamProfilesView() {
   async function handlePhotoUpload(kind: TeamPhotoKind, file: File | undefined) {
     if (!detail || !file) return;
     if (file.size > MAX_PHOTO_BYTES) {
-      setErrorMessage("A foto passa de 10 MB. Use um arquivo menor.");
+      setErrorMessage("A foto passa de 5 MB. Use um arquivo menor.");
       return;
     }
     await run(
@@ -400,15 +411,22 @@ export default function AdminTeamProfilesView() {
         const result = await applyTeamSubmission(submission.id);
         showDetail(await getAdminTeamProfile(detail.id));
         await loadList();
+        const changedLabels = result.changed_fields.map(
+          (field) => FIELD_LABELS[field] ?? field,
+        );
         const changed =
-          result.changed_fields.length > 0
-            ? `Campos atualizados: ${result.changed_fields.join(", ")}.`
+          changedLabels.length > 0
+            ? `Campos atualizados: ${changedLabels.join(", ")}.`
             : "Nenhum campo mudou.";
-        const photoNote =
-          result.photo_errors.length > 0
-            ? ` Fotos com problema: ${result.photo_errors.join("; ")}.`
-            : "";
-        setFeedback(`Envio aplicado. ${changed}${photoNote}`);
+        const hasPhotoError = result.photo_errors.length > 0;
+        const photoNote = hasPhotoError
+          ? ` Fotos com problema (envio mantido pendente para nova tentativa): ${result.photo_errors.join("; ")}.`
+          : "";
+        setFeedback(
+          hasPhotoError
+            ? `${changed}${photoNote}`
+            : `Envio aplicado. ${changed}`,
+        );
       },
       "Não foi possível aplicar o envio.",
     );
@@ -730,7 +748,7 @@ function ProfileEditor({
             {detail.contact_email ?? "Sem e-mail de contato"} · identificador:{" "}
             {detail.slug}
           </p>
-          <p className="mt-0.5 font-mono text-[11px] text-text/60">
+          <p className="mt-0.5 font-mono text-[11px] text-text/70">
             Autorização: {formatDate(detail.consent_at)} · Publicado em:{" "}
             {formatDate(detail.published_at)}
           </p>
@@ -907,38 +925,40 @@ function ProfileEditor({
                     className="object-cover"
                   />
                 ) : (
-                  <span className="flex h-full items-center justify-center px-3 text-center text-xs text-text/60">
+                  <span className="flex h-full items-center justify-center px-3 text-center text-xs text-text/70">
                     Sem foto
                   </span>
                 )}
               </div>
               {photo && (
-                <p className="font-mono text-[10px] text-text/60">
+                <p className="font-mono text-[10px] text-text/70">
                   {photo.width}×{photo.height} · {Math.round(photo.size_bytes / 1024)} KB
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
                 <label
                   htmlFor={inputId}
-                  className="cursor-pointer rounded-lg border border-secondary/25 px-3 py-1.5 text-xs font-semibold text-secondary hover:border-primary"
+                  className="cursor-pointer rounded-lg border border-secondary/25 px-3 py-1.5 text-xs font-semibold text-secondary hover:border-primary focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary"
                 >
-                  {busyKey === `foto:${slot.kind}`
-                    ? "Enviando..."
-                    : photo
-                      ? "Trocar foto"
-                      : "Enviar foto"}
+                  <span>
+                    {busyKey === `foto:${slot.kind}`
+                      ? "Enviando..."
+                      : photo
+                        ? "Trocar foto"
+                        : "Enviar foto"}
+                  </span>
+                  <input
+                    id={inputId}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="sr-only"
+                    disabled={busy}
+                    onChange={(event) => {
+                      onPhotoUpload(slot.kind, event.target.files?.[0]);
+                      event.target.value = "";
+                    }}
+                  />
                 </label>
-                <input
-                  id={inputId}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="sr-only"
-                  disabled={busy}
-                  onChange={(event) => {
-                    onPhotoUpload(slot.kind, event.target.files?.[0]);
-                    event.target.value = "";
-                  }}
-                />
                 {photo && (
                   <button
                     type="button"
@@ -962,7 +982,7 @@ function ProfileEditor({
               type="button"
               onClick={() => onVisibility("publicar")}
               disabled={busy}
-              className="rounded-lg bg-computacao px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
+              className="rounded-lg border border-computacao/60 bg-computacao/20 px-4 py-2 text-sm font-semibold text-secondary transition-colors hover:bg-computacao/30 disabled:cursor-not-allowed disabled:opacity-55"
             >
               {busyKey === "publicar" ? "Publicando..." : "Publicar no site"}
             </button>
@@ -1063,11 +1083,11 @@ function SubmissionCard({
           return (
             <div key={row.label} className="grid gap-1 sm:grid-cols-[6rem_minmax(0,1fr)]">
               <dt className="font-semibold text-secondary">{row.label}</dt>
-              <dd className={changed ? "text-secondary" : "text-text/60"}>
+              <dd className={changed ? "text-secondary" : "text-text/70"}>
                 {changed ? (
                   <>
                     <span className="block whitespace-pre-line">{row.sent}</span>
-                    <span className="mt-0.5 block whitespace-pre-line text-text/55 line-through">
+                    <span className="mt-0.5 block whitespace-pre-line text-text/70 line-through">
                       {row.current}
                     </span>
                   </>
