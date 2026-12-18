@@ -9,7 +9,7 @@ import type {
 
 export const MODALITY_LABELS: Record<CourseModality, string> = {
   minicurso: "Minicursos",
-  extensivo: "Curso Extensivo",
+  extensivo: "Curso Longo",
 };
 
 export const SCHOOL_TYPE_LABELS: Record<SchoolType, string> = {

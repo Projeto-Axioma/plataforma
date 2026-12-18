@@ -3,72 +3,71 @@ import Link from "next/link";
 import { EDITION_CONFIG } from "@/config/edition";
 
 const FOOTER_LINKS = [
-  { label: "Sobre", href: "/#sobre" },
-  { label: "Destaques", href: "/#destaques" },
-  { label: "Como funciona", href: "/#como-funciona" },
-  { label: "Catálogo", href: "/#catalogo" },
-  { label: "Galeria", href: "/#galeria" },
+  { label: "Sobre", href: "/sobre" },
+  { label: "Cursos", href: "/catalogo" },
   { label: "Equipe", href: "/equipe" },
-  { label: "Seleção", href: "/#selecao" },
-  { label: "Contato", href: "/#contato" },
+  { label: "Seleção", href: "/selecao" },
+  { label: "Contato", href: "/contato" },
+  { label: "Como funciona", href: "/#como-funciona" },
+  { label: "Destaques", href: "/#destaques" },
+  { label: "Galeria", href: "/#galeria" },
 ];
 
 export default function Footer() {
   return (
-    <footer className="border-t border-secondary/20 bg-secondary px-4 py-12 text-white sm:px-6">
-      <div className="mx-auto max-w-6xl">
-        <div className="flex flex-col justify-between gap-8 border-b border-white/15 pb-8 md:flex-row md:items-center">
-          <div className="flex items-center gap-3">
-            <div className="rounded-lg bg-background p-1.5">
+    <footer className="bg-background px-4 pb-10 pt-14 text-text sm:px-6 lg:px-12">
+      <div className="mx-auto max-w-pagina">
+        <div className="flex flex-col justify-between gap-10 md:flex-row md:items-start">
+          <div>
+            <Link
+              href="/"
+              aria-label="Projeto Axioma, voltar ao início"
+              className="inline-flex transition-opacity hover:opacity-80"
+            >
               <Image
-                src="/brand/axioma-simbolo.png"
-                alt="Símbolo do Projeto Axioma"
-                width={44}
-                height={21}
-                className="h-5 w-auto"
+                src="/brand/axioma-wordmark.svg"
+                alt="Axioma"
+                width={201}
+                height={40}
+                className="h-10 w-auto"
               />
-            </div>
-            <div>
-              <p className="font-display text-base font-bold text-white">
-                Projeto Axioma
-              </p>
-              <p className="text-xs text-alternative/90">
-                Extensão acadêmica do IMPA Tech · {EDITION_CONFIG.editionLabel}
-              </p>
-            </div>
+            </Link>
+            <p className="mt-4 max-w-xs text-base leading-relaxed text-text">
+              Extensão acadêmica do IMPA Tech. {EDITION_CONFIG.editionLabel}.
+            </p>
           </div>
 
-          <nav
-            aria-label="Links do rodapé"
-            className="flex flex-wrap gap-x-5 gap-y-2"
-          >
-            {FOOTER_LINKS.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="text-sm text-white/80 transition-colors hover:text-alternative"
-              >
-                {link.label}
-              </Link>
-            ))}
+          <nav aria-label="Links do rodapé">
+            <ul className="grid grid-cols-2 gap-x-10 gap-y-2.5 sm:grid-cols-4">
+              {FOOTER_LINKS.map((link) => (
+                <li key={link.href}>
+                  <Link
+                    href={link.href}
+                    className="link-menu text-[1.0625rem]"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </nav>
         </div>
 
-        <div className="mt-6 flex flex-col justify-between gap-3 text-xs text-white/75 sm:flex-row sm:items-center">
+        <div className="mt-12 flex flex-col justify-between gap-3 border-t border-secondary/30 pt-6 text-base text-text sm:flex-row sm:items-center">
           <p>
-            © {EDITION_CONFIG.copyrightYear} Projeto Axioma —{" "}
+            © {EDITION_CONFIG.copyrightYear} Projeto Axioma,{" "}
             <a
               href={EDITION_CONFIG.impaTechUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-semibold text-alternative underline decoration-primary underline-offset-4 hover:text-white"
+              className="link-texto"
             >
               IMPA Tech
             </a>
           </p>
           <p>
             {EDITION_CONFIG.location.street},{" "}
-            {EDITION_CONFIG.location.neighborhood} —{" "}
+            {EDITION_CONFIG.location.neighborhood},{" "}
             {EDITION_CONFIG.location.cityState}
           </p>
         </div>

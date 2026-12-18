@@ -1,27 +1,21 @@
 import EditorialMediaFrame from "@/components/EditorialMediaFrame";
+import Friso from "@/components/Friso";
 import { MEDIA_SLOTS_BY_ID } from "@/config/media";
 
 export default function PhotoGallery() {
   return (
-    <section
-      id="galeria"
-      className="border-b border-secondary/15 bg-background px-4 py-16 sm:px-6 lg:py-24"
-    >
-      <div className="mx-auto max-w-6xl">
-        <div className="max-w-2xl">
-          <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
-            05 / Galeria &amp; registros
-          </p>
-          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-secondary sm:text-4xl">
-            Registros das turmas e atividades
-          </h2>
-          <p className="mt-3 text-base leading-relaxed text-text/80">
-            Momentos das aulas presenciais, discussões no quadro, apresentações
-            finais e encerramentos de semestre no IMPA Tech.
-          </p>
-        </div>
+    <section id="galeria" className="px-4 py-14 sm:px-6 lg:px-12 lg:py-20">
+      <div className="mx-auto max-w-pagina">
+        <Friso variante={3} />
+        <h2 className="mt-6 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl">
+          Registros das turmas e atividades
+        </h2>
+        <p className="mt-5 max-w-2xl text-lg leading-relaxed text-text">
+          Momentos das aulas presenciais, discussões no quadro, apresentações
+          finais e encerramentos de semestre no IMPA Tech.
+        </p>
 
-        <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="mt-12 grid grid-cols-1 gap-x-8 gap-y-10 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <EditorialMediaFrame
               slot={MEDIA_SLOTS_BY_ID["gallery-1"]}

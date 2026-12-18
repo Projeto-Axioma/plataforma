@@ -9,6 +9,7 @@ import {
   ROLE_LABELS,
   ROLE_NAV_LINKS,
 } from "@/config/navigation";
+import { EDITION_CONFIG } from "@/config/edition";
 import {
   AUTH_CHANGED_EVENT,
   getSessionStatus,
@@ -89,28 +90,20 @@ export default function Navbar() {
     : PUBLIC_NAV_LINKS;
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-secondary/15 bg-background/90 backdrop-blur-md">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+    <header className="sticky top-0 z-50 w-full bg-surface/95 backdrop-blur-sm">
+      <div className="mx-auto flex max-w-[calc(var(--container-pagina)+6rem)] items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-12">
         <Link
           href="/"
-          className="flex shrink-0 items-center gap-2.5 rounded-lg py-0.5 transition-opacity hover:opacity-85"
-          aria-label="Projeto Axioma — Voltar ao início"
+          className="flex shrink-0 items-center py-0.5 transition-opacity hover:opacity-80"
+          aria-label="Projeto Axioma, voltar ao início"
         >
-          <Image
-            src="/brand/axioma-simbolo.png"
-            alt=""
-            width={58}
-            height={28}
-            priority
-            className="h-6 w-auto sm:h-7"
-          />
           <Image
             src="/brand/axioma-wordmark.svg"
             alt="Axioma"
-            width={126}
-            height={25}
+            width={161}
+            height={32}
             priority
-            className="h-5 w-auto sm:h-6"
+            className="h-7 w-auto sm:h-8"
           />
         </Link>
 
@@ -120,20 +113,16 @@ export default function Navbar() {
               ? `Navegação do perfil ${ROLE_LABELS[sessionUser.role]}`
               : "Navegação principal"
           }
-          className="hidden items-center gap-6 lg:flex"
+          className="hidden items-center gap-7 lg:flex"
         >
           {activeLinks.map((item) => {
-            const isActive = sessionUser !== null && pathname === item.href;
+            const isActive = pathname === item.href;
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
-                className={`whitespace-nowrap text-sm transition-colors hover:text-primary ${
-                  isActive
-                    ? "font-semibold text-primary"
-                    : "font-medium text-secondary/90"
-                }`}
+                className="link-menu whitespace-nowrap text-[1.0625rem]"
               >
                 {item.label}
               </Link>
@@ -141,15 +130,31 @@ export default function Navbar() {
           })}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-4">
+          <a
+            href={EDITION_CONFIG.impaTechUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="IMPA Tech, abrir o site em nova aba"
+            className="inline-flex items-center py-1 transition-opacity hover:opacity-70"
+          >
+            <Image
+              src="/brand/impatech-logo.svg"
+              alt=""
+              width={56}
+              height={32}
+              className="h-7 w-auto sm:h-8"
+            />
+          </a>
+
           {sessionUser ? (
             <div
               ref={accountMenuRef}
-              className="relative hidden items-center sm:inline-flex"
+              className="relative hidden items-stretch sm:inline-flex"
             >
               <Link
                 href="/painel"
-                className="rounded-l-lg bg-secondary px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary"
+                className="botao botao-principal botao-pequeno"
               >
                 {ROLE_LABELS[sessionUser.role]}
               </Link>
@@ -159,7 +164,7 @@ export default function Navbar() {
                 aria-expanded={accountMenuOpen}
                 aria-haspopup="menu"
                 aria-label="Opções da conta"
-                className="inline-flex items-center justify-center rounded-r-lg border-l border-white/20 bg-secondary px-2 py-2 text-white transition-colors hover:bg-primary"
+                className="inline-flex min-h-11 items-center justify-center border-l border-white/30 bg-secondary px-2.5 text-white transition-colors hover:bg-text"
               >
                 <svg
                   aria-hidden="true"
@@ -179,13 +184,13 @@ export default function Navbar() {
                 <div
                   role="menu"
                   aria-label="Menu da conta"
-                  className="absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-secondary/15 bg-surface p-3 shadow-lg"
+                  className="painel absolute right-0 top-full z-50 mt-2 w-64 p-4"
                 >
-                  <div className="border-b border-secondary/10 pb-2.5">
-                    <p className="truncate font-display text-sm font-bold text-secondary">
+                  <div className="border-b border-secondary/20 pb-3">
+                    <p className="truncate font-display text-base font-semibold text-text">
                       {sessionUser.full_name}
                     </p>
-                    <p className="truncate font-mono text-[11px] text-text/70">
+                    <p className="truncate text-sm text-text/80">
                       {sessionUser.email}
                     </p>
                   </div>
@@ -193,7 +198,7 @@ export default function Navbar() {
                     type="button"
                     role="menuitem"
                     onClick={handleLogout}
-                    className="mt-2 w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-fisica transition-colors hover:bg-fisica/10"
+                    className="mt-2 w-full px-1 py-2 text-left font-display text-base font-medium text-fisica underline-offset-4 hover:underline"
                   >
                     Sair da conta
                   </button>
@@ -203,20 +208,11 @@ export default function Navbar() {
           ) : (
             <Link
               href="/entrar"
-              className="hidden rounded-lg bg-secondary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary sm:inline-flex"
+              className="botao botao-principal botao-pequeno hidden sm:inline-flex"
             >
               Entrar
             </Link>
           )}
-
-          <div className="hidden h-5 w-px bg-secondary/15 sm:block" />
-          <Image
-            src="/brand/impatech-logo.svg"
-            alt="Logo IMPA Tech"
-            width={56}
-            height={32}
-            className="h-7 w-auto sm:h-8"
-          />
 
           <button
             type="button"
@@ -228,7 +224,8 @@ export default function Navbar() {
                 ? "Fechar menu de navegação"
                 : "Abrir menu de navegação"
             }
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-secondary/20 bg-surface text-secondary transition-colors hover:bg-alternative/60 lg:hidden"
+            className="inline-flex h-11 w-11 items-center justify-center border-2 border-secondary text-secondary transition-colors hover:bg-secondary hover:text-white lg:hidden"
+            style={{ borderTopRightRadius: "0.95rem" }}
           >
             {menuOpen ? (
               <svg
@@ -250,10 +247,7 @@ export default function Navbar() {
                 strokeWidth="2"
                 className="h-5 w-5"
               >
-                <path
-                  d="M4 7h16M4 12h16M4 17h16"
-                  strokeLinecap="round"
-                />
+                <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
               </svg>
             )}
           </button>
@@ -264,21 +258,21 @@ export default function Navbar() {
         <nav
           id="menu-mobile"
           aria-label="Navegação mobile"
-          className="border-t border-secondary/15 bg-surface px-4 py-4 sm:px-6 lg:hidden"
+          className="surgir border-t border-secondary/20 bg-surface px-4 py-4 sm:px-6 lg:px-12 lg:hidden"
         >
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col">
             {activeLinks.map((item) => {
-              const isActive = sessionUser !== null && pathname === item.href;
+              const isActive = pathname === item.href;
               return (
                 <li key={item.href}>
                   <Link
                     href={item.href}
                     onClick={() => setMenuOpen(false)}
                     aria-current={isActive ? "page" : undefined}
-                    className={`block rounded-lg px-3 py-2.5 text-base transition-colors hover:bg-alternative/60 ${
+                    className={`block px-1 py-3 font-display text-lg font-medium underline-offset-8 hover:text-secondary ${
                       isActive
-                        ? "font-semibold text-primary"
-                        : "font-medium text-secondary"
+                        ? "text-secondary underline decoration-2"
+                        : "text-text"
                     }`}
                   >
                     {item.label}
@@ -286,20 +280,20 @@ export default function Navbar() {
                 </li>
               );
             })}
-            <li className="mt-2 border-t border-secondary/10 pt-2 sm:hidden">
+            <li className="mt-3 border-t border-secondary/20 pt-4 sm:hidden">
               {sessionUser ? (
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <Link
                     href="/painel"
                     onClick={() => setMenuOpen(false)}
-                    className="block rounded-lg bg-secondary px-4 py-2.5 text-center text-sm font-semibold text-white transition-colors hover:bg-primary"
+                    className="botao botao-principal w-full"
                   >
                     {ROLE_LABELS[sessionUser.role]}
                   </Link>
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="block w-full rounded-lg px-4 py-2 text-center text-xs font-semibold text-fisica transition-colors hover:bg-fisica/10"
+                    className="block w-full px-1 py-2 text-center font-display text-base font-medium text-fisica underline-offset-4 hover:underline"
                   >
                     Sair da conta
                   </button>
@@ -308,7 +302,7 @@ export default function Navbar() {
                 <Link
                   href="/entrar"
                   onClick={() => setMenuOpen(false)}
-                  className="block rounded-lg bg-secondary px-4 py-2.5 text-center text-sm font-semibold text-white transition-colors hover:bg-primary"
+                  className="botao botao-principal w-full"
                 >
                   Entrar
                 </Link>

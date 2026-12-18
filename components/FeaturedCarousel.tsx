@@ -1,12 +1,33 @@
 "use client";
 
-import { useReducedMotion } from "framer-motion";
-import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
+import {
+  AnimatePresence,
+  MotionConfig,
+  motion,
+  useReducedMotion,
+} from "framer-motion";
+import Link from "next/link";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from "react";
 import EditorialMediaFrame from "@/components/EditorialMediaFrame";
+import Friso from "@/components/Friso";
+import Peca from "@/components/Peca";
 import { EDITION_CONFIG } from "@/config/edition";
 import { MEDIA_SLOTS_BY_ID } from "@/config/media";
-import { ACCENT_STYLES } from "@/lib/theme";
-import type { CarouselSlide } from "@/types";
+import type { CarouselSlide, MediaAccent } from "@/types";
+
+const COR_DO_MARCADOR: Record<MediaAccent, string> = {
+  primary: "text-primary",
+  secondary: "text-secondary",
+  computacao: "text-computacao",
+  dados: "text-dados",
+  fisica: "text-fisica",
+};
 
 const SLIDES: CarouselSlide[] = [
   {
@@ -18,7 +39,7 @@ const SLIDES: CarouselSlide[] = [
       "Aulas expositivas e resolução de problemas em grupo conduzem estudantes do ensino médio ao rigor e à criatividade da matemática superior.",
     mediaSlot: MEDIA_SLOTS_BY_ID["carousel-1"],
     ctaLabel: "Conhecer o projeto",
-    ctaHref: "#sobre",
+    ctaHref: "/sobre",
   },
   {
     kind: "info",
@@ -26,19 +47,19 @@ const SLIDES: CarouselSlide[] = [
     eyebrow: "Estrutura acadêmica",
     title: "Duas frentes complementares de aprendizado",
     description:
-      "O currículo do Axioma combina cursos extensivos contínuos ao longo do semestre e minicursos temáticos independentes.",
+      "O currículo do Axioma combina cursos longos contínuos ao longo do semestre e minicursos temáticos independentes.",
     accent: "primary",
     metrics: [
-      { label: "Cursos Extensivos", value: "3 frentes" },
+      { label: "Cursos Longos", value: "3 frentes" },
       { label: "Minicursos temáticos", value: "19 módulos" },
     ],
     highlights: [
-      "Extensivos em Álgebra, Análise e Cálculo com Probabilidade para base estruturada.",
+      "Cursos longos em Álgebra, Análise e Cálculo com Probabilidade para base estruturada.",
       "Minicursos cobrindo de Provas Matemáticas a Martingais e Planos Projetivos.",
       "Materiais organizados no repositório Projeto-Axioma/aulas.",
     ],
     ctaLabel: "Explorar os 22 temas",
-    ctaHref: "#catalogo",
+    ctaHref: "/catalogo",
   },
   {
     kind: "photo",
@@ -49,7 +70,7 @@ const SLIDES: CarouselSlide[] = [
       "Os sábados acontecem no campus do IMPA Tech no Rio de Janeiro — um ambiente universitário aberto que recebe gratuitamente estudantes de escolas públicas e privadas.",
     mediaSlot: MEDIA_SLOTS_BY_ID["carousel-2"],
     ctaLabel: "Ver elegibilidade",
-    ctaHref: "#para-quem",
+    ctaHref: "/#para-quem",
   },
   {
     kind: "info",
@@ -72,7 +93,7 @@ const SLIDES: CarouselSlide[] = [
       "Seleção aberta a estudantes de escolas públicas e privadas.",
     ],
     ctaLabel: "Entender a seleção",
-    ctaHref: "#selecao",
+    ctaHref: "/selecao",
   },
   {
     kind: "photo",
@@ -83,12 +104,117 @@ const SLIDES: CarouselSlide[] = [
       "Cada ciclo reúne apresentações dos participantes e consolida o repertório adquirido ao longo das semanas de extensão.",
     mediaSlot: MEDIA_SLOTS_BY_ID["carousel-3"],
     ctaLabel: "Ver galeria",
-    ctaHref: "#galeria",
+    ctaHref: "/#galeria",
   },
 ];
 
+const semAssinatura = () => () => {};
+
+/** Conteúdo de um slide; usado no slide visível e nas cópias que fixam a altura. */
+function conteudoDoSlide(slide: CarouselSlide) {
+  return slide.kind === "photo" ? (
+    <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+      <div className="lg:col-span-7">
+        <EditorialMediaFrame
+          slot={slide.mediaSlot}
+          aspectClass="aspect-[4/3]"
+          sizes="(max-width: 1024px) 100vw, 55vw"
+          compact
+        />
+      </div>
+
+      <div className="lg:col-span-5">
+        <p className="rotulo">
+          <Peca
+            forma="semicirculo"
+            className="h-2.5 w-5 shrink-0 text-primary"
+          />
+          {slide.eyebrow}
+        </p>
+        <h3 className="mt-4 font-display text-3xl font-semibold leading-tight text-text sm:text-4xl">
+          {slide.title}
+        </h3>
+        <p className="mt-4 text-lg leading-relaxed text-text">
+          {slide.description}
+        </p>
+
+        {slide.ctaLabel && slide.ctaHref && (
+          <Link href={slide.ctaHref} className="botao botao-principal mt-8">
+            {slide.ctaLabel}
+          </Link>
+        )}
+      </div>
+    </div>
+  ) : (
+    <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
+      <div className="lg:col-span-6">
+        <p className="rotulo">
+          <Peca
+            forma="semicirculo"
+            className="h-2.5 w-5 shrink-0 text-primary"
+          />
+          {slide.eyebrow}
+        </p>
+        <h3 className="mt-4 font-display text-3xl font-semibold leading-tight text-text sm:text-4xl">
+          {slide.title}
+        </h3>
+        <p className="mt-4 text-lg leading-relaxed text-text">
+          {slide.description}
+        </p>
+
+        <dl className="mt-8 grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2">
+          {slide.metrics.map((metric) => (
+            <div
+              key={metric.label}
+              className="border-t-2 border-secondary pt-4"
+            >
+              <dt className="text-base text-text">{metric.label}</dt>
+              <dd className="mt-1 font-display text-2xl font-semibold leading-tight text-text">
+                {metric.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+
+        {slide.ctaLabel && slide.ctaHref && (
+          <Link href={slide.ctaHref} className="botao botao-principal mt-8">
+            {slide.ctaLabel}
+          </Link>
+        )}
+      </div>
+
+      <div className="lg:col-span-6 lg:pt-10">
+        <p className="font-display text-xl font-semibold text-text">
+          Destaques do formato
+        </p>
+        <ul className="mt-5 space-y-4">
+          {slide.highlights.map((highlight) => (
+            <li key={highlight} className="group flex items-start gap-3.5">
+              <Peca
+                forma="quarto"
+                className={`peca-gira mt-1.5 h-4 w-4 shrink-0 ${COR_DO_MARCADOR[slide.accent]}`}
+              />
+              <span className="text-[1.0625rem] leading-relaxed text-text">
+                {highlight}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 export default function FeaturedCarousel() {
-  const prefersReducedMotion = useReducedMotion();
+  // No servidor e na hidratação vale "sem preferência"; a preferência real do
+  // visitante entra logo depois. Sem isso o rótulo do botão diverge
+  // ("Pausar" no servidor, "Retomar" no cliente) e o React acusa o erro.
+  const hidratado = useSyncExternalStore(
+    semAssinatura,
+    () => true,
+    () => false,
+  );
+  const prefersReducedMotion = useReducedMotion() === true && hidratado;
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
@@ -128,8 +254,6 @@ export default function FeaturedCarousel() {
   }
 
   const currentSlide = SLIDES[activeIndex];
-  const formattedIndex = String(activeIndex + 1).padStart(2, "0");
-  const formattedTotal = String(totalSlides).padStart(2, "0");
 
   return (
     <section
@@ -146,27 +270,30 @@ export default function FeaturedCarousel() {
           setIsFocused(false);
         }
       }}
-      className="border-b border-secondary/15 bg-surface px-4 py-16 sm:px-6 lg:py-20"
+      className="bg-background px-4 py-14 sm:px-6 lg:px-12 lg:py-20"
     >
-      <div className="mx-auto max-w-6xl">
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-          <h2 className="font-display text-2xl font-bold text-secondary sm:text-3xl">
-            Por dentro do Projeto Axioma
-          </h2>
+      <div className="mx-auto max-w-pagina">
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <Friso variante={3} />
+            <h2 className="mt-6 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl">
+              Por dentro do Projeto Axioma
+            </h2>
+          </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <span
-              className="mr-1 font-mono text-xs text-secondary/75"
+              className="mr-1 font-display text-base font-medium text-text"
               aria-live="polite"
             >
-              {formattedIndex} / {formattedTotal}
+              {activeIndex + 1} de {totalSlides}
             </span>
 
             <button
               type="button"
               onClick={goToPrevious}
               aria-label="Slide anterior"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-secondary/20 bg-background text-secondary transition-colors hover:border-primary hover:bg-alternative/60"
+              className="botao botao-contorno botao-pequeno w-11 px-0"
             >
               <svg
                 aria-hidden="true"
@@ -174,7 +301,7 @@ export default function FeaturedCarousel() {
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2"
-                className="h-4 w-4"
+                className="h-5 w-5"
               >
                 <path
                   d="M15 18l-6-6 6-6"
@@ -188,7 +315,7 @@ export default function FeaturedCarousel() {
               type="button"
               onClick={goToNext}
               aria-label="Próximo slide"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-secondary/20 bg-background text-secondary transition-colors hover:border-primary hover:bg-alternative/60"
+              className="botao botao-contorno botao-pequeno w-11 px-0"
             >
               <svg
                 aria-hidden="true"
@@ -196,7 +323,7 @@ export default function FeaturedCarousel() {
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2"
-                className="h-4 w-4"
+                className="h-5 w-5"
               >
                 <path
                   d="M9 18l6-6-6-6"
@@ -210,132 +337,59 @@ export default function FeaturedCarousel() {
               type="button"
               onClick={() => setIsPaused((prev) => !prev)}
               aria-pressed={isPaused}
-              className="inline-flex h-9 items-center gap-2 rounded-lg border border-secondary/20 bg-background px-3 text-xs font-semibold text-secondary transition-colors hover:border-primary hover:bg-alternative/60"
+              className="botao botao-contorno botao-pequeno"
             >
-              <span
-                aria-hidden="true"
-                className={`h-1.5 w-1.5 rounded-full ${isPaused || prefersReducedMotion
-                    ? "bg-dados"
-                    : "bg-computacao"
-                  }`}
-              />
               {isPaused || prefersReducedMotion ? "Retomar" : "Pausar"}
             </button>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-secondary/15 bg-background p-5 shadow-sm sm:p-8">
-          {currentSlide.kind === "photo" ? (
-            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
-              <div className="lg:col-span-7">
-                <EditorialMediaFrame
-                  slot={currentSlide.mediaSlot}
-                  aspectClass="aspect-[4/3]"
-                  sizes="(max-width: 1024px) 100vw, 55vw"
-                  compact
-                />
+        <div className="mt-12">
+          {/* Troca de slide: o que sai some rápido, o que entra chega do lado e assenta. */}
+          {/*
+            Altura fixa: todos os slides ficam empilhados na mesma célula, os
+            de fora invisíveis, e a caixa assume a altura do maior. Assim a
+            página não pula quando o slide muda.
+          */}
+          <div className="grid">
+            {SLIDES.map((slide) => (
+              <div
+                key={slide.id}
+                aria-hidden="true"
+                inert
+                className="invisible [grid-area:1/1]"
+              >
+                {conteudoDoSlide(slide)}
               </div>
-
-              <div className="flex flex-col justify-between lg:col-span-5">
-                <div>
-                  <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
-                    {currentSlide.eyebrow}
-                  </p>
-                  <h3 className="mt-3 font-display text-2xl font-bold leading-snug text-secondary sm:text-3xl">
-                    {currentSlide.title}
-                  </h3>
-                  <p className="mt-3 text-base leading-relaxed text-text/80">
-                    {currentSlide.description}
-                  </p>
-                </div>
-
-                {currentSlide.ctaLabel && currentSlide.ctaHref && (
-                  <div className="mt-6">
-                    <a
-                      href={currentSlide.ctaHref}
-                      className="inline-flex items-center gap-2 rounded-lg bg-secondary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary"
-                    >
-                      {currentSlide.ctaLabel}
-                      <span aria-hidden="true">→</span>
-                    </a>
-                  </div>
-                )}
-              </div>
+            ))}
+            <div className="[grid-area:1/1]">
+              <MotionConfig reducedMotion="user">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={currentSlide.id}
+                    initial={{ opacity: 0, x: 18 }}
+                    animate={{
+                      opacity: 1,
+                      x: 0,
+                      transition: { duration: 0.32, ease: [0.16, 1, 0.3, 1] },
+                    }}
+                    exit={{
+                      opacity: 0,
+                      x: -12,
+                      transition: { duration: 0.16, ease: "easeIn" },
+                    }}
+                  >
+                    {conteudoDoSlide(currentSlide)}
+                  </motion.div>
+                </AnimatePresence>
+              </MotionConfig>
             </div>
-          ) : (
-            (() => {
-              const infoAccent = ACCENT_STYLES[currentSlide.accent];
-              return (
-                <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12">
-                  <div className="flex flex-col justify-between lg:col-span-6">
-                    <div>
-                      <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
-                        {currentSlide.eyebrow}
-                      </p>
-                      <h3 className="mt-3 font-display text-2xl font-bold leading-snug text-secondary sm:text-3xl">
-                        {currentSlide.title}
-                      </h3>
-                      <p className="mt-3 text-base leading-relaxed text-text/80">
-                        {currentSlide.description}
-                      </p>
-
-                      <dl className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        {currentSlide.metrics.map((metric) => (
-                          <div
-                            key={metric.label}
-                            className="rounded-xl border border-secondary/15 bg-surface p-4"
-                          >
-                            <dt className="font-mono text-xs uppercase tracking-wider text-secondary/75">
-                              {metric.label}
-                            </dt>
-                            <dd className="mt-1 font-display text-lg font-bold text-secondary">
-                              {metric.value}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </div>
-
-                    {currentSlide.ctaLabel && currentSlide.ctaHref && (
-                      <div className="mt-6">
-                        <a
-                          href={currentSlide.ctaHref}
-                          className="inline-flex items-center gap-2 rounded-lg bg-secondary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary"
-                        >
-                          {currentSlide.ctaLabel}
-                          <span aria-hidden="true">→</span>
-                        </a>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex flex-col justify-center rounded-xl border border-secondary/15 bg-surface p-6 lg:col-span-6">
-                    <p className="font-mono text-xs font-semibold uppercase tracking-wider text-secondary/75">
-                      Destaques do formato
-                    </p>
-                    <ul className="mt-4 space-y-3.5">
-                      {currentSlide.highlights.map((highlight) => (
-                        <li key={highlight} className="flex items-start gap-3">
-                          <span
-                            aria-hidden="true"
-                            className={`mt-2 h-2 w-2 shrink-0 rounded-full ${infoAccent.dot}`}
-                          />
-                          <span className="text-sm leading-relaxed text-text/85 sm:text-base">
-                            {highlight}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              );
-            })()
-          )}
+          </div>
 
           <div
             role="group"
             aria-label="Selecionar slide em destaque"
-            className="mt-6 flex flex-wrap items-center gap-2 border-t border-secondary/15 pt-5"
+            className="mt-12 flex flex-wrap items-end gap-3"
           >
             {SLIDES.map((slide, index) => {
               const isActive = index === activeIndex;
@@ -346,12 +400,23 @@ export default function FeaturedCarousel() {
                   onClick={() => setActiveIndex(index)}
                   aria-label={`Ir para slide ${index + 1}: ${slide.title}`}
                   aria-current={isActive ? "true" : undefined}
-                  className={`rounded-full border px-3 py-1 font-mono text-xs font-medium transition-colors ${isActive
-                      ? "border-secondary bg-secondary text-white"
-                      : "border-secondary/20 bg-surface text-secondary hover:border-primary"
-                    }`}
+                  className="group relative h-[3.4rem] w-11"
                 >
-                  {String(index + 1).padStart(2, "0")}
+                  <Peca
+                    forma="arco"
+                    className={`absolute inset-0 h-full w-full transition-colors ${
+                      isActive
+                        ? "text-secondary"
+                        : "text-alternative group-hover:text-primary"
+                    }`}
+                  />
+                  <span
+                    className={`absolute inset-x-0 bottom-2 text-center font-display text-xl font-semibold leading-none ${
+                      isActive ? "text-white" : "text-text"
+                    }`}
+                  >
+                    {index + 1}
+                  </span>
                 </button>
               );
             })}

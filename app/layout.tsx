@@ -1,24 +1,32 @@
 import type { Metadata } from "next";
-import { Montserrat, Plus_Jakarta_Sans, DM_Mono } from "next/font/google";
+import {
+  Atkinson_Hyperlegible_Mono,
+  Atkinson_Hyperlegible_Next,
+  Jost,
+} from "next/font/google";
 import Navbar from "@/components/Navbar";
 import "./globals.css";
 
-const montserrat = Montserrat({
-  variable: "--font-montserrat",
+// Direção "Compasso": Jost em títulos, menu e botões (geométrica, o "o" é um
+// círculo, como o ponto do logo); Atkinson Hyperlegible Next no texto corrido;
+// a Mono só entra em tabelas de horários, vagas e notas.
+const jost = Jost({
+  variable: "--font-jost",
   subsets: ["latin"],
-  weight: ["500", "600", "700"],
 });
 
-const plusJakartaSans = Plus_Jakarta_Sans({
-  variable: "--font-plus-jakarta",
+// O Next ainda não tem métricas de fonte reserva para as duas Atkinson novas,
+// então o ajuste automático fica desligado nelas.
+const atkinson = Atkinson_Hyperlegible_Next({
+  variable: "--font-atkinson",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  adjustFontFallback: false,
 });
 
-const dmMono = DM_Mono({
-  variable: "--font-dm-mono",
+const atkinsonMono = Atkinson_Hyperlegible_Mono({
+  variable: "--font-atkinson-mono",
   subsets: ["latin"],
-  weight: ["400", "500"],
+  adjustFontFallback: false,
 });
 
 export const metadata: Metadata = {
@@ -43,12 +51,12 @@ export default function RootLayout({
   return (
     <html
       lang="pt-BR"
-      className={`${montserrat.variable} ${plusJakartaSans.variable} ${dmMono.variable} h-full antialiased`}
+      className={`${jost.variable} ${atkinson.variable} ${atkinsonMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-background font-sans text-text selection:bg-alternative selection:text-secondary">
+      <body className="flex min-h-full flex-col bg-surface font-sans text-text selection:bg-alternative selection:text-text">
         <a
           href="#conteudo-principal"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-secondary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+          className="botao botao-principal botao-pequeno sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60]"
         >
           Pular para o conteúdo principal
         </a>

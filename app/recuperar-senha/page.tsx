@@ -13,24 +13,23 @@ export default function RecuperarSenhaPage() {
     <>
       <main
         id="conteudo-principal"
-        className="flex-1 bg-background px-4 py-12 text-text sm:px-6 lg:py-20"
+        className="flex-1 bg-surface px-4 py-12 text-text sm:px-6 lg:px-12 lg:py-20"
       >
         <div className="mx-auto max-w-xl">
           <Link
             href="/entrar"
-            className="inline-flex items-center gap-2 font-mono text-xs font-medium text-secondary/80 transition-colors hover:text-primary"
+            className="inline-flex items-center gap-2 text-sm font-medium text-secondary transition-colors hover:text-text"
           >
-            <span aria-hidden="true">←</span>
             Voltar para Entrar
           </Link>
 
-          <p className="mt-6 font-mono text-xs font-medium uppercase tracking-widest text-primary">
+          <p className="mt-6 text-sm font-medium text-secondary">
             Segurança da conta
           </p>
-          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-secondary sm:text-4xl">
+          <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-text sm:text-4xl">
             Recuperar senha
           </h1>
-          <p className="mt-3 text-base leading-relaxed text-text/80">
+          <p className="mt-3 text-base leading-relaxed text-text">
             Solicite o token de recuperação vinculado ao seu e-mail e defina uma
             nova senha para continuar usando a plataforma.
           </p>

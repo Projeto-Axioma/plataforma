@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-dm-mono), ui-monospace, monospace;
+  --font-sans: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jost), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-atkinson-mono), ui-monospace, monospace;
 }
 
 @theme {
@@ -17,19 +17,303 @@
   --color-background: #efebe3;
   --color-surface: #f8f5ef;
   --color-text: #142227;
+
+  /* Largura máxima do conteúdo das páginas (`max-w-pagina`). */
+  --container-pagina: 80rem;
 }
 
 html {
   scroll-behavior: smooth;
+  /*
+   * A página acompanha a tela. Até 1440 px de largura vale o tamanho de fonte
+   * do navegador; acima disso a base cresce junto (115% em 1728 px, 125% em
+   * 1920 px, no máximo 150%), e com ela texto, espaços e a largura do conteúdo.
+   * Em porcentagem, para respeitar o tamanho de fonte escolhido pela pessoa.
+   */
+  font-size: clamp(100%, 25% + 0.8333vw, 150%);
+}
+
+:root {
+  /* Desaceleração natural: chega rápido e assenta devagar. */
+  --ease-assenta: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p,
+li {
+  text-wrap: pretty;
+}
+
+/* O menu fica preso no topo: âncoras param abaixo dele. */
+section[id] {
+  scroll-margin-top: 5.5rem;
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline: 2px solid var(--color-fisica);
+  outline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+}
+
+/*
+ * Direção "Compasso": botões, campos e painéis têm um só canto arredondado,
+ * em quarto de círculo, como as peças do logo. Sem sombra e sem gradiente.
+ */
+@layer components {
+  .botao {
+    @apply inline-flex min-h-13 items-center justify-center gap-2 px-7 py-3 text-center font-display text-[1.0625rem] font-medium leading-tight;
+    transition:
+      background-color 0.2s,
+      color 0.2s,
+      border-color 0.2s,
+      border-radius 0.35s var(--ease-assenta);
+  }
+
+  .botao:active {
+    transform: translateY(1px);
+  }
+
+  /* No hover o canto abre, como um compasso. */
+  .botao-principal:hover,
+  .botao-claro:hover {
+    border-top-left-radius: 2.1rem;
+  }
+
+  .botao-contorno:hover {
+    border-top-right-radius: 2.1rem;
+  }
+
+  .botao-pequeno.botao-principal:hover {
+    border-top-left-radius: 1.5rem;
+  }
+
+  .botao-pequeno.botao-contorno:hover {
+    border-top-right-radius: 1.5rem;
+  }
+
+  .botao:disabled:hover {
+    border-radius: revert-layer;
+  }
+
+  /* Link de menu: o sublinhado é traçado da esquerda para a direita. */
+  .link-menu {
+    @apply font-display font-medium text-text;
+    background-image: linear-gradient(currentColor, currentColor);
+    background-repeat: no-repeat;
+    background-position: 0 100%;
+    background-size: 0% 2px;
+    padding-bottom: 0.3rem;
+    transition:
+      background-size 0.3s var(--ease-assenta),
+      color 0.2s;
+  }
+
+  .link-menu:hover,
+  .link-menu[aria-current="page"] {
+    @apply text-secondary;
+    background-size: 100% 2px;
+  }
+
+  .botao-pequeno {
+    @apply min-h-11 px-5 py-2 text-base;
+  }
+
+  .botao-principal {
+    @apply bg-secondary text-white hover:bg-text disabled:cursor-not-allowed disabled:opacity-60;
+    border-top-left-radius: 1.35rem;
+  }
+
+  .botao-principal.botao-pequeno {
+    border-top-left-radius: 0.95rem;
+  }
+
+  .botao-contorno {
+    @apply border-2 border-secondary text-secondary hover:bg-secondary hover:text-white disabled:cursor-not-allowed disabled:opacity-60;
+    border-top-right-radius: 1.35rem;
+  }
+
+  .botao-contorno.botao-pequeno {
+    border-top-right-radius: 0.95rem;
+  }
+
+  /* Sobre fundo petróleo */
+  .botao-claro {
+    @apply bg-surface text-secondary hover:bg-alternative;
+    border-top-left-radius: 1.35rem;
+  }
+
+  .link-texto {
+    @apply font-display font-medium text-secondary underline decoration-2 underline-offset-4 transition-colors hover:text-text;
+  }
+
+  .campo {
+    @apply w-full border-2 border-secondary/45 bg-surface px-4 py-3 text-base text-text transition-colors placeholder:text-text/50 focus:border-secondary;
+    border-top-right-radius: 0.95rem;
+  }
+
+  .painel {
+    @apply border border-secondary/25 bg-surface;
+    border-top-right-radius: 2rem;
+  }
+
+  .painel-escuro {
+    @apply bg-secondary text-white;
+    border-top-right-radius: 3.5rem;
+  }
+
+  .rotulo {
+    @apply flex items-center gap-2.5 font-display text-base font-medium text-secondary;
+  }
+}
+
+/*
+ * Movimento. O momento autoral é um só: no topo da home, o compasso traça os
+ * círculos, a foto abre a partir do centro e as duas peças assentam. O resto é
+ * resposta a uma ação (hover, troca de filtro, troca de slide).
+ * Tudo fica dentro de `no-preference`: com movimento reduzido a página já
+ * aparece no estado final.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes compasso-tracar {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes compasso-abrir {
+    from {
+      clip-path: circle(0% at 50% 50%);
+    }
+    to {
+      clip-path: circle(72% at 50% 50%);
+    }
+  }
+
+  @keyframes compasso-assentar {
+    from {
+      opacity: 0;
+      transform: scale(0.35) rotate(-60deg);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes surgir {
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .compasso-linha {
+    stroke-dasharray: 1;
+    animation: compasso-tracar 0.9s var(--ease-assenta) both;
+  }
+
+  .compasso-linha-2 {
+    animation-delay: 0.12s;
+  }
+
+  .compasso-linha-3 {
+    animation-delay: 0.22s;
+    animation-duration: 0.7s;
+  }
+
+  .compasso-foto {
+    animation: compasso-abrir 0.8s var(--ease-assenta) both;
+  }
+
+  .compasso-quarto {
+    transform-origin: 100% 100%;
+    animation: compasso-assentar 0.55s var(--ease-assenta) 0.5s both;
+  }
+
+  .compasso-circulo {
+    transform-origin: 50% 50%;
+    animation: compasso-assentar 0.55s var(--ease-assenta) 0.62s both;
+  }
+
+  /* Itens de uma lista que acabou de mudar (filtro do catálogo, menu do celular). */
+  .surgir {
+    animation: surgir 0.32s var(--ease-assenta) both;
+  }
+
+  /* Peça que gira um quarto de volta quando o item recebe o ponteiro. */
+  .peca-gira {
+    transition: transform 0.5s var(--ease-assenta);
+  }
+
+  .group:hover .peca-gira {
+    transform: rotate(90deg);
+  }
+
+  /* Arco de etapa: sobe um pouco; quem se move é a peça, não o item. */
+  .arco-sobe {
+    transition: transform 0.35s var(--ease-assenta);
+  }
+
+  .group:hover .arco-sobe {
+    transform: translateY(-0.3rem);
+  }
+
+  .foto-aproxima {
+    transition: transform 0.9s var(--ease-assenta);
+  }
+
+  .group:hover .foto-aproxima {
+    transform: scale(1.035);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .botao,
+  .link-menu {
+    transition:
+      background-color 0.2s,
+      color 0.2s,
+      border-color 0.2s;
+  }
+}
+
+/* Grade da equipe: cada linha divide a largura toda entre quem está nela. */
+.grade-equipe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+
+.grade-equipe > * {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+@media (min-width: 40rem) {
+  .grade-equipe > * {
+    flex: 1 1 calc((100% - 1.5rem) / 2);
+  }
+}
+
+@media (min-width: 64rem) {
+  .grade-equipe > * {
+    flex: 0 0 calc((100% - (var(--k, 3) - 1) * 1.5rem) / var(--k, 3));
   }
 }

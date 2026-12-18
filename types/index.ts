@@ -71,6 +71,10 @@ export interface CourseItem {
   area: CourseArea;
   summary: string;
   accent: MediaAccent;
+  /** Inteiro de 0 (muito aplicado) a 10 (muito abstrato), em comparação com os outros cursos. */
+  abstraction: number;
+  /** Por que o curso é bom para o aluno e por que é mais teórico ou mais aplicado. */
+  abstractionNote: string;
 }
 
 export interface SyncRequirement {
@@ -84,6 +88,34 @@ export interface CourseCatalogResult {
   source: "static" | "github";
   repoName: string;
   syncRequirements: SyncRequirement[];
+}
+
+/** Um trecho da grade: um minicurso (ou a abertura, ou uma avaliação) em sábados seguidos. */
+export interface ScheduleBlock {
+  kind: "minicurso" | "abertura" | "avaliacao";
+  /** `slug` do minicurso em `data/courses.ts`; ausente em abertura e avaliação. */
+  slug?: string;
+  /** Rótulo de abertura e avaliação. */
+  label?: string;
+  /** Primeiro e último sábado do trecho, em ISO (AAAA-MM-DD). */
+  start: string;
+  end: string;
+  /** Há duas aulas por sábado; a linha diz em qual delas o trecho acontece. */
+  row: 0 | 1;
+}
+
+export interface MinicoursePeriod {
+  id: string;
+  title: string;
+  cycleLabel: string;
+  monthsLabel: string;
+  /** Primeiro sábado da grade e número de sábados. */
+  firstSaturday: string;
+  saturdays: number;
+  /** Sábados (ISO) sem aula nem teste, que a grade ignora. Contam em `saturdays`. */
+  skippedSaturdays?: string[];
+  note?: string;
+  blocks: ScheduleBlock[];
 }
 
 export type CarouselSlide =
@@ -125,7 +157,13 @@ export interface SelectionStep {
   note: string;
 }
 
-export type TeamGroup = "coordenacao" | "professores" | "organizacao";
+export type TeamGroup =
+  | "coordenacao"
+  | "fundadores"
+  | "cursos-longos"
+  | "minicursos"
+  | "organizacao"
+  | "ex-membros";
 
 export interface TeamGroupMeta {
   id: TeamGroup;
@@ -138,10 +176,18 @@ export interface TeamMember {
   id: string;
   name: string;
   role: string;
+  /** Docentes e monitores: o curso (`slug` de `data/courses.ts`), quando há um. */
+  course?: string;
+  /** Docentes e monitores: a função no curso. */
+  duty?: "docente" | "monitor";
   group: TeamGroup;
   bio: string;
   photoSrc: string | null;
   photoAlt: string;
   initials: string;
   accent: MediaAccent;
+  /** Ex-membros: o que a pessoa fez no projeto. */
+  contribution?: string;
+  /** Ex-membros: peso da participação; a lista sai em ordem decrescente. Não aparece na tela. */
+  participation?: number;
 }

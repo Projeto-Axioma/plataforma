@@ -1,68 +1,73 @@
+import Friso from "@/components/Friso";
+import Peca from "@/components/Peca";
 import { EDITION_CONFIG } from "@/config/edition";
 
 const ITEMS = [
   {
-    number: "01",
     title: "Aos sábados",
     description: `As aulas acontecem semanalmente aos sábados durante o semestre letivo. ${EDITION_CONFIG.scheduleSummary}.`,
+    fundo: "text-secondary",
+    numero: "text-white",
   },
   {
-    number: "02",
     title: "No IMPA Tech",
     description: `Atividades presenciais no Porto Maravalley (${EDITION_CONFIG.location.street}), integrando estudantes do ensino médio ao ambiente universitário no Rio de Janeiro.`,
+    fundo: "text-computacao",
+    numero: "text-text",
   },
   {
-    number: "03",
-    title: "Aulas gratuitas",
+    title: "Gratuito",
     description:
       "Participação integralmente gratuita para todos os alunos selecionados. O transporte até o campus fica sob responsabilidade individual.",
+    fundo: "text-dados",
+    numero: "text-text",
   },
   {
-    number: "04",
     title: "Conteúdo universitário",
     description:
-      "As turmas partem de minicursos introdutórios independentes e avançam para cursos extensivos estruturados com foco em rigor e demonstrações.",
+      "As turmas partem de minicursos introdutórios independentes e avançam para cursos longos estruturados com foco em rigor e demonstrações.",
+    fundo: "text-fisica",
+    numero: "text-white",
   },
 ];
 
 export default function HowItWorks() {
   return (
-    <section
-      id="como-funciona"
-      className="border-b border-secondary/15 bg-surface px-4 py-16 sm:px-6 lg:py-24"
-    >
-      <div className="mx-auto max-w-6xl">
-        <div className="max-w-2xl">
-          <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
-            02 / Como funciona
-          </p>
-          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-secondary sm:text-4xl">
-            Rotina presencial, ritmo universitário
-          </h2>
-          <p className="mt-4 text-base leading-relaxed text-text/80">
-            Cada encontro equilibra exposição teórica, resolução guiada de
-            problemas e acompanhamento próximo dos monitores da graduação.
-          </p>
-        </div>
+    <section id="como-funciona" className="px-4 py-14 sm:px-6 lg:px-12 lg:py-20">
+      <div className="mx-auto max-w-pagina">
+        <Friso variante={0} />
+        <h2 className="mt-6 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl">
+          Como funciona
+        </h2>
+        <p className="mt-5 max-w-2xl text-lg leading-relaxed text-text">
+          Cada encontro equilibra exposição teórica, resolução guiada de
+          problemas e acompanhamento próximo dos monitores da graduação.
+        </p>
 
-        <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
-          {ITEMS.map((item) => (
-            <article
-              key={item.number}
-              className="rounded-2xl border border-secondary/15 bg-background p-6 sm:p-7"
-            >
-              <span className="font-mono text-xs font-medium text-primary">
-                {item.number}
-              </span>
-              <h3 className="mt-3 font-display text-xl font-bold text-secondary">
+        <ol className="mt-12 grid grid-cols-1 gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-4">
+          {ITEMS.map((item, index) => (
+            <li key={item.title} className="group">
+              {/* Arco: a peça do "m" do logo carrega o número. */}
+              <div className="arco-sobe relative h-[4.6rem] w-[3.7rem]">
+                <Peca
+                  forma="arco"
+                  className={`absolute inset-0 h-full w-full ${item.fundo}`}
+                />
+                <span
+                  className={`absolute inset-x-0 bottom-2.5 text-center font-display text-3xl font-bold leading-none ${item.numero}`}
+                >
+                  {index + 1}
+                </span>
+              </div>
+              <h3 className="mt-5 font-display text-2xl font-semibold leading-tight text-text">
                 {item.title}
               </h3>
-              <p className="mt-2.5 text-base leading-relaxed text-text/80">
+              <p className="mt-3 text-[1.0625rem] leading-relaxed text-text">
                 {item.description}
               </p>
-            </article>
+            </li>
           ))}
-        </div>
+        </ol>
       </div>
     </section>
   );

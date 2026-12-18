@@ -188,8 +188,8 @@ export default function OnlineExamRunner({
 
   if (loading) {
     return (
-      <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm">
-        <p className="font-mono text-xs text-secondary/75">
+      <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
+        <p className="text-sm text-secondary">
           Carregando ambiente da prova on-line...
         </p>
       </section>
@@ -203,14 +203,14 @@ export default function OnlineExamRunner({
 
   if (!attempt) {
     return (
-      <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm sm:p-8">
-        <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
+      <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-8">
+        <p className="text-sm font-medium text-secondary">
           Prova Objetiva On-line · {edition.exam_duration_minutes} minutos
         </p>
-        <h2 className="mt-2 font-display text-2xl font-bold text-secondary">
+        <h2 className="mt-2 font-display text-2xl font-semibold text-text">
           Realizar prova de seleção ({edition.code})
         </h2>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-text/80 sm:text-base">
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-text sm:text-base">
           Ao iniciar, você terá{" "}
           <strong>{edition.exam_duration_minutes} minutos</strong> (3 horas)
           para responder {publishedQuestionsCount} questões objetivas (total de{" "}
@@ -221,7 +221,7 @@ export default function OnlineExamRunner({
         {errorMessage && (
           <div
             role="alert"
-            className="mt-4 rounded-xl border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
+            className="mt-4 rounded-tr-[1.25rem] border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
           >
             {errorMessage}
           </div>
@@ -232,12 +232,12 @@ export default function OnlineExamRunner({
             type="button"
             disabled={starting || !edition.exam_open || publishedQuestionsCount === 0}
             onClick={handleStartOrResume}
-            className="rounded-lg bg-secondary px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-primary disabled:cursor-not-allowed disabled:opacity-55"
+            className="rounded-tl-[0.95rem] bg-secondary px-5 py-3 text-sm font-display font-medium text-white transition-colors hover:bg-text disabled:cursor-not-allowed disabled:opacity-55"
           >
             {starting ? "Preparando caderno..." : "Iniciar prova on-line agora"}
           </button>
           {!edition.exam_open && (
-            <span className="font-mono text-xs text-fisica">
+            <span className="text-sm text-fisica">
               A janela da prova está fechada no momento.
             </span>
           )}
@@ -248,45 +248,45 @@ export default function OnlineExamRunner({
 
   if (attempt.status !== "em_andamento") {
     return (
-      <section className="rounded-2xl border border-computacao/35 bg-surface p-6 shadow-sm sm:p-8">
-        <p className="font-mono text-xs font-medium uppercase tracking-widest text-computacao">
+      <section className="rounded-tr-[2rem] border border-computacao/35 bg-background p-6 sm:p-8">
+        <p className="text-sm font-medium text-computacao">
           Prova finalizada e corrigida
         </p>
-        <h2 className="mt-2 font-display text-2xl font-bold text-secondary">
+        <h2 className="mt-2 font-display text-2xl font-semibold text-text">
           Desempenho registrado na Chamada {edition.code}
         </h2>
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="rounded-xl border border-secondary/15 bg-background p-4">
-            <p className="font-mono text-xs uppercase text-secondary/75">
+          <div className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4">
+            <p className="text-sm text-secondary">
               Pontuação obtida
             </p>
-            <p className="mt-1 font-display text-3xl font-bold text-secondary">
+            <p className="mt-1 font-display text-3xl font-semibold text-text">
               {(attempt.score ?? 0).toFixed(1)}{" "}
-              <span className="text-base font-normal text-secondary/70">
+              <span className="text-base font-normal text-secondary">
                 / {(state?.max_score ?? 0).toFixed(1)}
               </span>
             </p>
           </div>
-          <div className="rounded-xl border border-secondary/15 bg-background p-4">
-            <p className="font-mono text-xs uppercase text-secondary/75">
+          <div className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4">
+            <p className="text-sm text-secondary">
               Questões respondidas
             </p>
-            <p className="mt-1 font-display text-2xl font-bold text-secondary">
+            <p className="mt-1 font-display text-2xl font-semibold text-text">
               {answersMap.size} de {state?.questions.length ?? 0}
             </p>
           </div>
-          <div className="rounded-xl border border-secondary/15 bg-background p-4">
-            <p className="font-mono text-xs uppercase text-secondary/75">
+          <div className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4">
+            <p className="text-sm text-secondary">
               Envio registrado em
             </p>
-            <p className="mt-1 font-mono text-sm font-semibold text-secondary">
+            <p className="mt-1 text-sm font-semibold text-secondary">
               {attempt.submitted_at
                 ? new Date(attempt.submitted_at).toLocaleString("pt-BR")
                 : "Automático"}
             </p>
           </div>
         </div>
-        <p className="mt-4 text-sm text-text/80">
+        <p className="mt-4 text-sm text-text">
           Caso alguma questão seja anulada pela coordenação, sua pontuação é
           recalculada automaticamente. Acompanhe sua situação no cartão acima.
         </p>
@@ -306,31 +306,31 @@ export default function OnlineExamRunner({
   return (
     <section
       aria-label="Caderno da prova on-line"
-      className="rounded-2xl border border-secondary/20 bg-surface p-6 shadow-sm sm:p-8"
+      className="rounded-tr-[2rem] border border-secondary/20 bg-background p-6 sm:p-8"
     >
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-secondary/15 pb-5">
         <div>
-          <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
+          <p className="text-sm font-medium text-secondary">
             Prova em andamento · {answeredCount}/{questions.length} respondidas
           </p>
-          <h2 className="mt-1 font-display text-xl font-bold text-secondary sm:text-2xl">
+          <h2 className="mt-1 font-display text-xl font-semibold text-text sm:text-2xl">
             Caderno de Questões Objetivas
           </h2>
         </div>
 
         <div className="flex items-center gap-3">
           {saveFeedback && (
-            <span className="font-mono text-xs text-computacao">
+            <span className="text-sm text-computacao">
               {saveFeedback}
             </span>
           )}
-          <div className="rounded-xl bg-secondary px-4 py-2 text-white">
-            <span className="block font-mono text-[10px] uppercase tracking-wider text-alternative">
+          <div className="rounded-tl-[1.25rem] bg-secondary px-4 py-2 text-white">
+            <span className="block text-sm text-alternative">
               Tempo restante
             </span>
             <span
               data-testid="exam-timer"
-              className="font-mono text-lg font-bold tracking-wider"
+              className="text-lg font-bold"
             >
               {formatRemainingSeconds(remainingSeconds)}
             </span>
@@ -341,7 +341,7 @@ export default function OnlineExamRunner({
       {errorMessage && (
         <div
           role="alert"
-          className="mt-4 rounded-xl border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
+          className="mt-4 rounded-tr-[1.25rem] border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
         >
           {errorMessage}
         </div>
@@ -360,12 +360,12 @@ export default function OnlineExamRunner({
               key={question.id}
               type="button"
               onClick={() => setCurrentIndex(idx)}
-              className={`h-9 min-w-10 rounded-lg border px-2.5 font-mono text-xs font-semibold transition-colors ${
+              className={`h-9 min-w-10 rounded-tr-[0.95rem] border px-2.5 text-sm font-semibold transition-colors ${
                 isCurrent
                   ? "border-primary bg-primary text-white"
                   : isAnswered
                     ? "border-computacao bg-computacao/15 text-secondary"
-                    : "border-secondary/20 bg-background text-secondary/80 hover:border-primary"
+                    : "border-secondary/20 bg-surface text-secondary hover:border-secondary"
               }`}
             >
               Q{question.order_index}
@@ -375,14 +375,14 @@ export default function OnlineExamRunner({
       </div>
 
       {currentQuestion && (
-        <div className="mt-6 rounded-2xl border border-secondary/15 bg-background p-5 sm:p-6">
+        <div className="mt-6 rounded-tr-[2rem] border border-secondary/15 bg-surface p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-xs font-semibold uppercase tracking-wider text-primary">
+            <span className="text-sm font-semibold text-secondary">
               Questão {currentQuestion.order_index} ·{" "}
               {currentQuestion.points.toFixed(1)} pts
             </span>
             {currentQuestion.is_annulled && (
-              <span className="rounded-full border border-dados/45 bg-dados/20 px-3 py-0.5 font-mono text-xs font-semibold text-secondary">
+              <span className="rounded-full border border-dados/45 bg-dados/20 px-3 py-0.5 text-sm font-semibold text-secondary">
                 Anulada (pontuação integral garantida)
               </span>
             )}
@@ -402,17 +402,17 @@ export default function OnlineExamRunner({
                   key={key}
                   type="button"
                   onClick={() => handleSelectOption(currentQuestion.id, key)}
-                  className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition-colors ${
+                  className={`flex w-full items-start gap-3 rounded-tr-[1.25rem] border p-3.5 text-left transition-colors ${
                     isSelected
                       ? "border-primary bg-primary/15 text-secondary"
-                      : "border-secondary/15 bg-surface text-text hover:border-primary/60"
+                      : "border-secondary/15 bg-background text-text hover:border-secondary"
                   }`}
                 >
                   <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold ${
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-tr-[0.95rem] text-sm font-bold ${
                       isSelected
                         ? "bg-primary text-white"
-                        : "border border-secondary/20 bg-background text-secondary"
+                        : "border border-secondary/20 bg-surface text-secondary"
                     }`}
                   >
                     {key}
@@ -433,9 +433,9 @@ export default function OnlineExamRunner({
             type="button"
             disabled={safeIndex === 0}
             onClick={() => setCurrentIndex((idx) => Math.max(0, idx - 1))}
-            className="rounded-lg border border-secondary/25 bg-background px-4 py-2 text-xs font-semibold text-secondary transition-colors hover:border-primary disabled:opacity-45"
+            className="rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-4 py-2 text-sm font-semibold text-secondary transition-colors hover:border-secondary disabled:opacity-45"
           >
-            ← Anterior
+            Anterior
           </button>
           <button
             type="button"
@@ -443,9 +443,9 @@ export default function OnlineExamRunner({
             onClick={() =>
               setCurrentIndex((idx) => Math.min(questions.length - 1, idx + 1))
             }
-            className="rounded-lg border border-secondary/25 bg-background px-4 py-2 text-xs font-semibold text-secondary transition-colors hover:border-primary disabled:opacity-45"
+            className="rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-4 py-2 text-sm font-semibold text-secondary transition-colors hover:border-secondary disabled:opacity-45"
           >
-            Próxima →
+            Próxima
           </button>
         </div>
 
@@ -453,20 +453,20 @@ export default function OnlineExamRunner({
           <button
             type="button"
             onClick={() => setConfirmSubmit(true)}
-            className="rounded-lg bg-secondary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary"
+            className="rounded-tl-[0.95rem] bg-secondary px-5 py-2.5 text-sm font-display font-medium text-white transition-colors hover:bg-text"
           >
             Finalizar e enviar prova
           </button>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-secondary">
+            <span className="text-sm font-medium text-secondary">
               Confirmar entrega?
             </span>
             <button
               type="button"
               disabled={submitting}
               onClick={handleSubmitExam}
-              className="rounded-lg bg-computacao px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+              className="rounded-tr-[0.95rem] bg-computacao px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               {submitting ? "Enviando..." : "Sim, entregar prova"}
             </button>
@@ -474,7 +474,7 @@ export default function OnlineExamRunner({
               type="button"
               disabled={submitting}
               onClick={() => setConfirmSubmit(false)}
-              className="rounded-lg border border-secondary/25 bg-background px-3 py-2 text-xs font-semibold text-secondary"
+              className="rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-3 py-2 text-sm font-semibold text-secondary"
             >
               Cancelar
             </button>

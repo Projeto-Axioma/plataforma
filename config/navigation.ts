@@ -15,11 +15,11 @@ export interface PortalModuleSpec {
 }
 
 export const PUBLIC_NAV_LINKS: NavItem[] = [
-  { label: "Sobre", href: "/#sobre" },
-  { label: "Catálogo", href: "/#catalogo" },
+  { label: "Sobre", href: "/sobre" },
+  { label: "Cursos", href: "/catalogo" },
   { label: "Equipe", href: "/equipe" },
-  { label: "Seleção", href: "/#selecao" },
-  { label: "Contato", href: "/#contato" },
+  { label: "Seleção", href: "/selecao" },
+  { label: "Contato", href: "/contato" },
 ];
 
 export const ROLE_LABELS: Record<UserRole, string> = {
@@ -71,9 +71,9 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
     phaseLabel: "Bloco 2B · Ativo",
     allowedRoles: ["PUBLICO", "ALUNO", "ADM", "SUPERVISOR"],
     summary:
-      "Inscrição no Ciclo 2027.1 (incluindo 1ª e 2ª opção nos cursos extensivos), solicitação de reingresso por egressos e realização da prova objetiva on-line de 3 horas.",
+      "Inscrição no Ciclo 2027.1 (incluindo 1ª e 2ª opção nos cursos longos), solicitação de reingresso por egressos e realização da prova objetiva on-line de 3 horas.",
     plannedFeatures: [
-      "Formulário de inscrição na Chamada 2027.1 (25 vagas em minicursos e 10 por extensivo).",
+      "Formulário de inscrição na Chamada 2027.1 (25 vagas em minicursos e 10 por curso longo).",
       "Banco de questões objetivas e ambiente cronometrado com salvamento contínuo.",
       "Correção automática, alocação equilibrada e convocação pelo ADM.",
     ],
@@ -124,7 +124,7 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
     summary:
       "Consulta individual detalhada para alunos e lançamento completo de avaliações para docentes, com sincronização opcional com Google Sheets.",
     plannedFeatures: [
-      "Minicursos (testes por questão + apresentações) e Extensivos (listas + provas).",
+      "Minicursos (testes por questão + apresentações) e cursos longos (listas + provas).",
       "Pré-visualização de diff ao importar/sincronizar com planilhas-espelho no Drive.",
       "Opção do aluno para incluir ou omitir a nota média no certificado final.",
     ],
@@ -149,7 +149,7 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
     summary:
       "Visualização das turmas do semestre, lista de alunos matriculados, aprovação de termos de autorização e acompanhamento de reingressos.",
     plannedFeatures: [
-      "Distribuição equilibrada entre 1ª e 2ª opção dos cursos extensivos.",
+      "Distribuição equilibrada entre 1ª e 2ª opção dos cursos longos.",
       "Conferência e aprovação de termos por membros autorizados da organização.",
       "Vínculo direto de cada turma ao conteúdo pedagógico no GitHub.",
     ],
@@ -202,7 +202,7 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
       "Consulta comparativa entre ciclos semestrais do Projeto Axioma (vagas ofertadas, concluintes e modalidades).",
     plannedFeatures: [
       "Linha do tempo de edições (2025.2 Piloto, 2026.1, 2026.2 e 2027.1+).",
-      "Filtros por curso extensivo, minicurso e período letivo.",
+      "Filtros por curso longo, minicurso e período letivo.",
     ],
   },
   relatorios: {
