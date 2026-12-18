@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     google_oauth_redirect_uri: str | None = None
 
     institutional_email_domain: str = "impatech.edu.br"
+    owner_emails: str = ""
     adm_emails: str = ""
     supervisor_emails: str = ""
     membro_emails: str = ""
@@ -137,8 +138,15 @@ class Settings(BaseSettings):
         return {item.strip().lower() for item in raw.split(",") if item.strip()}
 
     @property
+    def owner_email_set(self) -> set[str]:
+        return self._parse_email_set(self.owner_emails)
+
+    def is_owner_email(self, email: str) -> bool:
+        return email.strip().lower() in self.owner_email_set
+
+    @property
     def adm_email_set(self) -> set[str]:
-        return self._parse_email_set(self.adm_emails)
+        return self._parse_email_set(self.adm_emails) | self.owner_email_set
 
     @property
     def supervisor_email_set(self) -> set[str]:

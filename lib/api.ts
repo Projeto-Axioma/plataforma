@@ -87,9 +87,13 @@ export interface PasswordResetRequestResponse {
   dev_reset_token: string | null;
 }
 
+export interface AdminUserItem extends AuthUser {
+  is_protected_owner: boolean;
+}
+
 export interface AdminUsersListResponse {
   total: number;
-  items: AuthUser[];
+  items: AdminUserItem[];
 }
 
 export interface EditionPublic {
@@ -672,8 +676,8 @@ export function listAdminUsers(): Promise<AdminUsersListResponse> {
 export function updateAdminUser(
   userId: string,
   input: { role?: UserRole; is_active?: boolean },
-): Promise<AuthUser> {
-  return apiRequest<AuthUser>(`/api/v1/admin/users/${userId}`, {
+): Promise<AdminUserItem> {
+  return apiRequest<AdminUserItem>(`/api/v1/admin/users/${userId}`, {
     method: "PATCH",
     body: JSON.stringify(input),
   });

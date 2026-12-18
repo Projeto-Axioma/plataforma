@@ -10,6 +10,7 @@ import {
   listEditions,
   logoutSession,
   updateAdminUser,
+  type AdminUserItem,
   type AuthUser,
   type EditionPublic,
   type UserRole,
@@ -110,7 +111,7 @@ export default function PortalShell() {
 
   const [user, setUser] = useState<AuthUser | null>(null);
   const [editions, setEditions] = useState<EditionPublic[]>([]);
-  const [adminUsers, setAdminUsers] = useState<AuthUser[]>([]);
+  const [adminUsers, setAdminUsers] = useState<AdminUserItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
@@ -158,7 +159,7 @@ export default function PortalShell() {
     router.refresh();
   }
 
-  async function handleRoleChange(targetUser: AuthUser, nextRole: UserRole) {
+  async function handleRoleChange(targetUser: AdminUserItem, nextRole: UserRole) {
     if (nextRole === targetUser.role) return;
     setFeedbackMessage(null);
     setErrorMessage(null);
@@ -182,7 +183,7 @@ export default function PortalShell() {
     }
   }
 
-  async function handleToggleActive(targetUser: AuthUser) {
+  async function handleToggleActive(targetUser: AdminUserItem) {
     setFeedbackMessage(null);
     setErrorMessage(null);
     setSavingUserId(targetUser.id);
@@ -399,11 +400,17 @@ export default function PortalShell() {
               <tbody className="divide-y divide-secondary/10">
                 {adminUsers.map((account) => {
                   const isSelf = account.id === user.id;
+                  const isProtectedOwner = account.is_protected_owner;
                   const isBusy = savingUserId === account.id;
                   return (
                     <tr key={account.id}>
                       <td className="py-3.5 pr-4 font-semibold text-secondary">
                         {account.full_name}
+                        {isProtectedOwner && (
+                          <span className="ml-2 rounded-full border border-dados/45 bg-dados/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-secondary">
+                            Proprietário
+                          </span>
+                        )}
                         {isSelf && (
                           <span className="ml-2 font-mono text-xs font-normal text-primary">
                             (você)
@@ -416,7 +423,7 @@ export default function PortalShell() {
                       <td className="py-3.5 pr-4">
                         <select
                           aria-label={`Perfil de ${account.full_name}`}
-                          disabled={isSelf || isBusy}
+                          disabled={isSelf || isProtectedOwner || isBusy}
                           value={account.role}
                           onChange={(event) =>
                             handleRoleChange(
@@ -448,6 +455,10 @@ export default function PortalShell() {
                         {isSelf ? (
                           <span className="font-mono text-xs text-secondary/60">
                             Conta atual
+                          </span>
+                        ) : isProtectedOwner ? (
+                          <span className="font-mono text-xs text-secondary/60">
+                            Conta protegida
                           </span>
                         ) : (
                           <button

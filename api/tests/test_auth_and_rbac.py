@@ -8,7 +8,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.v1 import auth as auth_module
 from app.core.config import Settings
-from app.core.security import create_oauth_exchange_ticket, create_oauth_state, hash_password
+from app.core.security import (
+    create_access_token,
+    create_oauth_exchange_ticket,
+    create_oauth_state,
+    hash_password,
+)
 from app.db.session import get_db
 from app.main import create_app
 from app.models.audit import AuditLog
@@ -515,3 +520,92 @@ async def test_google_oauth_callback_reconciles_existing_user_role_and_blocks_un
             )
         ).scalar_one()
         assert manual_db.role == UserRole.ADM
+
+
+async def test_owner_email_is_protected_from_other_adms_and_gets_adm_role(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    owner_settings = Settings(
+        app_env="production",
+        database_url="sqlite+aiosqlite:///:memory:",
+        jwt_secret_key="production-secret-key-at-least-32-chars-ok",
+        owner_emails="criador@impatech.edu.br",
+        adm_emails="outro.adm@impatech.edu.br",
+    )
+    assert "criador@impatech.edu.br" in owner_settings.adm_email_set
+    assert owner_settings.is_owner_email("criador@impatech.edu.br") is True
+
+    criador = User(
+        email="criador@impatech.edu.br",
+        full_name="Criador Axioma",
+        password_hash=None,
+        role=UserRole.ADM,
+        auth_provider=AuthProvider.GOOGLE,
+        google_sub="sub-criador",
+        is_active=True,
+    )
+    outro_adm = User(
+        email="outro.adm@impatech.edu.br",
+        full_name="Outro ADM",
+        password_hash=None,
+        role=UserRole.ADM,
+        auth_provider=AuthProvider.GOOGLE,
+        google_sub="sub-outro-adm",
+        is_active=True,
+    )
+    async with db_session_factory() as session:
+        session.add_all([criador, outro_adm])
+        await session.commit()
+        await session.refresh(criador)
+        await session.refresh(outro_adm)
+
+    app = create_app(settings_override=owner_settings)
+
+    async def override_get_db() -> AsyncGenerator[AsyncSession]:
+        async with db_session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    transport = ASGITransport(app=app)
+
+    outro_token = create_access_token(outro_adm.id, outro_adm.role, owner_settings)
+    criador_token = create_access_token(criador.id, criador.role, owner_settings)
+
+    async with AsyncClient(transport=transport, base_url="http://testserver") as api_client:
+        list_resp = await api_client.get(
+            "/api/v1/admin/users",
+            headers={"Cookie": f"axioma_session={outro_token}"},
+        )
+        assert list_resp.status_code == 200
+        items_by_email = {item["email"]: item for item in list_resp.json()["items"]}
+        assert items_by_email["criador@impatech.edu.br"]["is_protected_owner"] is True
+        assert items_by_email["outro.adm@impatech.edu.br"]["is_protected_owner"] is False
+
+        demote_resp = await api_client.patch(
+            f"/api/v1/admin/users/{criador.id}",
+            json={"role": "PUBLICO"},
+            headers={"Cookie": f"axioma_session={outro_token}"},
+        )
+        assert demote_resp.status_code == 403
+
+        disable_resp = await api_client.patch(
+            f"/api/v1/admin/users/{criador.id}",
+            json={"is_active": False},
+            headers={"Cookie": f"axioma_session={outro_token}"},
+        )
+        assert disable_resp.status_code == 403
+
+        owner_action_resp = await api_client.patch(
+            f"/api/v1/admin/users/{outro_adm.id}",
+            json={"role": "MEMBRO"},
+            headers={"Cookie": f"axioma_session={criador_token}"},
+        )
+        assert owner_action_resp.status_code == 200
+        assert owner_action_resp.json()["role"] == "MEMBRO"
+
+    async with db_session_factory() as verify_session:
+        criador_db = (
+            await verify_session.execute(select(User).where(User.id == criador.id))
+        ).scalar_one()
+        assert criador_db.role == UserRole.ADM
+        assert criador_db.is_active is True

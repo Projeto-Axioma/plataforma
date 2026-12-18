@@ -30,6 +30,8 @@ services:
         sync: false
       - key: GOOGLE_OAUTH_REDIRECT_URI
         sync: false
+      - key: OWNER_EMAILS
+        sync: false
       - key: ADM_EMAILS
         sync: false
       - key: SUPERVISOR_EMAILS
