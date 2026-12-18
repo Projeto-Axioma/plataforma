@@ -90,7 +90,7 @@ class Settings(BaseSettings):
     def effective_cookie_samesite(self) -> Literal["lax", "strict", "none"]:
         if self.cookie_samesite is not None:
             return self.cookie_samesite
-        return "none" if self.app_env != "development" else "lax"
+        return "lax"
 
     @property
     def dev_bypass_enabled(self) -> bool:

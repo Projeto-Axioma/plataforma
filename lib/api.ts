@@ -514,10 +514,7 @@ export class ApiError extends Error {
 }
 
 export function getApiBaseUrl(): string {
-  return (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5001").replace(
-    /\/+$/,
-    "",
-  );
+  return "/api/backend";
 }
 
 function extractErrorMessage(payload: unknown, fallback: string): string {

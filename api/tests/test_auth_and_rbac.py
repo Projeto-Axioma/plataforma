@@ -1,10 +1,12 @@
 from collections.abc import AsyncGenerator
+from uuid import UUID
 
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
+from app.core.security import create_oauth_exchange_ticket
 from app.db.session import get_db
 from app.main import create_app
 from app.models.audit import AuditLog
@@ -265,3 +267,57 @@ async def test_session_endpoint_silent_unauthenticated_and_active_flow(client: A
     after_logout = await client.get("/api/v1/auth/session")
     assert after_logout.status_code == 200
     assert after_logout.json() == {"authenticated": False, "user": None}
+
+
+async def test_google_oauth_exchange_sets_cookie_and_validates_ticket(
+    client: AsyncClient,
+    test_settings: Settings,
+) -> None:
+    adm_login = await client.post("/api/v1/auth/dev-login", json={"role": "ADM"})
+    assert adm_login.status_code == 200
+    adm_id = UUID(adm_login.json()["user"]["id"])
+
+    aluno_login = await client.post("/api/v1/auth/dev-login", json={"role": "ALUNO"})
+    assert aluno_login.status_code == 200
+    aluno_id = UUID(aluno_login.json()["user"]["id"])
+
+    await client.post("/api/v1/auth/logout")
+
+    # Ticket inválido redireciona com erro
+    bad_resp = await client.get(
+        "/api/v1/auth/google/exchange?ticket=invalido",
+        follow_redirects=False,
+    )
+    assert bad_resp.status_code == 302
+    assert bad_resp.headers["location"].endswith("/entrar?erro=oauth_estado_invalido")
+
+    # Ticket válido para ADM ativo grava cookie de sessão e redireciona para /painel
+    valid_ticket = create_oauth_exchange_ticket(adm_id, test_settings)
+    ok_resp = await client.get(
+        f"/api/v1/auth/google/exchange?ticket={valid_ticket}",
+        follow_redirects=False,
+    )
+    assert ok_resp.status_code == 302
+    assert ok_resp.headers["location"] == "http://localhost:5000/painel"
+    assert "axioma_session" in ok_resp.cookies
+
+    me_resp = await client.get(
+        "/api/v1/auth/me",
+        headers={"Cookie": f"axioma_session={ok_resp.cookies['axioma_session']}"},
+    )
+    assert me_resp.status_code == 200
+    assert me_resp.json()["user"]["role"] == "ADM"
+
+    # Desativa aluno e confirma que ticket para conta inativa é recusado
+    await client.patch(
+        f"/api/v1/admin/users/{aluno_id}",
+        json={"is_active": False},
+        headers={"Cookie": f"axioma_session={ok_resp.cookies['axioma_session']}"},
+    )
+    inactive_ticket = create_oauth_exchange_ticket(aluno_id, test_settings)
+    inactive_resp = await client.get(
+        f"/api/v1/auth/google/exchange?ticket={inactive_ticket}",
+        follow_redirects=False,
+    )
+    assert inactive_resp.status_code == 302
+    assert inactive_resp.headers["location"].endswith("/entrar?erro=conta_inativa")

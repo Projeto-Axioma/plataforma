@@ -17,8 +17,10 @@ from app.api.deps import (
 from app.core.config import Settings
 from app.core.security import (
     create_access_token,
+    create_oauth_exchange_ticket,
     create_oauth_state,
     decode_access_token,
+    decode_oauth_exchange_ticket,
     ensure_utc,
     generate_reset_token,
     hash_password,
@@ -468,7 +470,44 @@ async def google_oauth_callback(
     )
     await db.commit()
 
+    ticket = create_oauth_exchange_ticket(user.id, settings)
+    exchange_query = urlencode({"ticket": ticket})
+    return RedirectResponse(
+        url=f"{base_frontend}/api/backend/api/v1/auth/google/exchange?{exchange_query}",
+        status_code=status.HTTP_302_FOUND,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/google/exchange")
+async def google_oauth_exchange(
+    db: DbSession,
+    settings: AppSettings,
+    ticket: str | None = None,
+) -> RedirectResponse:
+    base_frontend = settings.frontend_url.rstrip("/")
+    user_id = decode_oauth_exchange_ticket(ticket, settings) if ticket else None
+    if user_id is None:
+        return RedirectResponse(
+            url=f"{base_frontend}/entrar?erro=oauth_estado_invalido",
+            status_code=status.HTTP_302_FOUND,
+            headers={"Cache-Control": "no-store"},
+        )
+
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    if user is None or not user.is_active:
+        return RedirectResponse(
+            url=f"{base_frontend}/entrar?erro=conta_inativa",
+            status_code=status.HTTP_302_FOUND,
+            headers={"Cache-Control": "no-store"},
+        )
+
     session_jwt = create_access_token(user.id, user.role, settings)
-    redirect = RedirectResponse(url=f"{base_frontend}/painel")
+    redirect = RedirectResponse(
+        url=f"{base_frontend}/painel",
+        status_code=status.HTTP_302_FOUND,
+        headers={"Cache-Control": "no-store"},
+    )
     _set_session_cookie(redirect, session_jwt, settings)
     return redirect

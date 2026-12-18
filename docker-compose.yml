@@ -12,6 +12,7 @@ services:
     environment:
       NEXT_TELEMETRY_DISABLED: "1"
       WATCHPACK_POLLING: "true"
+      API_INTERNAL_URL: http://api:5001
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5001}
     volumes:
       - .:/app
@@ -34,6 +35,7 @@ services:
         required: false
     environment:
       NEXT_TELEMETRY_DISABLED: "1"
+      API_INTERNAL_URL: http://api:5001
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5001}
     restart: unless-stopped
 
