@@ -11,16 +11,16 @@ interface EquipeErrorProps {
 export default function EquipeError({ reset }: EquipeErrorProps) {
   return (
     <>
-      <main id="conteudo-principal" className="flex-1 bg-background text-text">
+      <main id="conteudo-principal" className="flex-1 bg-surface text-text">
         <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6 lg:py-24">
-          <div className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm sm:p-8">
-            <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
+          <div className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-8">
+            <p className="text-sm font-medium text-secondary">
               Página Equipe · Projeto Axioma
             </p>
-            <h1 className="mt-2 font-display text-2xl font-bold text-secondary sm:text-3xl">
+            <h1 className="mt-2 font-display text-2xl font-semibold text-text sm:text-3xl">
               Não foi possível carregar os perfis da equipe agora
             </h1>
-            <p className="mt-3 text-sm leading-relaxed text-text/80 sm:text-base">
+            <p className="mt-3 text-base leading-relaxed text-text">
               O servidor da plataforma pode estar acordando ou passando por uma
               instabilidade momentânea. Tente novamente em alguns segundos.
             </p>
@@ -28,14 +28,11 @@ export default function EquipeError({ reset }: EquipeErrorProps) {
               <button
                 type="button"
                 onClick={reset}
-                className="rounded-lg bg-secondary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary"
+                className="botao botao-principal botao-pequeno"
               >
                 Tentar novamente
               </button>
-              <Link
-                href="/"
-                className="rounded-lg border border-secondary/25 bg-background px-4 py-2 text-sm font-semibold text-secondary transition-colors hover:border-primary hover:text-primary"
-              >
+              <Link href="/" className="botao botao-contorno botao-pequeno">
                 Voltar para a página inicial
               </Link>
             </div>

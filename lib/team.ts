@@ -57,9 +57,13 @@ function frenteDoProfessor(
   profile: TeamProfilePublic,
 ): Pick<TeamMember, "group" | "course" | "duty"> {
   const texto = semAcento([profile.headline, ...profile.roles].join(" "));
-  const curso = [...COURSES_CATALOG]
-    .sort((a, b) => b.title.length - a.title.length)
-    .find((c) => texto.includes(semAcento(c.title)));
+  const curso =
+    [...COURSES_CATALOG]
+      .sort((a, b) => b.title.length - a.title.length)
+      .find((c) => texto.includes(semAcento(c.title))) ??
+    (texto.includes("calculo e probabilidade")
+      ? COURSES_CATALOG.find((c) => c.slug === "calculo-com-probabilidade")
+      : undefined);
   if (!curso) return { group: "professores" };
   return {
     group: curso.modality === "extensivo" ? "cursos-longos" : "minicursos",

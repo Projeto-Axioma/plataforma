@@ -30,17 +30,23 @@ function membrosDo(grupo: TeamGroup, todos: TeamMember[]): TeamMember[] {
 /** Foto ou, sem foto, as iniciais com uma peça do logo. */
 function Retrato({
   member,
+  fallbackSrc = null,
   sizes,
   iniciais = "text-6xl",
   semIniciais = false,
 }: {
   member: TeamMember;
+  fallbackSrc?: string | null;
   sizes: string;
   iniciais?: string;
   semIniciais?: boolean;
 }) {
-  const [falhou, setFalhou] = useState(false);
-  const src = falhou ? null : member.photoSrc;
+  const fontes = [member.photoSrc, fallbackSrc].filter(
+    (url, index, arr): url is string =>
+      Boolean(url) && arr.indexOf(url) === index,
+  );
+  const [tentativa, setTentativa] = useState(0);
+  const src = fontes[tentativa] ?? null;
   return src ? (
     <Image
       src={src}
@@ -49,7 +55,7 @@ function Retrato({
       sizes={sizes}
       // As fotos da API já chegam reduzidas e com cache; só as locais passam pelo Next.
       unoptimized={!src.startsWith("/images/")}
-      onError={() => setFalhou(true)}
+      onError={() => setTentativa((atual) => atual + 1)}
       className="foto-aproxima object-cover"
     />
   ) : (
@@ -367,6 +373,7 @@ function Perfil({
                   ? { ...member, photoSrc: member.casualPhotoSrc }
                   : member
               }
+              fallbackSrc={member.casualPhotoSrc ? member.photoSrc : null}
               sizes="(max-width: 768px) 100vw, 22rem"
               iniciais="text-8xl"
             />
