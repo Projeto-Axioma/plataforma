@@ -1,5 +1,7 @@
+import base64
+import json
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -48,6 +50,11 @@ class Settings(BaseSettings):
     upload_dir: str = "./storage"
     max_upload_bytes: int = 10 * 1024 * 1024
 
+    google_service_account_json: str | None = None
+    google_service_account_json_b64: str | None = None
+    github_aulas_repo: str = "Projeto-Axioma/aulas"
+    github_readonly_token: str | None = None
+
     @field_validator("database_url", mode="before")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:
@@ -92,6 +99,39 @@ class Settings(BaseSettings):
     @property
     def google_oauth_enabled(self) -> bool:
         return bool(self.google_oauth_client_id and self.google_oauth_client_secret)
+
+    def load_service_account_info(self) -> dict[str, Any] | None:
+        """Decodifica credencial de Service Account Google sem expor segredos em logs."""
+        raw_json: str | None = None
+        if self.google_service_account_json_b64:
+            try:
+                raw_json = base64.b64decode(
+                    self.google_service_account_json_b64.strip()
+                ).decode("utf-8")
+            except (ValueError, UnicodeDecodeError):
+                return None
+        elif self.google_service_account_json:
+            raw_json = self.google_service_account_json.strip()
+
+        if not raw_json:
+            return None
+
+        try:
+            data = json.loads(raw_json)
+        except json.JSONDecodeError:
+            return None
+
+        if (
+            not isinstance(data, dict)
+            or not data.get("client_email")
+            or not data.get("private_key")
+        ):
+            return None
+        return data
+
+    @property
+    def google_sheets_enabled(self) -> bool:
+        return self.load_service_account_info() is not None
 
     def _parse_email_set(self, raw: str) -> set[str]:
         return {item.strip().lower() for item in raw.split(",") if item.strip()}

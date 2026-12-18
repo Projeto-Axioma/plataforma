@@ -35,47 +35,59 @@ const ROLE_DESCRIPTION: Record<
   ADM: {
     title: "Administração da Plataforma",
     summary:
-      "Gerencia perfis RBAC, contas, processo seletivo, banco de questões e auditoria do ecossistema.",
+      "Gerencia perfis RBAC, contas, processo seletivo, turmas, notas e auditoria do ecossistema.",
     nextModules: [
-      "Bloco 2B ativo: gestão da Chamada 2027.1, banco de questões, ranqueamento e matrículas.",
-      "Bloco 2C: supervisão de turmas, chamada rápida e sync bidirecional com Sheets.",
+      "Blocos 2B e 2C ativos: seleção, matrículas, presença híbrida, notas e sync Google Sheets.",
+      "Fase 3: tarefas da equipe com horas de extensão e servidor axioma-mcp.",
     ],
     actions: [
       { label: "Gerenciar Seleção 2027.1 →", href: "/painel/selecao" },
       { label: "Revisar Matrículas →", href: "/painel/matricula" },
+      { label: "Turmas e Presença →", href: "/painel/turmas" },
+      { label: "Lançamento de Notas →", href: "/painel/notas" },
     ],
   },
   SUPERVISOR: {
     title: "Supervisão Acadêmica",
     summary:
-      "Consulta consolidada ao andamento das edições, inscrições, frequência e desempenho geral.",
+      "Consulta consolidada ao andamento das edições, turmas, frequência e desempenho geral.",
     nextModules: [
-      "Bloco 2B ativo: acompanhamento em leitura das inscrições e convocações 2027.1.",
-      "Bloco 2C/Fase 3: dashboard consolidado de indicadores e consultas MCP.",
+      "Blocos 2B e 2C ativos: acompanhamento em leitura das inscrições e turmas 2027.1.",
+      "Fase 3: dashboard consolidado de indicadores e consultas MCP.",
     ],
-    actions: [{ label: "Acompanhar Seleção 2027.1 →", href: "/painel/selecao" }],
+    actions: [
+      { label: "Acompanhar Seleção 2027.1 →", href: "/painel/selecao" },
+      { label: "Consultar Turmas →", href: "/painel/turmas" },
+    ],
   },
   MEMBRO: {
     title: "Equipe e Docentes do Axioma",
     summary:
-      "Operação diária das matrículas, turmas, aulas aos sábados, notas e organização.",
+      "Operação diária das matrículas, turmas, chamada rápida com QR, notas e materiais.",
     nextModules: [
-      "Bloco 2B ativo: conferência de documentos de matrícula e validação dos termos.",
-      "Bloco 2C: chamada 1-toque + QR Code rotativo, notas por questão e alerta de 2 faltas.",
+      "Bloco 2C ativo: chamada 1-toque + QR Code rotativo, notas por questão e sync com Sheets.",
+      "Alerta automático de evasão ao identificar 2 sábados seguidos de ausência.",
     ],
-    actions: [{ label: "Revisar Matrículas →", href: "/painel/matricula" }],
+    actions: [
+      { label: "Abrir Chamada →", href: "/painel/chamada" },
+      { label: "Lançar Notas & Sheets →", href: "/painel/notas" },
+      { label: "Gerir Turmas →", href: "/painel/turmas" },
+      { label: "Revisar Matrículas →", href: "/painel/matricula" },
+    ],
   },
   ALUNO: {
     title: "Área do Aluno",
     summary:
-      "Acompanhamento individual de matrícula, notas, frequência, materiais e comprovantes.",
+      "Acompanhamento individual de frequência (régua 75%), boletim detalhado e materiais da turma.",
     nextModules: [
-      "Bloco 2B ativo: comprovante de inscrição/matrícula e documentos validados.",
-      "Bloco 2C: check-in por QR aos sábados, boletim detalhado e elegibilidade (75%).",
+      "Bloco 2C ativo: check-in por QR aos sábados, notas detalhadas e materiais liberados.",
+      "Escolha opcional para exibir ou omitir sua nota média no certificado final.",
     ],
     actions: [
+      { label: "Check-in QR & Frequência →", href: "/painel/presenca" },
+      { label: "Boletim & Certificado →", href: "/painel/notas" },
+      { label: "Materiais da Turma →", href: "/painel/materiais" },
       { label: "Ver minha Matrícula →", href: "/painel/matricula" },
-      { label: "Histórico da Seleção →", href: "/painel/selecao" },
     ],
   },
   PUBLICO: {

@@ -16,6 +16,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -99,6 +100,14 @@ class Course(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     capacity: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    github_path: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    sheets_spreadsheet_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    sheets_tab_name: Mapped[str | None] = mapped_column(
+        String(80), nullable=True, default="Axioma"
+    )
+    last_synced_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class Application(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -163,6 +172,9 @@ class Application(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     exam_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     ranking_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
     admin_notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    include_cr_in_certificate: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=true()
+    )
 
     exam_attempt: Mapped["ExamAttempt | None"] = relationship(
         back_populates="application",

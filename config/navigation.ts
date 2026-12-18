@@ -58,7 +58,7 @@ export const ROLE_NAV_LINKS: Record<UserRole, NavItem[]> = {
   ADM: [
     { label: "Seleção", href: "/painel/selecao" },
     { label: "Matrículas", href: "/painel/matricula" },
-    { label: "Contas", href: "/painel" },
+    { label: "Turmas", href: "/painel/turmas" },
     { label: "Dashboard", href: "/painel/dashboard" },
     { label: "Auditoria", href: "/painel/auditoria" },
   ],
@@ -106,7 +106,7 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
   presenca: {
     slug: "presenca",
     title: "Check-in por QR Code e Frequência",
-    phaseLabel: "Bloco 2C · Em implementação",
+    phaseLabel: "Bloco 2C · Ativo",
     allowedRoles: ["ALUNO", "ADM"],
     summary:
       "Registro rápido de presença aos sábados por QR Code rotativo e acompanhamento da régua mínima de 75% para certificação.",
@@ -119,7 +119,7 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
   notas: {
     slug: "notas",
     title: "Notas, Testes e Desempenho",
-    phaseLabel: "Bloco 2C · Em implementação",
+    phaseLabel: "Bloco 2C · Ativo",
     allowedRoles: ["ALUNO", "MEMBRO", "ADM"],
     summary:
       "Consulta individual detalhada para alunos e lançamento completo de avaliações para docentes, com sincronização opcional com Google Sheets.",
@@ -132,7 +132,7 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
   materiais: {
     slug: "materiais",
     title: "Materiais das Turmas",
-    phaseLabel: "Bloco 2C · Em implementação",
+    phaseLabel: "Bloco 2C · Ativo",
     allowedRoles: ["ALUNO", "MEMBRO", "ADM"],
     summary:
       "Acesso organizado às notas de aula, listas de exercícios e gabaritos liberados pelo docente a partir do repositório Projeto-Axioma/aulas.",
@@ -144,20 +144,19 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
   turmas: {
     slug: "turmas",
     title: "Gestão de Turmas e Termos",
-    phaseLabel: "Bloco 2B / 2C · Em implementação",
-    allowedRoles: ["MEMBRO", "ADM"],
+    phaseLabel: "Bloco 2C · Ativo",
+    allowedRoles: ["MEMBRO", "ADM", "SUPERVISOR"],
     summary:
-      "Visualização das turmas do semestre, lista de alunos matriculados, aprovação de termos de autorização e acompanhamento de reingressos.",
+      "Visualização das turmas do semestre, lista de alunos matriculados, frequência, alertas de evasão e vínculo com Google Sheets.",
     plannedFeatures: [
-      "Distribuição equilibrada entre 1ª e 2ª opção dos cursos extensivos.",
-      "Conferência e aprovação de termos por membros autorizados da organização.",
-      "Vínculo direto de cada turma ao conteúdo pedagógico no GitHub.",
+      "Lista de alunos matriculados e acompanhamento da régua de 75%.",
+      "Vínculo com planilha-espelho no Drive e conteúdo pedagógico no GitHub.",
     ],
   },
   chamada: {
     slug: "chamada",
     title: "Chamada Rápida e QR Rotativo",
-    phaseLabel: "Bloco 2C · Em implementação",
+    phaseLabel: "Bloco 2C · Ativo",
     allowedRoles: ["MEMBRO", "ADM"],
     summary:
       "Chamada presencial de sábado pensada para durar menos de 1 minuto, combinando marcação 1-toque no celular e QR Code projetado.",
