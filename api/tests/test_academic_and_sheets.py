@@ -297,14 +297,15 @@ async def test_sheets_b64_config_csv_diff_preview_apply_and_mocked_google_push(
         "private_key": "-----BEGIN PRIVATE KEY-----\nFAKE\n-----END PRIVATE KEY-----\n",
     }
     b64_sa = base64.b64encode(json.dumps(fake_sa).encode("utf-8")).decode("utf-8")
-    parsed_settings = Settings(
-        database_url="sqlite+aiosqlite:///:memory:",
-        google_service_account_json_b64=b64_sa,
-    )
-    assert parsed_settings.google_sheets_enabled is True
-    loaded = parsed_settings.load_service_account_info()
-    assert loaded is not None
-    assert loaded["client_email"] == fake_sa["client_email"]
+    for candidate_b64 in (b64_sa, b64_sa.rstrip("=")):
+        parsed_settings = Settings(
+            database_url="sqlite+aiosqlite:///:memory:",
+            google_service_account_json_b64=candidate_b64,
+        )
+        assert parsed_settings.google_sheets_enabled is True
+        loaded = parsed_settings.load_service_account_info()
+        assert loaded is not None
+        assert loaded["client_email"] == fake_sa["client_email"]
 
     await _dev_login(client, UserRole.MEMBRO)
     courses = await _get_courses(client)

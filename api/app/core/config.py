@@ -104,10 +104,10 @@ class Settings(BaseSettings):
         """Decodifica credencial de Service Account Google sem expor segredos em logs."""
         raw_json: str | None = None
         if self.google_service_account_json_b64:
+            cleaned_b64 = "".join(self.google_service_account_json_b64.split())
+            cleaned_b64 += "=" * ((-len(cleaned_b64)) % 4)
             try:
-                raw_json = base64.b64decode(
-                    self.google_service_account_json_b64.strip()
-                ).decode("utf-8")
+                raw_json = base64.b64decode(cleaned_b64).decode("utf-8")
             except (ValueError, UnicodeDecodeError):
                 return None
         elif self.google_service_account_json:
