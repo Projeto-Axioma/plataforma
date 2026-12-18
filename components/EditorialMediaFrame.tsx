@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { ACCENT_STYLES } from "@/lib/theme";
+import Peca from "@/components/Peca";
 import type { MediaSlot } from "@/types";
 
 interface EditorialMediaFrameProps {
@@ -8,6 +8,10 @@ interface EditorialMediaFrameProps {
   priority?: boolean;
   sizes?: string;
   compact?: boolean;
+  /** "gota": três cantos bem arredondados e um reto. "cheia": círculo com um canto reto. */
+  forma?: "gota" | "cheia";
+  /** Posição do recorte, em classes `object-*`. */
+  objectClass?: string;
 }
 
 export default function EditorialMediaFrame({
@@ -16,13 +20,19 @@ export default function EditorialMediaFrame({
   priority = false,
   sizes = "(max-width: 768px) 100vw, 50vw",
   compact = false,
+  forma = "gota",
+  objectClass = "object-center",
 }: EditorialMediaFrameProps) {
-  const accent = ACCENT_STYLES[slot.accent];
+  // Recorte em gota: a foto ganha a forma de uma peça do logo, com um canto reto.
+  const recorte =
+    forma === "cheia"
+      ? "rounded-full rounded-tr-none"
+      : "rounded-[clamp(2rem,6vw,4.5rem)] rounded-tr-none";
 
   return (
     <figure className="group flex flex-col">
       <div
-        className={`relative w-full overflow-hidden rounded-2xl border border-secondary/15 bg-surface shadow-sm ${aspectClass}`}
+        className={`relative w-full overflow-hidden bg-background ${recorte} ${aspectClass}`}
       >
         {slot.src ? (
           <Image
@@ -31,46 +41,24 @@ export default function EditorialMediaFrame({
             fill
             sizes={sizes}
             priority={priority}
-            className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+            className={`foto-aproxima object-cover ${objectClass}`}
           />
         ) : (
-          <div className="relative flex h-full w-full flex-col justify-between overflow-hidden p-5 sm:p-6">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 opacity-35 [background-image:linear-gradient(to_right,rgba(51,92,103,0.07)_1px,transparent_1px),linear-gradient(to_bottom,rgba(51,92,103,0.07)_1px,transparent_1px)] [background-size:28px_28px]"
-            />
-            <div
-              aria-hidden="true"
-              className={`pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-bl-full transition-transform duration-500 group-hover:scale-105 ${accent.shapeSecondary}`}
-            />
-            <div
-              aria-hidden="true"
-              className={`pointer-events-none absolute -left-8 bottom-8 h-28 w-28 rounded-tr-full ${accent.shapePrimary}`}
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute right-8 bottom-20 h-6 w-6 rounded-full bg-fisica/70"
-            />
-
-            <span className="relative z-10 font-mono text-[11px] uppercase tracking-wider text-secondary/55">
-              {slot.slotCode}
-            </span>
-
-            <div className="relative z-10 mt-auto max-w-sm rounded-xl bg-background/85 px-4 py-3 backdrop-blur-sm">
-              <h3 className="font-display text-sm font-bold leading-snug text-secondary sm:text-base">
-                {slot.title}
-              </h3>
-              {!compact && (
-                <p className="mt-1 text-xs leading-relaxed text-text/75 sm:text-sm">
-                  {slot.caption}
-                </p>
-              )}
-            </div>
+          <div className="flex h-full w-full flex-col justify-end gap-3 p-6 sm:p-8">
+            <Peca forma="quarto" className="h-10 w-10 text-primary" />
+            <p className="font-display text-lg font-semibold leading-snug text-text">
+              {slot.title}
+            </p>
+            {!compact && (
+              <p className="text-sm leading-relaxed text-text/80">
+                {slot.caption}
+              </p>
+            )}
           </div>
         )}
       </div>
       {slot.src && !compact ? (
-        <figcaption className="mt-2.5 text-xs leading-relaxed text-secondary/75">
+        <figcaption className="mt-3 text-sm leading-relaxed text-text/80">
           {slot.title}
         </figcaption>
       ) : (

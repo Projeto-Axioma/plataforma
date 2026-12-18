@@ -50,8 +50,8 @@ export default function PortalModuleView({ secao }: PortalModuleViewProps) {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6">
-        <p className="font-mono text-sm text-secondary/80">
+      <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:px-12">
+        <p className="text-sm text-secondary">
           Verificando sessão...
         </p>
       </div>
@@ -60,14 +60,14 @@ export default function PortalModuleView({ secao }: PortalModuleViewProps) {
 
   if (errorMsg || !user) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6">
-        <div className="rounded-2xl border border-dados/45 bg-dados/12 p-6 text-sm text-secondary">
+      <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:px-12">
+        <div className="rounded-tr-[2rem] border border-dados/45 bg-dados/12 p-6 text-sm text-secondary">
           <p className="font-semibold">
             {errorMsg ?? "Sessão não encontrada."}
           </p>
           <Link
             href="/entrar"
-            className="mt-4 inline-flex rounded-lg bg-secondary px-4 py-2 text-sm font-semibold text-white hover:bg-primary"
+            className="mt-4 inline-flex rounded-tl-[0.95rem] bg-secondary px-4 py-2 text-sm font-display font-medium text-white hover:bg-text"
           >
             Ir para login
           </Link>
@@ -80,18 +80,18 @@ export default function PortalModuleView({ secao }: PortalModuleViewProps) {
 
   if (!moduleSpec) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6">
-        <p className="font-mono text-xs uppercase tracking-widest text-primary">
+      <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:px-12">
+        <p className="text-sm text-secondary">
           Módulo não encontrado
         </p>
-        <h1 className="mt-2 font-display text-3xl font-bold text-secondary">
+        <h1 className="mt-2 font-display text-3xl font-semibold text-text">
           Esta seção não existe no portal
         </h1>
         <Link
           href="/painel"
-          className="mt-6 inline-flex items-center gap-2 rounded-lg bg-secondary px-4 py-2 text-sm font-semibold text-white hover:bg-primary"
+          className="mt-6 inline-flex items-center gap-2 rounded-tl-[0.95rem] bg-secondary px-4 py-2 text-sm font-display font-medium text-white hover:bg-text"
         >
-          ← Voltar ao painel
+          Voltar ao painel
         </Link>
       </div>
     );
@@ -101,26 +101,26 @@ export default function PortalModuleView({ secao }: PortalModuleViewProps) {
 
   if (!isAllowed) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6">
-        <div className="rounded-2xl border border-fisica/30 bg-surface p-6 shadow-sm sm:p-8">
-          <p className="font-mono text-xs uppercase tracking-widest text-fisica">
+      <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:px-12">
+        <div className="rounded-tr-[2rem] border border-fisica/30 bg-background p-6 sm:p-8">
+          <p className="text-sm text-fisica">
             Acesso restrito · Perfil {ROLE_LABELS[user.role]}
           </p>
-          <h1 className="mt-2 font-display text-2xl font-bold text-secondary sm:text-3xl">
+          <h1 className="mt-2 font-display text-2xl font-semibold text-text sm:text-3xl">
             Você não tem permissão para acessar {moduleSpec.title}
           </h1>
-          <p className="mt-3 text-sm leading-relaxed text-text/80 sm:text-base">
+          <p className="mt-3 text-sm leading-relaxed text-text sm:text-base">
             Esta área é liberada apenas para:{" "}
-            <span className="font-mono text-xs text-secondary">
+            <span className="text-sm text-secondary">
               {moduleSpec.allowedRoles.join(", ")}
             </span>
             .
           </p>
           <Link
             href="/painel"
-            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-secondary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary"
+            className="mt-6 inline-flex items-center gap-2 rounded-tl-[0.95rem] bg-secondary px-4 py-2 text-sm font-display font-medium text-white transition-colors hover:bg-text"
           >
-            ← Voltar ao seu painel
+            Voltar ao seu painel
           </Link>
         </div>
       </div>
@@ -128,34 +128,33 @@ export default function PortalModuleView({ secao }: PortalModuleViewProps) {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:py-16">
+    <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-12 lg:py-16">
       <Link
         href="/painel"
-        className="inline-flex items-center gap-2 font-mono text-xs font-medium text-secondary/80 transition-colors hover:text-primary"
+        className="inline-flex items-center gap-2 text-sm font-medium text-secondary transition-colors hover:text-text"
       >
-        <span aria-hidden="true">←</span>
         Visão geral ({ROLE_LABELS[user.role]})
       </Link>
 
-      <p className="mt-6 font-mono text-xs font-medium uppercase tracking-widest text-primary">
+      <p className="mt-6 text-sm font-medium text-secondary">
         {moduleSpec.phaseLabel}
       </p>
-      <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-secondary sm:text-4xl">
+      <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-text sm:text-4xl">
         {moduleSpec.title}
       </h1>
-      <p className="mt-4 max-w-2xl text-base leading-relaxed text-text/85 sm:text-lg">
+      <p className="mt-4 max-w-2xl text-base leading-relaxed text-text sm:text-lg">
         {moduleSpec.summary}
       </p>
 
-      <section className="mt-8 rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm sm:p-7">
-        <h2 className="font-display text-lg font-bold text-secondary">
+      <section className="mt-8 rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-7">
+        <h2 className="font-display text-lg font-semibold text-text">
           Funcionalidades previstas neste módulo
         </h2>
         <ul className="mt-4 space-y-3 border-t border-secondary/10 pt-4">
           {moduleSpec.plannedFeatures.map((feature) => (
             <li
               key={feature}
-              className="flex items-start gap-3 text-sm leading-relaxed text-text/85 sm:text-base"
+              className="flex items-start gap-3 text-sm leading-relaxed text-text sm:text-base"
             >
               <span
                 aria-hidden="true"

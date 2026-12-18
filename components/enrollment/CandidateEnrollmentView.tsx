@@ -44,19 +44,19 @@ export default function CandidateEnrollmentView({
 
   if (!app) {
     return (
-      <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm sm:p-8">
-        <h2 className="font-display text-2xl font-bold text-secondary">
+      <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-8">
+        <h2 className="font-display text-2xl font-semibold text-text">
           Nenhuma inscrição registrada nesta edição
         </h2>
-        <p className="mt-2 max-w-xl text-sm leading-relaxed text-text/80">
+        <p className="mt-2 max-w-xl text-sm leading-relaxed text-text">
           Para enviar documentos de matrícula, inscreva-se primeiro no processo
           seletivo da Chamada 2027.1.
         </p>
         <Link
           href="/painel/selecao"
-          className="mt-5 inline-flex rounded-lg bg-secondary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary"
+          className="mt-5 inline-flex rounded-tl-[0.95rem] bg-secondary px-5 py-2.5 text-sm font-display font-medium text-white transition-colors hover:bg-text"
         >
-          Ir para Processo Seletivo →
+          Ir para Processo Seletivo
         </Link>
       </section>
     );
@@ -68,23 +68,23 @@ export default function CandidateEnrollmentView({
 
   if (!canUploadDocs) {
     return (
-      <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm sm:p-8">
+      <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="font-mono text-xs uppercase tracking-widest text-primary">
+            <p className="text-sm text-secondary">
               Situação atual na seleção
             </p>
-            <h2 className="mt-1 font-display text-2xl font-bold text-secondary">
+            <h2 className="mt-1 font-display text-2xl font-semibold text-text">
               Envio de documentos aguardando convocação
             </h2>
           </div>
           <span
-            className={`inline-flex rounded-full border px-3.5 py-1 font-mono text-xs font-semibold ${appStatusMeta.badgeClass}`}
+            className={`inline-flex rounded-full border px-3.5 py-1 text-sm font-semibold ${appStatusMeta.badgeClass}`}
           >
             {appStatusMeta.label}
           </span>
         </div>
-        <p className="mt-3 text-sm leading-relaxed text-text/80">
+        <p className="mt-3 text-sm leading-relaxed text-text">
           Assim que sua inscrição for marcada como{" "}
           <strong>Convocado</strong> pela equipe do Axioma, esta página
           desbloqueará o envio da identidade, comprovante escolar e termo
@@ -92,9 +92,9 @@ export default function CandidateEnrollmentView({
         </p>
         <Link
           href="/painel/selecao"
-          className="mt-5 inline-flex rounded-lg bg-secondary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary"
+          className="mt-5 inline-flex rounded-tl-[0.95rem] bg-secondary px-5 py-2.5 text-sm font-display font-medium text-white transition-colors hover:bg-text"
         >
-          Acompanhar Processo Seletivo →
+          Acompanhar Processo Seletivo
         </Link>
       </section>
     );
@@ -136,18 +136,18 @@ export default function CandidateEnrollmentView({
   return (
     <div className="space-y-6">
       <section
-        className={`rounded-2xl p-6 shadow-sm sm:p-7 ${
+        className={`rounded-tr-[2rem] p-6 sm:p-7 ${
           app.status === "matriculado"
             ? "bg-computacao text-white"
             : "bg-secondary text-white"
         }`}
       >
-        <p className="font-mono text-xs uppercase tracking-widest text-alternative">
+        <p className="text-sm text-alternative">
           {app.status === "matriculado"
             ? "Matrícula confirmada · Acesso de Aluno liberado"
             : "Convocação ativa · Etapa documental"}
         </p>
-        <h2 className="mt-1 font-display text-2xl font-bold text-white">
+        <h2 className="mt-1 font-display text-2xl font-semibold text-white">
           Turma atribuída: {app.assigned_course_name ?? "A definir"}
         </h2>
         <p className="mt-2 max-w-2xl text-sm text-white/90">
@@ -160,7 +160,7 @@ export default function CandidateEnrollmentView({
       {feedback && (
         <div
           role="status"
-          className="rounded-xl border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
+          className="rounded-tr-[1.25rem] border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
         >
           {feedback}
         </div>
@@ -169,7 +169,7 @@ export default function CandidateEnrollmentView({
       {errorMessage && (
         <div
           role="alert"
-          className="rounded-xl border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
+          className="rounded-tr-[1.25rem] border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
         >
           {errorMessage}
         </div>
@@ -188,33 +188,33 @@ export default function CandidateEnrollmentView({
           return (
             <section
               key={docType}
-              className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm"
+              className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h3 className="font-display text-lg font-bold text-secondary">
+                  <h3 className="font-display text-lg font-semibold text-text">
                     {meta.title}
                   </h3>
-                  <p className="mt-1 text-xs text-text/75">{meta.helper}</p>
+                  <p className="mt-1 text-sm text-text">{meta.helper}</p>
                 </div>
 
                 {statusMeta ? (
                   <span
-                    className={`inline-flex rounded-full border px-3 py-0.5 font-mono text-xs font-semibold ${statusMeta.badgeClass}`}
+                    className={`inline-flex rounded-full border px-3 py-0.5 text-sm font-semibold ${statusMeta.badgeClass}`}
                   >
                     {statusMeta.label}
                   </span>
                 ) : (
-                  <span className="inline-flex rounded-full border border-secondary/20 bg-background px-3 py-0.5 font-mono text-xs font-semibold text-secondary/75">
+                  <span className="inline-flex rounded-full border border-secondary/20 bg-surface px-3 py-0.5 text-sm font-semibold text-secondary">
                     Não enviado
                   </span>
                 )}
               </div>
 
               {existing && (
-                <div className="mt-4 rounded-xl border border-secondary/10 bg-background p-3.5 text-xs">
+                <div className="mt-4 rounded-tr-[1.25rem] border border-secondary/10 bg-surface p-3.5 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-secondary">
+                    <span className="text-secondary">
                       Arquivo atual: <strong>{existing.original_filename}</strong>{" "}
                       ({Math.max(1, Math.round(existing.size_bytes / 1024))} KB)
                     </span>
@@ -222,14 +222,14 @@ export default function CandidateEnrollmentView({
                       href={getEnrollmentDocumentDownloadUrl(existing.id)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-semibold text-primary underline decoration-primary/50 underline-offset-4 hover:text-secondary"
+                      className="font-semibold text-secondary underline decoration-secondary underline-offset-4 hover:text-secondary"
                     >
                       Baixar arquivo enviado
                     </a>
                   </div>
 
                   {existing.review_note && (
-                    <p className="mt-2 rounded-lg border border-dados/40 bg-dados/15 px-3 py-2 text-secondary">
+                    <p className="mt-2 rounded-tr-[0.95rem] border border-dados/40 bg-dados/15 px-3 py-2 text-secondary">
                       <strong>Observação da equipe:</strong>{" "}
                       {existing.review_note}
                     </p>
@@ -251,14 +251,14 @@ export default function CandidateEnrollmentView({
                       [docType]: file,
                     }));
                   }}
-                  className="text-xs text-text file:mr-3 file:rounded-lg file:border file:border-secondary/20 file:bg-background file:px-3 file:py-1.5 file:font-semibold file:text-secondary hover:file:border-primary"
+                  className="text-sm text-text file:mr-3 file:rounded-lg file:border file:border-secondary/20 file:bg-background file:px-3 file:py-1.5 file:font-semibold file:text-secondary hover:file:border-primary"
                 />
 
                 <button
                   type="button"
                   disabled={!chosenFile || isBusy}
                   onClick={() => handleUpload(docType)}
-                  className="rounded-lg bg-secondary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary disabled:cursor-not-allowed disabled:opacity-55"
+                  className="rounded-tl-[0.95rem] bg-secondary px-4 py-2 text-sm font-display font-medium text-white transition-colors hover:bg-text disabled:cursor-not-allowed disabled:opacity-55"
                 >
                   {isBusy
                     ? "Enviando..."

@@ -1,94 +1,90 @@
+import Link from "next/link";
+import Friso from "@/components/Friso";
+import Peca from "@/components/Peca";
 import { EDITION_CONFIG } from "@/config/edition";
 
 const SELECTION_STEPS = [
   {
-    number: 1,
     title: "Inscrição online",
     description:
-      "Na abertura do ciclo, os candidatos preenchem o formulário de inscrição — indicando 1ª e 2ª opção nos cursos extensivos — enquanto egressos podem solicitar reingresso em vagas adicionais.",
+      "Na abertura do ciclo, os candidatos preenchem o formulário de inscrição, indicando 1ª e 2ª opção nos cursos longos. Egressos podem solicitar reingresso em vagas adicionais.",
+    fundo: "text-secondary",
+    numero: "text-white",
   },
   {
-    number: 2,
     title: "Prova classificatória online",
     description:
       "Quando necessário para compor as turmas, os candidatos realizam uma avaliação objetiva online com questões estruturadas de raciocínio matemático.",
+    fundo: "text-computacao",
+    numero: "text-text",
   },
   {
-    number: 3,
     title: "Convocação e matrícula",
     description:
       "Os aprovados recebem convocação para confirmar a vaga, enviar os termos de autorização necessários e ativar o acesso à área do aluno.",
+    fundo: "text-dados",
+    numero: "text-text",
   },
   {
-    number: 4,
     title: "Início das aulas no campus",
     description:
       "Os matriculados iniciam os encontros presenciais aos sábados no Porto Maravalley, acompanhando materiais e frequência ao longo do semestre.",
+    fundo: "text-fisica",
+    numero: "text-white",
   },
 ];
 
 export default function Selection() {
   return (
-    <section
-      id="selecao"
-      className="border-b border-secondary/15 bg-alternative/40 px-4 py-16 sm:px-6 lg:py-24"
-    >
-      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
+    <section id="selecao" className="px-4 pb-16 pt-10 sm:px-6 lg:px-12 lg:pb-24 lg:pt-14">
+      <div className="mx-auto grid max-w-pagina grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-12">
         <div className="lg:col-span-5">
-          <p className="font-mono text-xs font-medium uppercase tracking-widest text-secondary">
-            06 / Processo seletivo
-          </p>
-          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-secondary sm:text-4xl">
+          <Friso variante={1} />
+          <h1 className="mt-6 font-display text-4xl font-semibold leading-[1.06] tracking-tight text-text sm:text-6xl">
             Etapas para ingressar
-          </h2>
-          <p className="mt-4 text-base leading-relaxed text-text/85">
+          </h1>
+          <p className="mt-5 text-lg leading-relaxed text-text">
             O processo seletivo foi desenhado para ser claro e acessível a
             estudantes de escolas públicas e privadas interessados em matemática
             avançada.
           </p>
 
-          <div className="mt-6 rounded-2xl border border-secondary/15 bg-surface p-5 shadow-sm">
-            <p className="font-mono text-xs font-semibold text-primary">
+          <div className="mt-9 border-t-2 border-secondary pt-6">
+            <p className="font-display text-xl font-semibold text-text">
               {EDITION_CONFIG.registrationBadge}
             </p>
-            <p className="mt-2 text-sm leading-relaxed text-text/80">
+            <p className="mt-3 text-[1.0625rem] leading-relaxed text-text">
               {EDITION_CONFIG.vacanciesDetail}
             </p>
-            <p className="mt-3 font-mono text-xs text-secondary/75">
+            <p className="mt-3 text-[1.0625rem] leading-relaxed text-text">
               {EDITION_CONFIG.scheduleSummary}
             </p>
-            <div className="mt-4">
-              <a
-                href="#contato"
-                className="inline-flex items-center gap-2 rounded-lg bg-secondary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary"
-              >
-                Tirar dúvidas por e-mail
-                <span aria-hidden="true">→</span>
-              </a>
-            </div>
+            <Link href="/contato" className="botao botao-principal mt-6">
+              Tirar dúvidas por e-mail
+            </Link>
           </div>
         </div>
 
-        <ol className="space-y-5 lg:col-span-7">
+        <ol className="space-y-9 lg:col-span-7 lg:pt-3">
           {SELECTION_STEPS.map((step, index) => (
-            <li key={step.number} className="flex gap-4 sm:gap-6">
-              <div className="flex flex-col items-center">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary font-mono text-sm font-bold text-white shadow-sm">
-                  {String(step.number).padStart(2, "0")}
-                </div>
-                {index < SELECTION_STEPS.length - 1 && (
-                  <div
-                    aria-hidden="true"
-                    className="mt-2 w-px flex-1 bg-secondary/25"
-                  />
-                )}
+            <li key={step.title} className="group flex gap-5 sm:gap-7">
+              <div className="arco-sobe relative h-[4.6rem] w-[3.7rem] shrink-0">
+                <Peca
+                  forma="arco"
+                  className={`absolute inset-0 h-full w-full ${step.fundo}`}
+                />
+                <span
+                  className={`absolute inset-x-0 bottom-2.5 text-center font-display text-3xl font-bold leading-none ${step.numero}`}
+                >
+                  {index + 1}
+                </span>
               </div>
 
-              <div className="flex-1 rounded-2xl border border-secondary/15 bg-surface p-5 shadow-sm">
-                <h3 className="font-display text-lg font-bold text-secondary">
+              <div className="min-w-0 flex-1">
+                <h2 className="font-display text-2xl font-semibold leading-tight text-text">
                   {step.title}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-text/80 sm:text-base">
+                </h2>
+                <p className="mt-2.5 text-[1.0625rem] leading-relaxed text-text">
                   {step.description}
                 </p>
               </div>

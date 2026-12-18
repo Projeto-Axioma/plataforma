@@ -63,7 +63,7 @@ export default function CandidateSelectionView({
 
     if (modality === "extensivo" && firstChoiceId === secondChoiceId) {
       setErrorMessage(
-        "Nos cursos extensivos, escolha cursos diferentes para 1ª e 2ª opção.",
+        "Nos cursos longos, escolha cursos diferentes para 1ª e 2ª opção.",
       );
       return;
     }
@@ -101,28 +101,28 @@ export default function CandidateSelectionView({
   if (!application) {
     return (
       <div className="space-y-6">
-        <section className="rounded-2xl bg-secondary p-6 text-white shadow-sm sm:p-7">
-          <p className="font-mono text-xs uppercase tracking-widest text-alternative">
+        <section className="rounded-tr-[2rem] bg-secondary p-6 text-white sm:p-7">
+          <p className="text-sm text-alternative">
             Chamada {selection.edition.code} · Vagas previstas
           </p>
           <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border border-white/15 bg-white/5 p-4">
-              <p className="font-mono text-xs text-alternative">Minicursos</p>
-              <p className="mt-1 font-display text-2xl font-bold">
+            <div className="rounded-tr-[1.25rem] border border-white/15 bg-white/5 p-4">
+              <p className="text-sm text-alternative">Minicursos</p>
+              <p className="mt-1 font-display text-2xl font-semibold">
                 {selection.edition.minicursos_vacancies} vagas
               </p>
             </div>
-            <div className="rounded-xl border border-white/15 bg-white/5 p-4">
-              <p className="font-mono text-xs text-alternative">
-                Cursos Extensivos
+            <div className="rounded-tr-[1.25rem] border border-white/15 bg-white/5 p-4">
+              <p className="text-sm text-alternative">
+                Cursos Longos
               </p>
-              <p className="mt-1 font-display text-2xl font-bold">
+              <p className="mt-1 font-display text-2xl font-semibold">
                 {selection.edition.extensivo_vacancies_each} vagas / curso
               </p>
             </div>
-            <div className="rounded-xl border border-white/15 bg-white/5 p-4">
-              <p className="font-mono text-xs text-alternative">Reingresso</p>
-              <p className="mt-1 font-display text-lg font-bold">
+            <div className="rounded-tr-[1.25rem] border border-white/15 bg-white/5 p-4">
+              <p className="text-sm text-alternative">Reingresso</p>
+              <p className="mt-1 font-display text-lg font-semibold">
                 Vagas adicionais para egressos
               </p>
             </div>
@@ -131,19 +131,19 @@ export default function CandidateSelectionView({
 
         <form
           onSubmit={handleSubmit}
-          className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm sm:p-8"
+          className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-8"
         >
-          <h2 className="font-display text-2xl font-bold text-secondary">
+          <h2 className="font-display text-2xl font-semibold text-text">
             Formulário de inscrição ({selection.edition.code})
           </h2>
-          <p className="mt-1 text-sm text-text/75">
+          <p className="mt-1 text-sm text-text">
             Preencha seus dados escolares e escolha a modalidade desejada.
           </p>
 
           {!selection.edition.registration_open && (
             <div
               role="status"
-              className="mt-4 rounded-xl border border-dados/45 bg-dados/15 px-4 py-3 text-sm font-medium text-secondary"
+              className="mt-4 rounded-tr-[1.25rem] border border-dados/45 bg-dados/15 px-4 py-3 text-sm font-medium text-secondary"
             >
               As inscrições desta edição estão encerradas no momento.
             </div>
@@ -152,7 +152,7 @@ export default function CandidateSelectionView({
           {errorMessage && (
             <div
               role="alert"
-              className="mt-4 rounded-xl border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
+              className="mt-4 rounded-tr-[1.25rem] border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
             >
               {errorMessage}
             </div>
@@ -160,7 +160,7 @@ export default function CandidateSelectionView({
 
           <div className="mt-6 space-y-5">
             <div>
-              <span className="block text-xs font-semibold uppercase tracking-wider text-secondary/80">
+              <span className="block text-sm font-semibold text-secondary">
                 Modalidade
               </span>
               <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -171,16 +171,16 @@ export default function CandidateSelectionView({
                       key={mod}
                       type="button"
                       onClick={() => setModality(mod)}
-                      className={`rounded-xl border p-4 text-left transition-colors ${
+                      className={`rounded-tr-[1.25rem] border p-4 text-left transition-colors ${
                         selected
                           ? "border-primary bg-primary/12 text-secondary"
-                          : "border-secondary/15 bg-background text-text/80 hover:border-primary/60"
+                          : "border-secondary/15 bg-surface text-text hover:border-secondary"
                       }`}
                     >
                       <span className="block font-display text-base font-bold text-secondary">
                         {MODALITY_LABELS[mod]}
                       </span>
-                      <span className="mt-1 block text-xs text-text/75">
+                      <span className="mt-1 block text-sm text-text">
                         {mod === "extensivo"
                           ? "Escolha 1ª e 2ª opção entre Álgebra, Análise e Cálculo com Probabilidade."
                           : "25 vagas para sábados temáticos com testes por questão."}
@@ -192,19 +192,19 @@ export default function CandidateSelectionView({
             </div>
 
             {modality === "extensivo" && (
-              <div className="grid grid-cols-1 gap-4 rounded-xl border border-secondary/15 bg-background p-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="first-choice"
-                    className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+                    className="block text-sm font-semibold text-secondary"
                   >
-                    1ª opção de curso extensivo
+                    1ª opção de curso longo
                   </label>
                   <select
                     id="first-choice"
                     value={firstChoiceId}
                     onChange={(event) => setFirstChoiceId(event.target.value)}
-                    className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-surface px-3 py-2.5 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3 py-2.5 text-sm text-text"
                   >
                     {extensivoCourses.map((course) => (
                       <option key={course.id} value={course.id}>
@@ -217,15 +217,15 @@ export default function CandidateSelectionView({
                 <div>
                   <label
                     htmlFor="second-choice"
-                    className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+                    className="block text-sm font-semibold text-secondary"
                   >
-                    2ª opção de curso extensivo
+                    2ª opção de curso longo
                   </label>
                   <select
                     id="second-choice"
                     value={secondChoiceId}
                     onChange={(event) => setSecondChoiceId(event.target.value)}
-                    className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-surface px-3 py-2.5 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3 py-2.5 text-sm text-text"
                   >
                     {extensivoCourses.map((course) => (
                       <option key={course.id} value={course.id}>
@@ -237,7 +237,7 @@ export default function CandidateSelectionView({
               </div>
             )}
 
-            <div className="rounded-xl border border-secondary/15 bg-background p-4">
+            <div className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4">
               <label className="flex cursor-pointer items-start gap-3">
                 <input
                   type="checkbox"
@@ -249,7 +249,7 @@ export default function CandidateSelectionView({
                   <strong className="block">
                     Solicitar reingresso (egresso do Projeto Axioma)
                   </strong>
-                  <span className="text-xs text-text/75">
+                  <span className="text-sm text-text">
                     Ex-alunos participantes concorrem a vagas adicionais sem
                     realizar a prova objetiva on-line.
                   </span>
@@ -260,7 +260,7 @@ export default function CandidateSelectionView({
                 <div className="mt-3">
                   <label
                     htmlFor="previous-edition-note"
-                    className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+                    className="block text-sm font-semibold text-secondary"
                   >
                     Edição e turma cursadas anteriormente
                   </label>
@@ -273,7 +273,7 @@ export default function CandidateSelectionView({
                       setPreviousEditionNote(event.target.value)
                     }
                     placeholder="Ex.: Ciclo 2026.2 — Álgebra"
-                    className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-surface px-3.5 py-2 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3.5 py-2 text-sm text-text"
                   />
                 </div>
               )}
@@ -283,7 +283,7 @@ export default function CandidateSelectionView({
               <div className="sm:col-span-2">
                 <label
                   htmlFor="school-name"
-                  className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+                  className="block text-sm font-semibold text-secondary"
                 >
                   Nome da escola atual
                 </label>
@@ -296,14 +296,14 @@ export default function CandidateSelectionView({
                   value={schoolName}
                   onChange={(event) => setSchoolName(event.target.value)}
                   placeholder="Ex.: Colégio Estadual / CAp / Instituto Federal"
-                  className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3.5 py-2.5 text-sm text-text"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="school-type"
-                  className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+                  className="block text-sm font-semibold text-secondary"
                 >
                   Rede de ensino
                 </label>
@@ -313,7 +313,7 @@ export default function CandidateSelectionView({
                   onChange={(event) =>
                     setSchoolType(event.target.value as SchoolType)
                   }
-                  className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2.5 text-sm text-text"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2.5 text-sm text-text"
                 >
                   {(["publica", "privada"] as SchoolType[]).map((type) => (
                     <option key={type} value={type}>
@@ -326,7 +326,7 @@ export default function CandidateSelectionView({
               <div>
                 <label
                   htmlFor="grade-level"
-                  className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+                  className="block text-sm font-semibold text-secondary"
                 >
                   Série atual
                 </label>
@@ -336,7 +336,7 @@ export default function CandidateSelectionView({
                   onChange={(event) =>
                     setGradeLevel(event.target.value as GradeLevel)
                   }
-                  className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2.5 text-sm text-text"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2.5 text-sm text-text"
                 >
                   {(["9_ef", "1_em", "2_em", "3_em"] as GradeLevel[]).map(
                     (grade) => (
@@ -351,7 +351,7 @@ export default function CandidateSelectionView({
               <div>
                 <label
                   htmlFor="birth-date"
-                  className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+                  className="block text-sm font-semibold text-secondary"
                 >
                   Data de nascimento
                 </label>
@@ -361,21 +361,21 @@ export default function CandidateSelectionView({
                   required
                   value={birthDate}
                   onChange={(event) => setBirthDate(event.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3.5 py-2.5 text-sm text-text"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text"
                 />
               </div>
             </div>
 
             {isMinor && (
-              <div className="grid grid-cols-1 gap-4 rounded-xl border border-dados/45 bg-dados/12 p-4 sm:grid-cols-2">
-                <p className="text-xs font-medium text-secondary sm:col-span-2">
+              <div className="grid grid-cols-1 gap-4 rounded-tr-[1.25rem] border border-dados/45 bg-dados/12 p-4 sm:grid-cols-2">
+                <p className="text-sm font-medium text-secondary sm:col-span-2">
                   Como você é menor de 18 anos, informe os dados do responsável
                   legal (também exigido no termo de autorização):
                 </p>
                 <div>
                   <label
                     htmlFor="guardian-name"
-                    className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+                    className="block text-sm font-semibold text-secondary"
                   >
                     Nome do responsável legal
                   </label>
@@ -388,13 +388,13 @@ export default function CandidateSelectionView({
                     value={guardianName}
                     onChange={(event) => setGuardianName(event.target.value)}
                     placeholder="Nome completo"
-                    className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-surface px-3.5 py-2 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3.5 py-2 text-sm text-text"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="guardian-email"
-                    className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+                    className="block text-sm font-semibold text-secondary"
                   >
                     E-mail do responsável
                   </label>
@@ -405,7 +405,7 @@ export default function CandidateSelectionView({
                     value={guardianEmail}
                     onChange={(event) => setGuardianEmail(event.target.value)}
                     placeholder="responsavel@exemplo.org"
-                    className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-surface px-3.5 py-2 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3.5 py-2 text-sm text-text"
                   />
                 </div>
               </div>
@@ -415,7 +415,7 @@ export default function CandidateSelectionView({
           <button
             type="submit"
             disabled={submitting || !selection.edition.registration_open}
-            className="mt-6 rounded-lg bg-secondary px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-primary disabled:cursor-not-allowed disabled:opacity-55"
+            className="mt-6 rounded-tl-[0.95rem] bg-secondary px-6 py-3 text-sm font-display font-medium text-white transition-colors hover:bg-text disabled:cursor-not-allowed disabled:opacity-55"
           >
             {submitting
               ? "Registrando inscrição..."
@@ -432,20 +432,20 @@ export default function CandidateSelectionView({
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm sm:p-8">
+      <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-secondary/15 pb-5">
           <div>
-            <p className="font-mono text-xs uppercase tracking-widest text-primary">
+            <p className="text-sm text-secondary">
               Sua inscrição · Chamada {selection.edition.code}
             </p>
-            <h2 className="mt-1 font-display text-2xl font-bold text-secondary">
+            <h2 className="mt-1 font-display text-2xl font-semibold text-text">
               {MODALITY_LABELS[application.modality]}
               {application.is_returning_student ? " · Reingresso" : ""}
             </h2>
           </div>
 
           <span
-            className={`inline-flex rounded-full border px-3.5 py-1 font-mono text-xs font-semibold ${statusMeta.badgeClass}`}
+            className={`inline-flex rounded-full border px-3.5 py-1 text-sm font-semibold ${statusMeta.badgeClass}`}
           >
             {statusMeta.label}
           </span>
@@ -453,7 +453,7 @@ export default function CandidateSelectionView({
 
         <dl className="mt-5 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <dt className="font-mono text-xs uppercase text-secondary/70">
+            <dt className="text-sm text-secondary">
               1ª opção
             </dt>
             <dd className="mt-1 font-semibold text-secondary">
@@ -463,7 +463,7 @@ export default function CandidateSelectionView({
 
           {application.modality === "extensivo" && (
             <div>
-              <dt className="font-mono text-xs uppercase text-secondary/70">
+              <dt className="text-sm text-secondary">
                 2ª opção
               </dt>
               <dd className="mt-1 font-semibold text-secondary">
@@ -473,7 +473,7 @@ export default function CandidateSelectionView({
           )}
 
           <div>
-            <dt className="font-mono text-xs uppercase text-secondary/70">
+            <dt className="text-sm text-secondary">
               Turma atribuída
             </dt>
             <dd className="mt-1 font-semibold text-secondary">
@@ -482,7 +482,7 @@ export default function CandidateSelectionView({
           </div>
 
           <div>
-            <dt className="font-mono text-xs uppercase text-secondary/70">
+            <dt className="text-sm text-secondary">
               {application.is_returning_student
                 ? "Fluxo"
                 : "Nota / Classificação"}
@@ -502,23 +502,23 @@ export default function CandidateSelectionView({
         </dl>
 
         {canAccessEnrollment && (
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-computacao/40 bg-computacao/12 p-4">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-tr-[1.25rem] border border-computacao/40 bg-computacao/12 p-4">
             <div>
               <p className="font-display text-sm font-bold text-secondary">
                 {application.status === "matriculado"
                   ? "Matrícula confirmada!"
                   : "Você foi convocado(a)!"}
               </p>
-              <p className="mt-0.5 text-xs text-text/80">
+              <p className="mt-0.5 text-sm text-text">
                 Acesse a aba de Matrícula para acompanhar ou enviar os 3
                 documentos obrigatórios.
               </p>
             </div>
             <Link
               href="/painel/matricula"
-              className="rounded-lg bg-secondary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary"
+              className="rounded-tl-[0.95rem] bg-secondary px-4 py-2 text-sm font-display font-medium text-white transition-colors hover:bg-text"
             >
-              Ir para Matrícula e Documentos →
+              Ir para Matrícula e Documentos
             </Link>
           </div>
         )}
@@ -532,11 +532,11 @@ export default function CandidateSelectionView({
           onAttemptSubmitted={onRefreshApplication}
         />
       ) : (
-        <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm">
-          <p className="font-mono text-xs uppercase tracking-widest text-primary">
+        <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
+          <p className="text-sm text-secondary">
             Fluxo de Reingresso
           </p>
-          <p className="mt-2 text-sm leading-relaxed text-text/85">
+          <p className="mt-2 text-sm leading-relaxed text-text">
             Como egresso(a) do Projeto Axioma, sua solicitação será avaliada pela
             equipe em vagas adicionais após conferência do histórico anterior
             {application.previous_edition_note

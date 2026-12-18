@@ -1,5 +1,6 @@
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { TEAM_MEMBERS } from "@/config/team";
+import { COURSES_CATALOG } from "@/data/courses";
 import { getApiBaseUrl, type TeamProfilePublic } from "@/lib/api";
 import type { MediaAccent, TeamGroup, TeamMember } from "@/types";
 
@@ -38,6 +39,35 @@ function getServerApiOrigin(): string | null {
   return "http://localhost:5001";
 }
 
+function semAcento(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+/**
+ * Perfis da seção "professores": se o título ou os papéis citam um curso do
+ * catálogo, a pessoa vai para a frente dele (cursos longos ou minicursos),
+ * como docente ou monitor. Sem curso reconhecível, fica em "professores".
+ * O curso de nome mais longo ganha ("Probabilidade e Martingais" antes de
+ * "Probabilidade").
+ */
+function frenteDoProfessor(
+  profile: TeamProfilePublic,
+): Pick<TeamMember, "group" | "course" | "duty"> {
+  const texto = semAcento([profile.headline, ...profile.roles].join(" "));
+  const curso = [...COURSES_CATALOG]
+    .sort((a, b) => b.title.length - a.title.length)
+    .find((c) => texto.includes(semAcento(c.title)));
+  if (!curso) return { group: "professores" };
+  return {
+    group: curso.modality === "extensivo" ? "cursos-longos" : "minicursos",
+    course: curso.slug,
+    duty: texto.includes("monitor") ? "monitor" : "docente",
+  };
+}
+
 export function profileToMember(
   profile: TeamProfilePublic,
   index: number,
@@ -51,6 +81,7 @@ export function profileToMember(
     name: profile.display_name,
     role: profile.headline,
     group: profile.section as TeamGroup,
+    ...(profile.section === "professores" ? frenteDoProfessor(profile) : {}),
     bio: summary,
     photoSrc: photo(profile.photo_institutional_path),
     photoAlt: `Foto de ${profile.display_name}`,
@@ -110,7 +141,9 @@ export async function getTeamMembers(): Promise<TeamMember[]> {
   if (profiles.length === 0) return TEAM_MEMBERS;
 
   const fromApi = profiles.map((profile, index) => profileToMember(profile, index));
-  const groupsFromApi = new Set(fromApi.map((member) => member.group));
+  const groupsFromApi = new Set<TeamGroup>(
+    profiles.map((profile) => profile.section as TeamGroup),
+  );
   const fromConfig = TEAM_MEMBERS.filter(
     (member) => !member.isPlaceholder && !groupsFromApi.has(member.group),
   );

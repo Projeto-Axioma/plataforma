@@ -1,332 +1,698 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { EDITION_CONFIG } from "@/config/edition";
-import { ACCENT_STYLES } from "@/lib/theme";
-import type { TeamGroup, TeamGroupMeta, TeamMember } from "@/types";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import Friso from "@/components/Friso";
+import Peca from "@/components/Peca";
+import { COURSES_CATALOG } from "@/data/courses";
+import { MINICOURSE_PERIODS } from "@/data/schedule";
+import { minicoursesInOrder } from "@/lib/schedule";
+import type { MediaAccent, TeamGroup, TeamGroupMeta, TeamMember } from "@/types";
 
-type TeamFilter = "todos" | TeamGroup;
+const COR_DA_PECA: Record<MediaAccent, string> = {
+  primary: "text-primary",
+  secondary: "text-secondary",
+  computacao: "text-computacao",
+  dados: "text-dados",
+  fisica: "text-fisica",
+};
+
+function membrosDo(grupo: TeamGroup, todos: TeamMember[]): TeamMember[] {
+  const membros = todos.filter((member) => member.group === grupo);
+  // Ex-membros saem de quem mais participou para quem menos participou.
+  return grupo === "ex_membros"
+    ? [...membros].sort(
+        (a, b) => (b.participation ?? 0) - (a.participation ?? 0),
+      )
+    : membros;
+}
+
+/** Foto ou, sem foto, as iniciais com uma peça do logo. */
+function Retrato({
+  member,
+  sizes,
+  iniciais = "text-6xl",
+  semIniciais = false,
+}: {
+  member: TeamMember;
+  sizes: string;
+  iniciais?: string;
+  semIniciais?: boolean;
+}) {
+  const [falhou, setFalhou] = useState(false);
+  const src = falhou ? null : member.photoSrc;
+  return src ? (
+    <Image
+      src={src}
+      alt={member.photoAlt}
+      fill
+      sizes={sizes}
+      // As fotos da API já chegam reduzidas e com cache; só as locais passam pelo Next.
+      unoptimized={!src.startsWith("/images/")}
+      onError={() => setFalhou(true)}
+      className="foto-aproxima object-cover"
+    />
+  ) : (
+    <div className="relative flex h-full w-full items-end overflow-hidden p-[clamp(0.6rem,8cqh,1.5rem)] [container-type:size]">
+      <Peca
+        forma="quarto"
+        giro={90}
+        className={`peca-gira absolute right-0 top-0 h-2/5 w-auto ${COR_DA_PECA[member.accent]}`}
+      />
+      {!semIniciais && (
+      <span
+        className={`relative font-display font-semibold leading-none text-text ${iniciais}`}
+        style={{ fontSize: "min(42cqh, 22cqw, 3.75rem)" }}
+      >
+        {member.initials}
+      </span>
+      )}
+    </div>
+  );
+}
+
+function Cartao({
+  member,
+  ativo,
+  denso = false,
+  onAbrir,
+}: {
+  member: TeamMember;
+  ativo: boolean;
+  /** Muitas pessoas na tela: só o nome, o papel fica no perfil. */
+  denso?: boolean;
+  onAbrir: (member: TeamMember) => void;
+}) {
+  return (
+    <button
+      type="button"
+      tabIndex={ativo ? undefined : -1}
+      onClick={(event) => {
+        if (!ativo) return;
+        event.stopPropagation();
+        onAbrir(member);
+      }}
+      aria-label={`Ver o perfil de ${member.name}`}
+      title="Ver perfil"
+      className="group flex h-full w-full flex-col overflow-hidden rounded-tr-[1.75rem] bg-background text-left transition-colors hover:bg-alternative/50"
+    >
+      <div className="relative h-32 w-full shrink-0 overflow-hidden bg-alternative/45 sm:h-36 lg:h-auto lg:min-h-0 lg:flex-1">
+        <Retrato
+          member={member}
+          semIniciais={denso}
+          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
+        />
+      </div>
+      <div className={`shrink-0 ${denso ? "px-2.5 py-2" : "px-3 py-2.5"}`}>
+        {!denso && (
+          <p className="truncate font-display text-sm font-medium text-secondary">
+            {member.role}
+          </p>
+        )}
+        <h3
+          className={`line-clamp-2 font-display font-semibold leading-tight text-text group-hover:underline ${
+            denso ? "text-sm" : "mt-0.5 text-base lg:text-lg"
+          }`}
+        >
+          {member.name}
+        </h3>
+      </div>
+    </button>
+  );
+}
+
+/**
+ * Todo mundo divide o espaço por igual. Até 3 pessoas, uma linha; a partir de
+ * 4, mais linhas, equilibradas (4 vira 2 + 2; 22 vira 6 + 6 + 5 + 5). No
+ * carrossel do computador a grade ocupa a altura que sobra na tela, então a
+ * frente inteira aparece de uma vez.
+ */
+function Grade({
+  membros,
+  ativo = true,
+  cheio = false,
+  onAbrir,
+}: {
+  membros: TeamMember[];
+  ativo?: boolean;
+  /** Ocupa a altura do contêiner (carrossel). */
+  cheio?: boolean;
+  onAbrir: (member: TeamMember) => void;
+}) {
+  const n = membros.length;
+  const nLinhas = n <= 3 ? 1 : Math.max(2, Math.ceil(n / 6));
+  const base = Math.floor(n / nLinhas);
+  const sobra = n % nLinhas;
+  const linhas: TeamMember[][] = [];
+  let pos = 0;
+  for (let l = 0; l < nLinhas; l += 1) {
+    const k = base + (l < sobra ? 1 : 0);
+    linhas.push(membros.slice(pos, pos + k));
+    pos += k;
+  }
+  return (
+    <div
+      className={`mt-6 flex flex-col gap-3 ${cheio ? "lg:min-h-0 lg:flex-1" : ""}`}
+    >
+      {linhas.map((linha, l) => (
+        <div
+          key={l}
+          className={`grid grid-cols-2 gap-3 sm:grid-cols-3 lg:flex ${
+            cheio ? "lg:min-h-0 lg:flex-1" : "lg:h-56"
+          }`}
+        >
+          {linha.map((member) => (
+            <div key={member.id} className="min-w-0 lg:flex-1">
+              <Cartao
+                member={member}
+                ativo={ativo}
+                denso={nLinhas >= 3}
+                onAbrir={onAbrir}
+              />
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const TITULO_DO_CURSO: Record<string, string> = Object.fromEntries(
+  COURSES_CATALOG.map((c) => [c.slug, c.title]),
+);
+
+/**
+ * Cartão de docente ou monitor: foto quadrada à esquerda e, à direita, uma
+ * linha de contexto (o curso inteiro, ou a função) e o nome da pessoa.
+ */
+function CartaoProfessor({
+  member,
+  contexto,
+  ativo,
+  onAbrir,
+}: {
+  member: TeamMember;
+  contexto: string;
+  ativo: boolean;
+  onAbrir: (member: TeamMember) => void;
+}) {
+  return (
+    <button
+      type="button"
+      tabIndex={ativo ? undefined : -1}
+      onClick={(event) => {
+        if (!ativo) return;
+        event.stopPropagation();
+        onAbrir(member);
+      }}
+      aria-label={`Ver o perfil de ${member.name}, ${contexto}`}
+      title="Ver perfil"
+      className="group flex h-full min-h-14 w-full items-stretch gap-3 overflow-hidden rounded-tr-[1.25rem] bg-background p-1 text-left transition-colors hover:bg-alternative/50"
+    >
+      <div className="relative aspect-square h-full shrink-0 overflow-hidden rounded-tr-[0.9rem] bg-alternative/45">
+        <Retrato member={member} semIniciais sizes="7rem" />
+      </div>
+      <div className="flex min-w-0 flex-col justify-center py-1 pr-1">
+        <p className="font-display text-[0.8125rem] font-medium leading-tight text-secondary">
+          {contexto}
+        </p>
+        <p className="mt-1 font-display text-sm font-semibold leading-tight text-text group-hover:underline">
+          {member.name}
+        </p>
+      </div>
+    </button>
+  );
+}
+
+interface Coluna {
+  titulo: string;
+  itens: Array<{ member: TeamMember; contexto: string }>;
+}
+
+/** Colunas lado a lado; no carrossel, cabem numa tela. */
+function colunasDo(grupo: TeamGroup, todos: TeamMember[]): Coluna[] | null {
+  const membros = membrosDo(grupo, todos);
+  if (grupo === "cursos-longos") {
+    // Uma coluna por curso: docentes e depois monitores.
+    return COURSES_CATALOG.filter((c) => c.modality === "extensivo").map(
+      (curso) => ({
+        titulo: curso.title,
+        itens: membros
+          .filter((m) => m.course === curso.slug)
+          .sort((a, b) => (a.duty === b.duty ? 0 : a.duty === "docente" ? -1 : 1))
+          .map((member) => ({
+            member,
+            contexto: member.duty === "monitor" ? "Monitoria" : "Docente",
+          })),
+      }),
+    );
+  }
+  if (grupo === "minicursos") {
+    // Um semestre por coluna, na ordem da grade; quem dá um minicurso nos dois
+    // semestres aparece nas duas. Os monitores ficam na última coluna.
+    const semestres = MINICOURSE_PERIODS.map((period) => ({
+      titulo: period.title.split(" de ")[0],
+      itens: minicoursesInOrder(period).flatMap((slug) =>
+        membros
+          .filter((m) => m.course === slug && m.duty === "docente")
+          .map((member) => ({ member, contexto: TITULO_DO_CURSO[slug] ?? slug })),
+      ),
+    }));
+    const monitores = {
+      titulo: "Monitores",
+      itens: membros
+        .filter((m) => m.duty === "monitor")
+        .map((member) => ({ member, contexto: "Monitoria" })),
+    };
+    return [...semestres, monitores];
+  }
+  return null;
+}
+
+function GradeEmColunas({
+  colunas,
+  ativo = true,
+  cheio = false,
+  onAbrir,
+}: {
+  colunas: Coluna[];
+  ativo?: boolean;
+  cheio?: boolean;
+  onAbrir: (member: TeamMember) => void;
+}) {
+  return (
+    <div
+      className={`mt-6 grid grid-cols-1 gap-8 md:grid-cols-3 lg:gap-6 ${
+        cheio ? "lg:min-h-0 lg:flex-1" : ""
+      }`}
+    >
+      {colunas.map((coluna) => (
+        <div key={coluna.titulo} className="flex min-h-0 flex-col">
+          <h3 className="font-display text-lg font-semibold text-text">
+            {coluna.titulo}
+          </h3>
+          <div
+            className={`mt-3 grid grid-cols-1 gap-2 ${
+              cheio ? "lg:min-h-0 lg:flex-1" : ""
+            }`}
+            style={
+              cheio
+                ? {
+                    // Todas as colunas com a mesma altura de linha.
+                    gridTemplateRows: `repeat(${Math.max(
+                      ...colunas.map((c) => c.itens.length),
+                    )}, minmax(0, 1fr))`,
+                  }
+                : undefined
+            }
+          >
+            {coluna.itens.map(({ member, contexto }) => (
+              <div key={`${coluna.titulo}-${member.id}`} className="min-w-0">
+                <CartaoProfessor
+                  member={member}
+                  contexto={contexto}
+                  ativo={ativo}
+                  onAbrir={onAbrir}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Perfil ampliado, aberto ao clicar num cartão. */
+function Perfil({
+  member,
+  groups,
+  onFechar,
+}: {
+  member: TeamMember | null;
+  groups: TeamGroupMeta[];
+  onFechar: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialogo = ref.current;
+    if (!dialogo) return;
+    if (member && !dialogo.open) dialogo.showModal();
+    if (!member && dialogo.open) dialogo.close();
+  }, [member]);
+
+  const grupo = member
+    ? groups.find((item) => item.id === member.group)
+    : undefined;
+
+  return (
+    <dialog
+      ref={ref}
+      onClose={onFechar}
+      onClick={(event) => {
+        // Clique fora do quadro (no fundo escurecido) fecha.
+        if (event.target === ref.current) onFechar();
+      }}
+      aria-labelledby="perfil-nome"
+      className="m-auto w-[min(56rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-auto rounded-tr-[3rem] bg-surface p-0 text-text backdrop:bg-text/60"
+    >
+      {member && (
+        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div className="relative h-72 bg-alternative/45 md:h-auto md:min-h-[26rem]">
+            <Retrato
+              key={member.id}
+              member={
+                member.casualPhotoSrc
+                  ? { ...member, photoSrc: member.casualPhotoSrc }
+                  : member
+              }
+              sizes="(max-width: 768px) 100vw, 22rem"
+              iniciais="text-8xl"
+            />
+          </div>
+          <div className="flex flex-col p-7 sm:p-9">
+            <div className="flex items-start justify-between gap-4">
+              <p className="font-display text-base font-medium text-secondary">
+                {grupo?.label}
+              </p>
+              <button
+                type="button"
+                onClick={onFechar}
+                className="botao botao-contorno botao-pequeno"
+              >
+                Fechar
+              </button>
+            </div>
+            <h2
+              id="perfil-nome"
+              className="mt-3 font-display text-4xl font-semibold leading-tight tracking-tight text-text"
+            >
+              {member.name}
+            </h2>
+            <p className="mt-2 font-display text-lg font-medium text-secondary">
+              {member.role}
+            </p>
+            {member.axiomaBio || member.currentBio ? (
+              <>
+                {member.axiomaBio && (
+                  <div className="mt-6">
+                    <h3 className="font-display text-xl font-semibold text-text">
+                      No Axioma
+                    </h3>
+                    <p className="mt-2 whitespace-pre-line text-lg leading-relaxed text-text">
+                      {member.axiomaBio}
+                    </p>
+                  </div>
+                )}
+                {member.currentBio && (
+                  <div className="mt-6">
+                    <h3 className="font-display text-xl font-semibold text-text">
+                      Hoje
+                    </h3>
+                    <p className="mt-2 whitespace-pre-line text-lg leading-relaxed text-text">
+                      {member.currentBio}
+                    </p>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="mt-6 text-lg leading-relaxed text-text">
+                {member.bio}
+              </p>
+            )}
+            {((member.periods?.length ?? 0) > 0 ||
+              (member.roles?.length ?? 0) > 0) && (
+              <dl className="mt-6 space-y-2 border-t-2 border-secondary pt-5 text-base text-text">
+                {(member.periods?.length ?? 0) > 0 && (
+                  <div>
+                    <dt className="inline font-display font-semibold">
+                      Períodos:{" "}
+                    </dt>
+                    <dd className="inline">{member.periods?.join(", ")}</dd>
+                  </div>
+                )}
+                {(member.roles?.length ?? 0) > 0 && (
+                  <div>
+                    <dt className="inline font-display font-semibold">
+                      Funções:{" "}
+                    </dt>
+                    <dd className="inline">{member.roles?.join(", ")}</dd>
+                  </div>
+                )}
+              </dl>
+            )}
+            {member.portfolioUrl && (
+              <a
+                href={member.portfolioUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="link-texto mt-6 self-start"
+              >
+                Portfólio
+              </a>
+            )}
+            {member.contribution && (
+              <div className="mt-6 border-t-2 border-secondary pt-5">
+                <h3 className="font-display text-xl font-semibold text-text">
+                  O que fez no Axioma
+                </h3>
+                <p className="mt-2 text-lg leading-relaxed text-text">
+                  {member.contribution}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </dialog>
+  );
+}
+
+const SETA = {
+  anterior: "M15 18l-6-6 6-6",
+  proxima: "M9 18l6-6-6-6",
+};
 
 interface TeamDirectoryProps {
   groups: TeamGroupMeta[];
   members: TeamMember[];
 }
 
-function hasFullBio(member: TeamMember): boolean {
-  return Boolean(member.axiomaBio || member.currentBio || member.portfolioUrl);
-}
-
 export default function TeamDirectory({ groups, members }: TeamDirectoryProps) {
-  const [activeGroup, setActiveGroup] = useState<TeamFilter>("todos");
-  const [selected, setSelected] = useState<TeamMember | null>(null);
-  const [failedPhotos, setFailedPhotos] = useState<Record<string, true>>({});
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  function markPhotoFailed(src: string) {
-    setFailedPhotos((prev) => (prev[src] ? prev : { ...prev, [src]: true }));
-  }
-
-  useEffect(() => {
-    if (selected && dialogRef.current && !dialogRef.current.open) {
-      dialogRef.current.showModal();
-    }
-  }, [selected]);
-
-  const modalPhotoSrc = selected
-    ? ((selected.casualPhotoSrc && !failedPhotos[selected.casualPhotoSrc]
-        ? selected.casualPhotoSrc
-        : null) ??
-      (selected.photoSrc && !failedPhotos[selected.photoSrc]
-        ? selected.photoSrc
-        : null))
-    : null;
-
-  const groupsWithMembers = groups.filter((group) =>
+  // Só as frentes que têm alguém (perfis da API ou espaços reservados).
+  const frentes = groups.filter((group) =>
     members.some((member) => member.group === group.id),
   );
-  // Numera só as seções que aparecem, para não pular de 02 para 05.
-  const sectionNumbers = new Map(
-    groupsWithMembers.map((group, index) => [
-      group.id,
-      String(index + 1).padStart(2, "0"),
-    ]),
-  );
-  const visibleGroups =
-    activeGroup === "todos"
-      ? groupsWithMembers
-      : groupsWithMembers.filter((group) => group.id === activeGroup);
+  const [indice, setIndice] = useState(0);
+  const inicioDoArraste = useRef<number | null>(null);
+  const [perfil, setPerfil] = useState<TeamMember | null>(null);
+  const total = frentes.length;
+  const grupo = frentes[indice];
+  const ir = (passo: number) =>
+    setIndice((atual) => (atual + passo + total) % total);
+
+  function teclado(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      ir(-1);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      ir(1);
+    }
+  }
 
   return (
-    <div className="bg-background px-4 py-12 sm:px-6 lg:py-20">
-      <div className="mx-auto max-w-6xl">
-        <div className="border-b border-secondary/15 pb-10">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 font-mono text-xs font-medium text-secondary/80 transition-colors hover:text-primary"
-          >
-            <span aria-hidden="true">←</span>
-            Voltar ao início
-          </Link>
+    <div className="px-4 pb-16 pt-10 sm:px-6 lg:px-12 lg:pb-24 lg:pt-12">
+      <div className="mx-auto max-w-pagina">
+        {/* Uma frente por vez, passando pelas setas. */}
+        <section
+          aria-roledescription="carrossel"
+          aria-label="Equipe do Projeto Axioma, uma frente por vez"
+          tabIndex={0}
+          onKeyDown={teclado}
+          className="outline-none lg:flex lg:h-[calc(100svh-8.5rem)] lg:min-h-[34rem] lg:flex-col"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-6">
+            <div>
+              <h1 className="font-display text-base font-medium text-secondary">
+                Equipe
+              </h1>
+              <h2
+                aria-live="polite"
+                className="mt-1 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl"
+              >
+                {grupo.label}
+              </h2>
+            </div>
 
-          <p className="mt-6 font-mono text-xs font-medium uppercase tracking-widest text-primary">
-            Equipe · {EDITION_CONFIG.editionLabel}
-          </p>
-          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-secondary sm:text-5xl">
-            Quem faz o Projeto Axioma
-          </h1>
-          <p className="mt-4 max-w-2xl text-base leading-relaxed text-text/80 sm:text-lg">
-            Conheça quem coordena, dá aula e organiza o projeto no IMPA Tech, e
-            quem ajudou a construí-lo.
-          </p>
+            <div className="flex items-center gap-3">
+              <span className="mr-1 font-display text-base font-medium text-text">
+                {indice + 1} de {total}
+              </span>
+              {(["anterior", "proxima"] as const).map((lado) => (
+                <button
+                  key={lado}
+                  type="button"
+                  onClick={() => ir(lado === "anterior" ? -1 : 1)}
+                  aria-label={
+                    lado === "anterior" ? "Frente anterior" : "Próxima frente"
+                  }
+                  className="botao botao-contorno botao-pequeno w-11 px-0"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    className="h-5 w-5"
+                  >
+                    <path
+                      d={SETA[lado]}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div
             role="tablist"
-            aria-label="Filtrar integrantes por frente"
-            className="mt-8 flex flex-wrap gap-2"
+            aria-label="Escolher a frente da equipe"
+            className="-mx-4 mt-6 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeGroup === "todos"}
-              onClick={() => setActiveGroup("todos")}
-              className={`rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
-                activeGroup === "todos"
-                  ? "border-secondary bg-secondary text-white"
-                  : "border-secondary/20 bg-surface text-secondary hover:border-primary"
-              }`}
-            >
-              Toda a equipe
-            </button>
-
-            {groupsWithMembers.map((group) => {
-              const isSelected = activeGroup === group.id;
-              return (
-                <button
-                  key={group.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => setActiveGroup(group.id)}
-                  className={`rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
-                    isSelected
-                      ? "border-secondary bg-secondary text-white"
-                      : "border-secondary/20 bg-surface text-secondary hover:border-primary"
-                  }`}
-                >
-                  {group.label}
-                </button>
-              );
-            })}
+            {frentes.map((item, i) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={i === indice}
+                onClick={() => setIndice(i)}
+                className={`botao botao-pequeno shrink-0 ${
+                  i === indice ? "botao-principal" : "botao-contorno"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
-        </div>
 
-        <div className="divide-y divide-secondary/15">
-          {visibleGroups.map((group) => {
-            const groupMembers = members.filter(
-              (member) => member.group === group.id,
-            );
-            return (
-              <section key={group.id} className="py-12 lg:py-16">
-                <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
-                  <div>
-                    <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
-                      {sectionNumbers.get(group.id)} / {group.label}
+          {/*
+            Carrossel com espiada: a frente atual fica no meio e as vizinhas
+            aparecem cortadas dos lados. Passa pelas setas, pelas abas, pelo
+            teclado, arrastando para o lado ou clicando numa vizinha.
+          */}
+          <div
+            className="relative mt-6 overflow-hidden lg:min-h-0 lg:flex-1 [--peek-base:86%] [--peek-offset:7%] [--peek-step:90%] lg:[--peek-base:70%] lg:[--peek-offset:15%] lg:[--peek-step:73%]"
+            style={{ touchAction: "pan-y" }}
+            onPointerDown={(event) => {
+              inicioDoArraste.current = event.clientX;
+            }}
+            onPointerUp={(event) => {
+              const inicio = inicioDoArraste.current;
+              inicioDoArraste.current = null;
+              if (inicio === null) return;
+              const delta = event.clientX - inicio;
+              if (Math.abs(delta) > 50) ir(delta < 0 ? 1 : -1);
+            }}
+            onPointerCancel={() => {
+              inicioDoArraste.current = null;
+            }}
+          >
+            <div
+              className="flex items-start transition-transform duration-500 lg:h-full lg:items-stretch ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
+              style={{
+                transform: `translateX(calc(var(--peek-offset) - ${indice} * var(--peek-step)))`,
+              }}
+            >
+              {frentes.map((item, i) => {
+                const atual = i === indice;
+                return (
+                  <div
+                    key={item.id}
+                    role="tabpanel"
+                    aria-label={item.label}
+                    aria-hidden={!atual}
+                    onClick={atual ? undefined : () => setIndice(i)}
+                    className={`flex shrink-0 flex-col lg:h-full transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                      atual
+                        ? "opacity-100"
+                        : "scale-[0.94] cursor-pointer opacity-40 hover:opacity-60"
+                    }`}
+                    style={{
+                      flexBasis: "var(--peek-base)",
+                      marginRight: "calc(var(--peek-step) - var(--peek-base))",
+                    }}
+                  >
+                    <p className="max-w-3xl text-base leading-relaxed text-text lg:truncate">
+                      {item.description}
                     </p>
-                    <h2 className="mt-1 font-display text-2xl font-bold text-secondary sm:text-3xl">
-                      {group.label}
-                    </h2>
+                    {colunasDo(item.id, members) ? (
+                      <GradeEmColunas
+                        colunas={colunasDo(item.id, members) ?? []}
+                        ativo={atual}
+                        cheio
+                        onAbrir={setPerfil}
+                      />
+                    ) : (
+                      <Grade
+                        membros={membrosDo(item.id, members)}
+                        ativo={atual}
+                        cheio
+                        onAbrir={setPerfil}
+                      />
+                    )}
                   </div>
-                  <p className="max-w-md text-sm leading-relaxed text-text/75">
-                    {group.description}
-                  </p>
-                </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
 
-                <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                  {groupMembers.map((member) => {
-                    const accent = ACCENT_STYLES[member.accent];
-                    const cardPhotoSrc =
-                      member.photoSrc && !failedPhotos[member.photoSrc]
-                        ? member.photoSrc
-                        : null;
-                    return (
-                      <article
-                        key={member.id}
-                        className="flex flex-col overflow-hidden rounded-2xl border border-secondary/15 bg-surface shadow-sm"
-                      >
-                        <div className="relative aspect-[4/5] w-full overflow-hidden border-b border-secondary/10 bg-background">
-                          {cardPhotoSrc ? (
-                            <Image
-                              src={cardPhotoSrc}
-                              alt={member.photoAlt}
-                              fill
-                              unoptimized
-                              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                              className="object-cover"
-                              onError={() => markPhotoFailed(cardPhotoSrc)}
-                            />
-                          ) : (
-                            <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
-                              <div
-                                aria-hidden="true"
-                                className="pointer-events-none absolute inset-0 opacity-35 [background-image:linear-gradient(to_right,rgba(51,92,103,0.08)_1px,transparent_1px),linear-gradient(to_bottom,rgba(51,92,103,0.08)_1px,transparent_1px)] [background-size:28px_28px]"
-                              />
-                              <div
-                                aria-hidden="true"
-                                className={`pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-bl-full ${accent.shapeSecondary}`}
-                              />
-                              <div
-                                aria-hidden="true"
-                                className={`pointer-events-none absolute -left-8 -bottom-8 h-28 w-28 rounded-tr-full ${accent.shapePrimary}`}
-                              />
-                              <span className="relative flex h-20 w-20 items-center justify-center rounded-full border border-secondary/20 bg-surface font-display text-2xl font-bold text-secondary shadow-sm">
-                                {member.initials}
-                              </span>
-                            </div>
-                          )}
-                        </div>
+        {/* Todo mundo, descendo a página. */}
+        <div className="mt-24">
+          <Friso variante={2} />
+          <h2 className="mt-6 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl">
+            Toda a equipe
+          </h2>
 
-                        <div className="flex flex-1 flex-col p-5">
-                          <p className="font-mono text-xs font-medium text-primary">
-                            {member.role}
-                          </p>
-                          <h3 className="mt-1.5 font-display text-xl font-bold text-secondary">
-                            {member.name}
-                          </h3>
-                          <p
-                            className={`mt-2.5 text-sm leading-relaxed text-text/80 ${
-                              hasFullBio(member) ? "line-clamp-4" : ""
-                            }`}
-                          >
-                            {member.bio}
-                          </p>
-                          {hasFullBio(member) && (
-                            <button
-                              type="button"
-                              onClick={() => setSelected(member)}
-                              className="mt-4 self-start rounded-lg border border-secondary/25 px-3 py-1.5 text-sm font-semibold text-secondary transition-colors hover:border-primary hover:text-primary"
-                              aria-haspopup="dialog"
-                            >
-                              Ver bio
-                              <span className="sr-only"> de {member.name}</span>
-                            </button>
-                          )}
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })}
+          {frentes.map((item) => (
+            <section
+              key={item.id}
+              aria-labelledby={`grupo-${item.id}`}
+              className="mt-14 border-t-2 border-secondary pt-7"
+            >
+              <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+                <h3
+                  id={`grupo-${item.id}`}
+                  className="font-display text-3xl font-semibold text-text sm:text-4xl"
+                >
+                  {item.label}
+                </h3>
+                <p className="max-w-md text-base leading-relaxed text-text">
+                  {item.description}
+                </p>
+              </div>
+              {colunasDo(item.id, members) ? (
+                <GradeEmColunas
+                  colunas={colunasDo(item.id, members) ?? []}
+                  onAbrir={setPerfil}
+                />
+              ) : (
+                <Grade membros={membrosDo(item.id, members)} onAbrir={setPerfil} />
+              )}
+            </section>
+          ))}
         </div>
       </div>
-
-      <dialog
-        ref={dialogRef}
-        aria-labelledby="bio-titulo"
-        onClose={() => setSelected(null)}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) dialogRef.current?.close();
-        }}
-        className="m-auto max-h-[90dvh] w-[min(92vw,40rem)] overflow-y-auto rounded-2xl border border-secondary/15 bg-surface p-0 text-text shadow-xl backdrop:bg-secondary/40"
-      >
-        {selected && (
-          <div className="p-6 sm:p-8">
-            <div className="flex items-start gap-4">
-              <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border border-secondary/15 bg-background font-display text-lg font-bold text-secondary">
-                {modalPhotoSrc ? (
-                  <Image
-                    src={modalPhotoSrc}
-                    alt={`Foto de ${selected.name}`}
-                    fill
-                    unoptimized
-                    sizes="80px"
-                    className="object-cover"
-                    onError={() => markPhotoFailed(modalPhotoSrc)}
-                  />
-                ) : (
-                  <span aria-hidden="true">{selected.initials}</span>
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="font-mono text-xs font-medium text-primary">
-                  {selected.role}
-                </p>
-                <h2
-                  id="bio-titulo"
-                  className="mt-1 font-display text-2xl font-bold text-secondary"
-                >
-                  {selected.name}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => dialogRef.current?.close()}
-                className="rounded-lg px-2 py-1 text-sm font-semibold text-secondary/80 hover:text-primary"
-              >
-                Fechar
-              </button>
-            </div>
-
-            {selected.axiomaBio && (
-              <section className="mt-6">
-                <h3 className="font-display text-sm font-bold uppercase tracking-wide text-secondary">
-                  No Axioma
-                </h3>
-                <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-text/85">
-                  {selected.axiomaBio}
-                </p>
-              </section>
-            )}
-
-            {selected.currentBio && (
-              <section className="mt-5">
-                <h3 className="font-display text-sm font-bold uppercase tracking-wide text-secondary">
-                  Hoje
-                </h3>
-                <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-text/85">
-                  {selected.currentBio}
-                </p>
-              </section>
-            )}
-
-            {((selected.periods?.length ?? 0) > 0 || (selected.roles?.length ?? 0) > 0) && (
-              <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
-                {(selected.periods?.length ?? 0) > 0 && (
-                  <div>
-                    <dt className="font-semibold text-secondary">Períodos</dt>
-                    <dd className="mt-0.5 text-text/80">
-                      {selected.periods?.join(", ")}
-                    </dd>
-                  </div>
-                )}
-                {(selected.roles?.length ?? 0) > 0 && (
-                  <div>
-                    <dt className="font-semibold text-secondary">No projeto</dt>
-                    <dd className="mt-0.5 text-text/80">
-                      {selected.roles?.join(", ")}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            )}
-
-            {selected.portfolioUrl && (
-              <a
-                href={selected.portfolioUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-6 inline-flex rounded-lg bg-secondary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary"
-              >
-                Portfólio
-                <span className="sr-only"> de {selected.name} (abre em outra aba)</span>
-              </a>
-            )}
-          </div>
-        )}
-      </dialog>
+      <Perfil
+        member={perfil}
+        groups={groups}
+        onFechar={() => setPerfil(null)}
+      />
     </div>
   );
 }

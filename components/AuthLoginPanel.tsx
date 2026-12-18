@@ -137,14 +137,14 @@ export default function AuthLoginPanel() {
       {apiOffline && (
         <div
           role="status"
-          className="rounded-2xl border border-dados/45 bg-dados/12 px-5 py-4 text-sm text-secondary"
+          className="rounded-tr-[2rem] border border-dados/45 bg-dados/12 px-5 py-4 text-sm text-secondary"
         >
           <p className="font-semibold">API offline neste endereço</p>
-          <p className="mt-1 text-text/80">
+          <p className="mt-1 text-text">
             Em ambiente local, execute{" "}
-            <code className="font-mono text-xs">docker compose up --build</code>{" "}
+            <code className="text-sm">docker compose up --build</code>{" "}
             para subir o banco PostgreSQL e o servidor FastAPI na porta{" "}
-            <code className="font-mono text-xs">5001</code>.
+            <code className="text-sm">5001</code>.
           </p>
         </div>
       )}
@@ -152,7 +152,7 @@ export default function AuthLoginPanel() {
       {displayedError && (
         <div
           role="alert"
-          className="rounded-2xl border border-fisica/35 bg-fisica/10 px-5 py-3.5 text-sm font-medium text-fisica"
+          className="rounded-tr-[2rem] border border-fisica/35 bg-fisica/10 px-5 py-3.5 text-sm font-medium text-fisica"
         >
           {displayedError}
         </div>
@@ -160,17 +160,17 @@ export default function AuthLoginPanel() {
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {/* Login institucional da equipe */}
-        <section className="flex flex-col justify-between rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm sm:p-7">
+        <section className="flex flex-col justify-between rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-7">
           <div>
-            <p className="font-mono text-xs font-medium uppercase tracking-wider text-primary">
+            <p className="text-sm font-medium text-secondary">
               Login institucional
             </p>
-            <h2 className="mt-2 font-display text-xl font-bold text-secondary">
+            <h2 className="mt-2 font-display text-xl font-semibold text-text">
               Equipe, coordenação e supervisão
             </h2>
-            <p className="mt-3 text-sm leading-relaxed text-text/80">
+            <p className="mt-3 text-sm leading-relaxed text-text">
               Acesso com Google institucional (
-              <code className="font-mono text-xs text-secondary">
+              <code className="text-sm text-secondary">
                 @{config?.institutional_domain ?? "impatech.edu.br"}
               </code>
               ) para gestão de turmas, chamada, notas e acompanhamento das
@@ -182,7 +182,7 @@ export default function AuthLoginPanel() {
             {config?.google_oauth_enabled ? (
               <a
                 href={`${getApiBaseUrl()}/api/v1/auth/google/start`}
-                className="flex w-full items-center justify-center rounded-lg bg-secondary px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary"
+                className="flex w-full items-center justify-center rounded-tl-[0.95rem] bg-secondary px-4 py-2.5 text-sm font-display font-medium text-white transition-colors hover:bg-text"
               >
                 Entrar com Google institucional
               </a>
@@ -192,13 +192,13 @@ export default function AuthLoginPanel() {
                   type="button"
                   disabled
                   aria-disabled="true"
-                  className="w-full cursor-not-allowed rounded-lg border border-secondary/20 bg-background px-4 py-2.5 text-sm font-semibold text-secondary/60"
+                  className="w-full cursor-not-allowed rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-4 py-2.5 text-sm font-semibold text-secondary/60"
                 >
                   Google OAuth aguardando credenciais
                 </button>
-                <p className="text-xs text-secondary/70">
-                  Defina <code className="font-mono">GOOGLE_OAUTH_CLIENT_ID</code>{" "}
-                  e <code className="font-mono">GOOGLE_OAUTH_CLIENT_SECRET</code>{" "}
+                <p className="text-sm text-secondary">
+                  Defina <code className="">GOOGLE_OAUTH_CLIENT_ID</code>{" "}
+                  e <code className="">GOOGLE_OAUTH_CLIENT_SECRET</code>{" "}
                   no ambiente da API para habilitar o botão acima.
                 </p>
               </div>
@@ -207,17 +207,17 @@ export default function AuthLoginPanel() {
         </section>
 
         {/* Login de estudantes e candidatos */}
-        <section className="flex flex-col justify-between rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm sm:p-7">
+        <section className="flex flex-col justify-between rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-7">
           <div>
-            <p className="font-mono text-xs font-medium uppercase tracking-wider text-primary">
+            <p className="text-sm font-medium text-secondary">
               Conta da plataforma
             </p>
-            <h2 className="mt-2 font-display text-xl font-bold text-secondary">
+            <h2 className="mt-2 font-display text-xl font-semibold text-text">
               Estudantes e candidatos
             </h2>
-            <p className="mt-1.5 text-xs text-text/75">
+            <p className="mt-1.5 text-sm text-text">
               Use um e-mail pessoal (contas{" "}
-              <code className="font-mono text-secondary">
+              <code className="text-secondary">
                 @{institutionalDomain}
               </code>{" "}
               entram pelo botão do Google ao lado).
@@ -227,7 +227,7 @@ export default function AuthLoginPanel() {
               <div>
                 <label
                   htmlFor="login-email"
-                  className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+                  className="block text-sm font-semibold text-secondary"
                 >
                   E-mail
                 </label>
@@ -239,24 +239,24 @@ export default function AuthLoginPanel() {
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                   placeholder="voce@exemplo.org"
-                  className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-primary"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
                 />
                 {isInstitutionalEmail && (
                   <div
                     role="status"
-                    className="mt-2.5 rounded-xl border border-dados/45 bg-dados/12 p-3 text-xs text-secondary"
+                    className="mt-2.5 rounded-tr-[1.25rem] border border-dados/45 bg-dados/12 p-3 text-sm text-secondary"
                   >
                     <p className="font-semibold">
                       Este e-mail é institucional (@{institutionalDomain}).
                     </p>
-                    <p className="mt-1 text-text/80">
+                    <p className="mt-1 text-text">
                       Não digite senha aqui — entre usando o botão do Google
                       institucional.
                     </p>
                     {config?.google_oauth_enabled && (
                       <a
                         href={`${getApiBaseUrl()}/api/v1/auth/google/start`}
-                        className="mt-2.5 inline-flex items-center rounded-lg bg-secondary px-3 py-1.5 font-semibold text-white transition-colors hover:bg-primary"
+                        className="mt-2.5 inline-flex items-center rounded-tl-[0.95rem] bg-secondary px-3 py-1.5 font-display font-medium text-white transition-colors hover:bg-text"
                       >
                         Entrar com Google institucional
                       </a>
@@ -268,7 +268,7 @@ export default function AuthLoginPanel() {
               <div>
                 <label
                   htmlFor="login-password"
-                  className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+                  className="block text-sm font-semibold text-secondary"
                 >
                   Senha
                 </label>
@@ -280,30 +280,30 @@ export default function AuthLoginPanel() {
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder="Sua senha"
-                  className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-primary"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={submitting || apiOffline || isInstitutionalEmail}
-                className="w-full rounded-lg bg-secondary px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full rounded-tl-[0.95rem] bg-secondary px-4 py-2.5 text-sm font-display font-medium text-white transition-colors hover:bg-text disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {submitting ? "Entrando..." : "Entrar na plataforma"}
               </button>
             </form>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-secondary/10 pt-4 text-xs">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-secondary/10 pt-4 text-sm">
             <Link
               href="/cadastro"
-              className="font-semibold text-secondary underline decoration-primary decoration-2 underline-offset-4 hover:text-primary"
+              className="font-semibold text-secondary underline decoration-secondary decoration-2 underline-offset-4 hover:text-text"
             >
               Criar conta
             </Link>
             <Link
               href="/recuperar-senha"
-              className="text-secondary/80 underline decoration-secondary/30 underline-offset-4 hover:text-primary"
+              className="text-secondary underline decoration-secondary/30 underline-offset-4 hover:text-text"
             >
               Esqueci minha senha
             </Link>
@@ -315,16 +315,16 @@ export default function AuthLoginPanel() {
       {config?.dev_auth_bypass && (
         <section
           aria-label="Acesso rápido de desenvolvimento"
-          className="rounded-2xl border border-dados/45 bg-dados/12 p-5"
+          className="rounded-tr-[2rem] border border-dados/45 bg-dados/12 p-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-secondary">
+              <p className="text-sm font-semibold text-secondary">
                 Acesso rápido de desenvolvimento
               </p>
-              <p className="mt-1 text-xs text-text/80">
-                Disponível apenas em <code className="font-mono">development</code>{" "}
-                com <code className="font-mono">DEV_AUTH_BYPASS=true</code> para
+              <p className="mt-1 text-sm text-text">
+                Disponível apenas em <code className="">development</code>{" "}
+                com <code className="">DEV_AUTH_BYPASS=true</code> para
                 testar os 5 perfis no Docker local.
               </p>
             </div>
@@ -337,7 +337,7 @@ export default function AuthLoginPanel() {
                 type="button"
                 disabled={devSubmittingRole !== null}
                 onClick={() => handleDevLogin(item.role)}
-                className="rounded-lg border border-secondary/25 bg-surface px-3.5 py-2 font-mono text-xs font-semibold text-secondary transition-colors hover:border-primary hover:bg-white disabled:opacity-60"
+                className="rounded-tr-[0.95rem] border border-secondary/25 bg-background px-3.5 py-2 text-sm font-semibold text-secondary transition-colors hover:border-secondary hover:bg-white disabled:opacity-60"
               >
                 {devSubmittingRole === item.role
                   ? `Entrando (${item.label})...`

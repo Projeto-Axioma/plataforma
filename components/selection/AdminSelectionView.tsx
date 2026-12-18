@@ -252,13 +252,13 @@ export default function AdminSelectionView({
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl bg-secondary p-6 text-white shadow-sm">
+      <section className="rounded-tr-[2rem] bg-secondary p-6 text-white">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="font-mono text-xs uppercase tracking-widest text-alternative">
+            <p className="text-sm text-alternative">
               {isAdm ? "Coordenação · ADM" : "Supervisão · Leitura"}
             </p>
-            <h2 className="mt-1 font-display text-2xl font-bold text-white">
+            <h2 className="mt-1 font-display text-2xl font-semibold text-white">
               Seleção {selection.edition.code} ({applications.length} inscrições
               listadas)
             </h2>
@@ -274,7 +274,7 @@ export default function AdminSelectionView({
                     !selection.edition.registration_open,
                   )
                 }
-                className="rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 font-mono text-xs font-semibold text-white transition-colors hover:bg-white/20"
+                className="rounded-tr-[0.95rem] border border-white/25 bg-white/10 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20"
               >
                 Inscrições:{" "}
                 {selection.edition.registration_open ? "Abertas" : "Encerradas"}
@@ -284,7 +284,7 @@ export default function AdminSelectionView({
                 onClick={() =>
                   handleToggleFlag("exam_open", !selection.edition.exam_open)
                 }
-                className="rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 font-mono text-xs font-semibold text-white transition-colors hover:bg-white/20"
+                className="rounded-tr-[0.95rem] border border-white/25 bg-white/10 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20"
               >
                 Prova: {selection.edition.exam_open ? "Aberta" : "Fechada"}
               </button>
@@ -294,7 +294,7 @@ export default function AdminSelectionView({
 
         {isAdm && (
           <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-white/15 pt-4">
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-alternative">
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-alternative">
               <input
                 type="checkbox"
                 checked={includeTies}
@@ -309,7 +309,7 @@ export default function AdminSelectionView({
               type="button"
               disabled={runningRanking}
               onClick={handleRunRanking}
-              className="rounded-lg bg-primary px-5 py-2.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+              className="rounded-tr-[0.95rem] bg-primary px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               {runningRanking
                 ? "Processando..."
@@ -322,24 +322,24 @@ export default function AdminSelectionView({
       {rankingSummary && (
         <section
           role="status"
-          className="rounded-2xl border border-computacao/40 bg-computacao/12 p-5 text-sm text-secondary"
+          className="rounded-tr-[2rem] border border-computacao/40 bg-computacao/12 p-5 text-sm text-secondary"
         >
           <p className="font-display font-bold">
             Resumo da classificação executada
           </p>
           <p className="mt-1">
             Convocados Minicursos: <strong>{rankingSummary.convocados_minicurso}</strong>{" "}
-            · Convocados Extensivos:{" "}
+            · Convocados cursos longos:{" "}
             <strong>{rankingSummary.convocados_extensivo}</strong> · Lista de
             espera: <strong>{rankingSummary.lista_espera}</strong> · Empates
             incluídos: <strong>{rankingSummary.ties_included}</strong>
           </p>
-          <div className="mt-2 flex flex-wrap gap-2 font-mono text-xs">
+          <div className="mt-2 flex flex-wrap gap-2 text-sm">
             {Object.entries(rankingSummary.course_allocations).map(
               ([slug, count]) => (
                 <span
                   key={slug}
-                  className="rounded-md border border-secondary/20 bg-surface px-2.5 py-1"
+                  className="rounded-tr-[0.6rem] border border-secondary/20 bg-background px-2.5 py-1"
                 >
                   {slug}: {count}
                 </span>
@@ -352,7 +352,7 @@ export default function AdminSelectionView({
       {feedback && (
         <div
           role="status"
-          className="rounded-xl border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
+          className="rounded-tr-[1.25rem] border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
         >
           {feedback}
         </div>
@@ -361,7 +361,7 @@ export default function AdminSelectionView({
       {errorMessage && (
         <div
           role="alert"
-          className="rounded-xl border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
+          className="rounded-tr-[1.25rem] border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
         >
           {errorMessage}
         </div>
@@ -372,10 +372,10 @@ export default function AdminSelectionView({
           <button
             type="button"
             onClick={() => setActiveTab("candidatos")}
-            className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
+            className={`rounded-tl-[0.95rem] px-4 py-2 text-sm font-display font-medium transition-colors ${
               activeTab === "candidatos"
                 ? "bg-secondary text-white"
-                : "border border-secondary/20 bg-surface text-secondary hover:border-primary"
+                : "border border-secondary/20 bg-background text-secondary hover:border-secondary"
             }`}
           >
             Inscritos & Classificação
@@ -383,10 +383,10 @@ export default function AdminSelectionView({
           <button
             type="button"
             onClick={() => setActiveTab("questoes")}
-            className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
+            className={`rounded-tl-[0.95rem] px-4 py-2 text-sm font-display font-medium transition-colors ${
               activeTab === "questoes"
                 ? "bg-secondary text-white"
-                : "border border-secondary/20 bg-surface text-secondary hover:border-primary"
+                : "border border-secondary/20 bg-background text-secondary hover:border-secondary"
             }`}
           >
             Banco de Questões ({questions.length})
@@ -395,7 +395,7 @@ export default function AdminSelectionView({
       )}
 
       {activeTab === "candidatos" && (
-        <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm">
+        <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
           <div className="flex flex-wrap items-center gap-3 pb-4">
             <select
               aria-label="Filtrar por modalidade"
@@ -403,10 +403,10 @@ export default function AdminSelectionView({
               onChange={(event) =>
                 setFilterModality(event.target.value as CourseModality | "")
               }
-              className="rounded-lg border border-secondary/20 bg-background px-3 py-2 text-xs font-semibold text-secondary"
+              className="rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2 text-sm font-semibold text-secondary"
             >
               <option value="">Todas as modalidades</option>
-              <option value="extensivo">Extensivos</option>
+              <option value="extensivo">Cursos longos</option>
               <option value="minicurso">Minicursos</option>
             </select>
 
@@ -416,7 +416,7 @@ export default function AdminSelectionView({
               onChange={(event) =>
                 setFilterStatus(event.target.value as ApplicationStatus | "")
               }
-              className="rounded-lg border border-secondary/20 bg-background px-3 py-2 text-xs font-semibold text-secondary"
+              className="rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2 text-sm font-semibold text-secondary"
             >
               <option value="">Todos os status</option>
               {Object.entries(APPLICATION_STATUS_META).map(([key, meta]) => (
@@ -426,7 +426,7 @@ export default function AdminSelectionView({
               ))}
             </select>
 
-            <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-secondary">
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-secondary">
               <input
                 type="checkbox"
                 checked={returningOnly}
@@ -438,18 +438,18 @@ export default function AdminSelectionView({
           </div>
 
           {loading ? (
-            <p className="font-mono text-xs text-secondary/75">
+            <p className="text-sm text-secondary">
               Carregando inscrições...
             </p>
           ) : applications.length === 0 ? (
-            <p className="rounded-xl border border-secondary/10 bg-background p-6 text-sm text-text/75">
+            <p className="rounded-tr-[1.25rem] border border-secondary/10 bg-surface p-6 text-sm text-text">
               Nenhuma inscrição encontrada para os filtros selecionados.
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[760px] border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-secondary/15 font-mono uppercase tracking-wider text-secondary/75">
+                  <tr className="border-b border-secondary/15 text-secondary">
                     <th className="py-3 pr-3">Candidato</th>
                     <th className="py-3 pr-3">Modalidade / Opções</th>
                     <th className="py-3 pr-3">Nota</th>
@@ -470,7 +470,7 @@ export default function AdminSelectionView({
                           <p className="font-semibold text-secondary">
                             {item.user_name}
                           </p>
-                          <p className="font-mono text-[11px] text-text/70">
+                          <p className="text-sm text-text">
                             {item.user_email}
                           </p>
                         </td>
@@ -479,18 +479,18 @@ export default function AdminSelectionView({
                             {MODALITY_LABELS[item.modality]}
                           </span>
                           {item.is_returning_student && (
-                            <span className="ml-2 rounded-full border border-dados/50 bg-dados/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-secondary">
+                            <span className="ml-2 rounded-full border border-dados/50 bg-dados/20 px-2 py-0.5 text-sm font-semibold text-secondary">
                               Reingresso
                             </span>
                           )}
-                          <p className="text-[11px] text-text/75">
+                          <p className="text-sm text-text">
                             1ª: {item.first_choice_name ?? "Minicursos"}
                             {item.second_choice_name
                               ? ` · 2ª: ${item.second_choice_name}`
                               : ""}
                           </p>
                         </td>
-                        <td className="py-3 pr-3 font-mono font-semibold text-secondary">
+                        <td className="py-3 pr-3 font-semibold text-secondary">
                           {item.is_returning_student
                             ? "Dispensado"
                             : item.exam_score !== null
@@ -508,7 +508,7 @@ export default function AdminSelectionView({
                                   [item.id]: event.target.value,
                                 }))
                               }
-                              className="rounded-lg border border-secondary/20 bg-background px-2 py-1 text-xs text-secondary"
+                              className="rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-2 py-1 text-sm text-secondary"
                             >
                               <option value="">Sem turma</option>
                               {matchingCourses.map((c) => (
@@ -523,7 +523,7 @@ export default function AdminSelectionView({
                         </td>
                         <td className="py-3 pr-3">
                           <span
-                            className={`inline-flex rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold ${statusMeta.badgeClass}`}
+                            className={`inline-flex rounded-full border px-2.5 py-0.5 text-sm font-semibold ${statusMeta.badgeClass}`}
                           >
                             {statusMeta.label}
                           </span>
@@ -541,7 +541,7 @@ export default function AdminSelectionView({
                                       .value as ApplicationStatus,
                                   }))
                                 }
-                                className="rounded-lg border border-secondary/20 bg-background px-2 py-1 text-xs text-secondary"
+                                className="rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-2 py-1 text-sm text-secondary"
                               >
                                 {Object.entries(APPLICATION_STATUS_META).map(
                                   ([key, meta]) => (
@@ -556,7 +556,7 @@ export default function AdminSelectionView({
                                 onClick={() =>
                                   handleSaveApplicationRow(item.id)
                                 }
-                                className="rounded-lg bg-secondary px-2.5 py-1 text-xs font-semibold text-white hover:bg-primary"
+                                className="rounded-tl-[0.95rem] bg-secondary px-2.5 py-1 text-sm font-display font-medium text-white hover:bg-text"
                               >
                                 Salvar
                               </button>
@@ -575,27 +575,27 @@ export default function AdminSelectionView({
 
       {isAdm && activeTab === "questoes" && (
         <div className="space-y-6">
-          <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm">
-            <h3 className="font-display text-lg font-bold text-secondary">
+          <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
+            <h3 className="font-display text-lg font-semibold text-text">
               Questões da prova ({selection.edition.code})
             </h3>
             <div className="mt-4 space-y-4">
               {questions.map((question) => (
                 <div
                   key={question.id}
-                  className="rounded-xl border border-secondary/15 bg-background p-4"
+                  className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-primary">
+                      <span className="text-sm font-bold text-secondary">
                         Q{question.order_index} · {question.points.toFixed(1)}{" "}
                         pts
                       </span>
-                      <span className="rounded-full border border-secondary/20 bg-surface px-2.5 py-0.5 font-mono text-[11px] font-semibold text-secondary">
+                      <span className="rounded-full border border-secondary/20 bg-background px-2.5 py-0.5 text-sm font-semibold text-secondary">
                         Gabarito: {question.correct_option}
                       </span>
                       {question.is_annulled && (
-                        <span className="rounded-full border border-dados/50 bg-dados/20 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-secondary">
+                        <span className="rounded-full border border-dados/50 bg-dados/20 px-2.5 py-0.5 text-sm font-semibold text-secondary">
                           Anulada
                         </span>
                       )}
@@ -605,7 +605,7 @@ export default function AdminSelectionView({
                       <button
                         type="button"
                         onClick={() => handleToggleAnnul(question)}
-                        className="rounded-lg border border-secondary/25 bg-surface px-3 py-1.5 text-xs font-semibold text-secondary hover:border-primary"
+                        className="rounded-tr-[0.95rem] border border-secondary/25 bg-background px-3 py-1.5 text-sm font-semibold text-secondary hover:border-secondary"
                       >
                         {question.is_annulled
                           ? "Reativar questão"
@@ -614,7 +614,7 @@ export default function AdminSelectionView({
                       <button
                         type="button"
                         onClick={() => handleDeleteQuestion(question.id)}
-                        className="rounded-lg border border-fisica/35 bg-surface px-3 py-1.5 text-xs font-semibold text-fisica hover:bg-fisica/10"
+                        className="rounded-tr-[0.95rem] border border-fisica/35 bg-background px-3 py-1.5 text-sm font-semibold text-fisica hover:bg-fisica/10"
                       >
                         Excluir
                       </button>
@@ -628,16 +628,16 @@ export default function AdminSelectionView({
 
           <form
             onSubmit={handleCreateQuestion}
-            className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm"
+            className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6"
           >
-            <h3 className="font-display text-lg font-bold text-secondary">
+            <h3 className="font-display text-lg font-semibold text-text">
               Adicionar nova questão objetiva
             </h3>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
                 <label
                   htmlFor="q-order"
-                  className="block text-xs font-semibold uppercase text-secondary/80"
+                  className="block text-sm font-semibold text-secondary"
                 >
                   Ordem
                 </label>
@@ -649,13 +649,13 @@ export default function AdminSelectionView({
                   required
                   value={qOrder}
                   onChange={(event) => setQOrder(Number(event.target.value))}
-                  className="mt-1 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2 text-sm"
                 />
               </div>
               <div>
                 <label
                   htmlFor="q-points"
-                  className="block text-xs font-semibold uppercase text-secondary/80"
+                  className="block text-sm font-semibold text-secondary"
                 >
                   Pontuação
                 </label>
@@ -668,13 +668,13 @@ export default function AdminSelectionView({
                   required
                   value={qPoints}
                   onChange={(event) => setQPoints(Number(event.target.value))}
-                  className="mt-1 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2 text-sm"
                 />
               </div>
               <div>
                 <label
                   htmlFor="q-correct"
-                  className="block text-xs font-semibold uppercase text-secondary/80"
+                  className="block text-sm font-semibold text-secondary"
                 >
                   Gabarito
                 </label>
@@ -686,7 +686,7 @@ export default function AdminSelectionView({
                       event.target.value as "A" | "B" | "C" | "D" | "E",
                     )
                   }
-                  className="mt-1 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2 text-sm"
                 >
                   {(["A", "B", "C", "D", "E"] as const).map((letter) => (
                     <option key={letter} value={letter}>
@@ -700,7 +700,7 @@ export default function AdminSelectionView({
             <div className="mt-4">
               <label
                 htmlFor="q-statement"
-                className="block text-xs font-semibold uppercase text-secondary/80"
+                className="block text-sm font-semibold text-secondary"
               >
                 Enunciado
               </label>
@@ -711,7 +711,7 @@ export default function AdminSelectionView({
                 rows={3}
                 value={qStatement}
                 onChange={(event) => setQStatement(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2 text-sm"
               />
             </div>
 
@@ -720,7 +720,7 @@ export default function AdminSelectionView({
                 <div key={letter}>
                   <label
                     htmlFor={`q-opt-${letter}`}
-                    className="block text-xs font-semibold uppercase text-secondary/80"
+                    className="block text-sm font-semibold text-secondary"
                   >
                     Alternativa {letter}
                   </label>
@@ -735,7 +735,7 @@ export default function AdminSelectionView({
                         [letter]: event.target.value,
                       }))
                     }
-                    className="mt-1 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-sm"
+                    className="mt-1 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2 text-sm"
                   />
                 </div>
               ))}
@@ -744,7 +744,7 @@ export default function AdminSelectionView({
             <button
               type="submit"
               disabled={creatingQuestion}
-              className="mt-5 rounded-lg bg-secondary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary disabled:opacity-60"
+              className="mt-5 rounded-tl-[0.95rem] bg-secondary px-5 py-2.5 text-sm font-display font-medium text-white transition-colors hover:bg-text disabled:opacity-60"
             >
               {creatingQuestion ? "Salvando questão..." : "Cadastrar questão"}
             </button>

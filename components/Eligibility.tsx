@@ -1,3 +1,6 @@
+import Link from "next/link";
+import Friso from "@/components/Friso";
+import Peca from "@/components/Peca";
 import { EDITION_CONFIG } from "@/config/edition";
 
 const ELIGIBILITY_ITEMS = [
@@ -9,53 +12,50 @@ const ELIGIBILITY_ITEMS = [
 
 export default function Eligibility() {
   return (
-    <section
-      id="para-quem"
-      className="border-b border-secondary/15 bg-background px-4 py-16 sm:px-6 lg:py-24"
-    >
-      <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-        <div className="lg:col-span-6">
-          <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
-            03 / Para quem é
-          </p>
-          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-secondary sm:text-4xl">
+    <section id="para-quem" className="px-4 py-14 sm:px-6 lg:px-12 lg:py-20">
+      <div className="mx-auto grid max-w-pagina grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-12">
+        <div className="lg:col-span-7">
+          <Friso variante={1} />
+          <h2 className="mt-6 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl">
             Quem pode participar do Axioma
           </h2>
-          <p className="mt-4 text-base leading-relaxed text-text/80 sm:text-lg">
+          <p className="mt-5 max-w-2xl text-lg leading-relaxed text-text">
             O programa é voltado a jovens com curiosidade intelectual em
             ciências exatas que buscam aprofundamento além do currículo escolar
             e desejam experimentar a dinâmica acadêmica universitária.
           </p>
 
-          <ul className="mt-7 space-y-3.5 border-t border-secondary/15 pt-6">
+          <ul className="mt-8 space-y-4">
             {ELIGIBILITY_ITEMS.map((item) => (
-              <li key={item} className="flex items-start gap-3">
-                <span
-                  aria-hidden="true"
-                  className="mt-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-computacao text-xs font-bold text-white"
-                >
-                  ✓
-                </span>
-                <span className="text-sm leading-relaxed text-text/85 sm:text-base">
+              <li key={item} className="group flex items-start gap-3.5">
+                <Peca
+                  forma="quarto"
+                  className="peca-gira mt-1.5 h-4 w-4 shrink-0 text-primary"
+                />
+                <span className="text-[1.0625rem] leading-relaxed text-text">
                   {item}
                 </span>
               </li>
             ))}
           </ul>
+
+          <Link href="/selecao" className="botao botao-contorno mt-9">
+            Ver as etapas da seleção
+          </Link>
         </div>
 
-        <div className="lg:col-span-6">
-          <div className="rounded-2xl bg-secondary p-7 text-white shadow-sm sm:p-9">
-            <p className="font-mono text-xs uppercase tracking-widest text-alternative">
-              {EDITION_CONFIG.editionLabel} · {EDITION_CONFIG.registrationBadge}
+        <div className="lg:col-span-5">
+          <div className="painel-escuro p-8 sm:p-10">
+            <p className="font-display text-base font-medium text-alternative">
+              {EDITION_CONFIG.editionLabel}. {EDITION_CONFIG.registrationBadge}.
             </p>
-            <h3 className="mt-4 font-display text-2xl font-bold text-white sm:text-3xl">
+            <h3 className="mt-4 font-display text-3xl font-semibold leading-tight text-white">
               {EDITION_CONFIG.vacanciesSummary}
             </h3>
-            <p className="mt-3 text-sm leading-relaxed text-white/85 sm:text-base">
+            <p className="mt-4 text-base leading-relaxed text-white">
               {EDITION_CONFIG.vacanciesDetail}
             </p>
-            <p className="mt-6 border-t border-white/15 pt-4 font-mono text-xs text-alternative">
+            <p className="mt-6 border-t border-white/25 pt-5 text-base text-alternative">
               {EDITION_CONFIG.scheduleSummary}
             </p>
           </div>

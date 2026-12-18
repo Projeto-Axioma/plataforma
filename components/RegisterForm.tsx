@@ -81,12 +81,12 @@ export default function RegisterForm() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm sm:p-8"
+      className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-8"
     >
       {errorMessage && (
         <div
           role="alert"
-          className="mb-5 rounded-xl border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
+          className="mb-5 rounded-tr-[1.25rem] border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
         >
           {errorMessage}
         </div>
@@ -96,7 +96,7 @@ export default function RegisterForm() {
         <div>
           <label
             htmlFor="register-name"
-            className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+            className="block text-sm font-semibold text-secondary"
           >
             Nome completo
           </label>
@@ -110,14 +110,14 @@ export default function RegisterForm() {
             value={fullName}
             onChange={(event) => setFullName(event.target.value)}
             placeholder="Seu nome completo"
-            className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-primary"
+            className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
           />
         </div>
 
         <div>
           <label
             htmlFor="register-email"
-            className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+            className="block text-sm font-semibold text-secondary"
           >
             E-mail
           </label>
@@ -129,22 +129,22 @@ export default function RegisterForm() {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="voce@exemplo.org"
-            className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-primary"
+            className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
           />
-          <p className="mt-1.5 text-xs text-secondary/75">
+          <p className="mt-1.5 text-sm text-secondary">
             Use um e-mail pessoal. Equipe do IMPA Tech (
-            <code className="font-mono">@{institutionalDomain}</code>) entra pelo
+            <code className="">@{institutionalDomain}</code>) entra pelo
             Google institucional.
           </p>
           {isInstitutionalEmail && (
             <div
               role="alert"
-              className="mt-3 rounded-xl border border-dados/45 bg-dados/12 p-4 text-sm text-secondary"
+              className="mt-3 rounded-tr-[1.25rem] border border-dados/45 bg-dados/12 p-4 text-sm text-secondary"
             >
               <p className="font-semibold">
                 E-mail institucional detectado (@{institutionalDomain})
               </p>
-              <p className="mt-1 text-xs leading-relaxed text-text/80">
+              <p className="mt-1 text-sm leading-relaxed text-text">
                 Contas da equipe não devem fazer cadastro de candidato aqui, pois
                 isso cria um perfil de participante comum. Use o acesso direto
                 com sua conta Google do IMPA Tech.
@@ -153,14 +153,14 @@ export default function RegisterForm() {
                 {authConfig?.google_oauth_enabled ? (
                   <a
                     href={`${getApiBaseUrl()}/api/v1/auth/google/start`}
-                    className="inline-flex items-center rounded-lg bg-secondary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary"
+                    className="inline-flex items-center rounded-tl-[0.95rem] bg-secondary px-4 py-2 text-sm font-display font-medium text-white transition-colors hover:bg-text"
                   >
                     Entrar com Google institucional
                   </a>
                 ) : (
                   <Link
                     href="/entrar"
-                    className="inline-flex items-center rounded-lg bg-secondary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary"
+                    className="inline-flex items-center rounded-tl-[0.95rem] bg-secondary px-4 py-2 text-sm font-display font-medium text-white transition-colors hover:bg-text"
                   >
                     Ir para o login institucional
                   </Link>
@@ -174,7 +174,7 @@ export default function RegisterForm() {
           <div>
             <label
               htmlFor="register-password"
-              className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+              className="block text-sm font-semibold text-secondary"
             >
               Senha (mín. 8 caracteres)
             </label>
@@ -187,14 +187,14 @@ export default function RegisterForm() {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="••••••••"
-              className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-primary"
+              className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
             />
           </div>
 
           <div>
             <label
               htmlFor="register-password-confirm"
-              className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+              className="block text-sm font-semibold text-secondary"
             >
               Confirmar senha
             </label>
@@ -207,7 +207,7 @@ export default function RegisterForm() {
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
               placeholder="••••••••"
-              className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-primary"
+              className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
             />
           </div>
         </div>
@@ -216,16 +216,16 @@ export default function RegisterForm() {
       <button
         type="submit"
         disabled={submitting || isInstitutionalEmail}
-        className="mt-6 w-full rounded-lg bg-secondary px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-primary disabled:cursor-not-allowed disabled:opacity-60"
+        className="mt-6 w-full rounded-tl-[0.95rem] bg-secondary px-5 py-3 text-sm font-display font-medium text-white transition-colors hover:bg-text disabled:cursor-not-allowed disabled:opacity-60"
       >
         {submitting ? "Criando conta..." : "Criar conta e entrar"}
       </button>
 
-      <p className="mt-5 text-center text-xs text-text/75">
+      <p className="mt-5 text-center text-sm text-text">
         Já tem conta?{" "}
         <Link
           href="/entrar"
-          className="font-semibold text-secondary underline decoration-primary decoration-2 underline-offset-4 hover:text-primary"
+          className="font-semibold text-secondary underline decoration-secondary decoration-2 underline-offset-4 hover:text-text"
         >
           Entrar na plataforma
         </Link>

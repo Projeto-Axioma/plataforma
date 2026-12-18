@@ -1,5 +1,82 @@
-import type { TeamGroupMeta, TeamMember } from "@/types";
+import { COURSES_CATALOG } from "@/data/courses";
+import type { MediaAccent, TeamGroupMeta, TeamMember } from "@/types";
 
+const CORES: MediaAccent[] = ["primary", "secondary", "computacao", "dados", "fisica"];
+const MINUSCULAS = new Set(["a", "à", "às", "as", "com", "da", "das", "de", "do", "dos", "e", "o", "os"]);
+
+function iniciais(titulo: string): string {
+  const palavras = titulo.split(/\s+/).filter((p) => !MINUSCULAS.has(p.toLowerCase()));
+  return palavras
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join("")
+    .toUpperCase();
+}
+
+/**
+ * Espaços reservados até a equipe preencher.
+ * Cursos longos: dois docentes e até dois monitores por curso.
+ * Minicursos: um docente por minicurso e alguns monitores, sem curso fixo.
+ */
+const LONGOS = COURSES_CATALOG.filter((c) => c.modality === "extensivo");
+const MINIS = COURSES_CATALOG.filter((c) => c.modality === "minicurso");
+
+const EQUIPE_DOS_LONGOS: TeamMember[] = LONGOS.flatMap((curso, i) =>
+  (["docente", "monitor"] as const).flatMap((duty) =>
+    [1, 2].map((k): TeamMember => ({
+      id: `${duty}-${curso.slug}-${k}`,
+      name: `${duty === "docente" ? "Docente" : "Monitor"} ${k}, a definir`,
+      role: `${duty === "docente" ? "Docente" : "Monitoria"} · ${curso.title}`,
+      course: curso.slug,
+      duty,
+      group: "cursos-longos",
+      bio: `Espaço reservado para foto e apresentação de quem ${
+        duty === "docente" ? "dá" : "é monitor de"
+      } ${curso.title}.`,
+      photoSrc: null,
+      photoAlt: `Espaço reservado para retrato de ${duty} de ${curso.title}.`,
+      initials: iniciais(curso.title),
+      accent: CORES[(i * 2 + k) % CORES.length],
+      isPlaceholder: true,
+    })),
+  ),
+);
+
+const EQUIPE_DOS_MINICURSOS: TeamMember[] = [
+  ...MINIS.map((curso, i): TeamMember => ({
+    id: `docente-${curso.slug}`,
+    name: "Docente a definir",
+    role: `Docente · ${curso.title}`,
+    course: curso.slug,
+    duty: "docente",
+    group: "minicursos",
+    bio: `Espaço reservado para foto e apresentação de quem dá ${curso.title}.`,
+    photoSrc: null,
+    photoAlt: `Espaço reservado para retrato docente de ${curso.title}.`,
+    initials: iniciais(curso.title),
+    accent: CORES[i % CORES.length],
+    isPlaceholder: true,
+  })),
+  ...[1, 2, 3].map((k): TeamMember => ({
+    id: `monitor-minicursos-${k}`,
+    name: `Monitor ${k}, a definir`,
+    role: "Monitoria · Minicursos",
+    duty: "monitor",
+    group: "minicursos",
+    bio: "Espaço reservado para foto e apresentação de quem é monitor dos minicursos.",
+    photoSrc: null,
+    photoAlt: "Espaço reservado para retrato de monitor dos minicursos.",
+    initials: "MO",
+    accent: CORES[(k + 1) % CORES.length],
+    isPlaceholder: true,
+  })),
+];
+
+/**
+ * Seções que a API de perfis aceita (`TeamSection`). O painel do ADM usa esta
+ * lista para escolher a seção de um perfil: não ponha aqui frentes que a API
+ * não conhece.
+ */
 export const TEAM_GROUPS: TeamGroupMeta[] = [
   {
     id: "coordenacao",
@@ -10,29 +87,87 @@ export const TEAM_GROUPS: TeamGroupMeta[] = [
   },
   {
     id: "professores",
-    number: "02",
+    number: "05",
     label: "Professores",
     description:
-      "Graduandos responsáveis pela preparação e condução das aulas presenciais aos sábados.",
+      "Graduandos que dão aulas no Axioma. Aparece só quando a API tem perfis sem curso definido.",
   },
   {
     id: "organizacao",
-    number: "03",
+    number: "06",
     label: "Organização",
     description:
       "Frente estudantil que coordena calendário, comunicação, registros e operação do projeto.",
   },
   {
     id: "fundadores",
-    number: "04",
-    label: "Fundadores",
-    description: "Quem criou o Projeto Axioma.",
+    number: "02",
+    label: "Cofundadores e pioneiros",
+    description:
+      "Estudantes que criaram o Projeto Axioma e estruturaram as primeiras turmas no IMPA Tech.",
   },
   {
     id: "ex_membros",
-    number: "05",
+    number: "07",
     label: "Ex-membros",
-    description: "Quem já fez parte da equipe e ajudou a construir o projeto.",
+    description:
+      "Quem já passou pelo Axioma e ajudou a construir o projeto.",
+  },
+];
+
+/**
+ * Frentes da página Equipe, na ordem do carrossel. "cursos-longos" e
+ * "minicursos" são só de exibição (ver lib/team.ts).
+ */
+export const TEAM_PAGE_GROUPS: TeamGroupMeta[] = [
+  {
+    id: "coordenacao",
+    number: "01",
+    label: "Coordenação",
+    description:
+      "Orientação institucional e consultoria científica junto ao IMPA e ao IMPA Tech.",
+  },
+  {
+    id: "fundadores",
+    number: "02",
+    label: "Cofundadores e pioneiros",
+    description:
+      "Estudantes que criaram o Projeto Axioma e estruturaram as primeiras turmas no IMPA Tech.",
+  },
+  {
+    id: "cursos-longos",
+    number: "03",
+    label: "Cursos longos",
+    description:
+      "Graduandos que preparam e dão as aulas dos cursos longos, com os monitores de cada curso.",
+  },
+  {
+    id: "minicursos",
+    number: "04",
+    label: "Minicursos",
+    description:
+      "Graduandos que dão os minicursos de cada semestre e os monitores que acompanham as turmas.",
+  },
+  {
+    id: "professores",
+    number: "05",
+    label: "Professores",
+    description:
+      "Graduandos que dão aulas no Axioma. Aparece só quando a API tem perfis sem curso definido.",
+  },
+  {
+    id: "organizacao",
+    number: "06",
+    label: "Organização",
+    description:
+      "Frente estudantil que coordena calendário, comunicação, registros e operação do projeto.",
+  },
+  {
+    id: "ex_membros",
+    number: "07",
+    label: "Ex-membros",
+    description:
+      "Quem já passou pelo Axioma e ajudou a construir o projeto.",
   },
 ];
 
@@ -61,55 +196,35 @@ export const TEAM_MEMBERS: TeamMember[] = [
     accent: "secondary",
   },
 
-  // Professores (espaços preparados para preenchimento posterior)
+  // Cofundadores e pioneiros (espaços preparados para preenchimento posterior)
   {
-    id: "prof-algebra",
-    name: "Docente — Álgebra",
-    role: "Curso Extensivo · A definir",
-    group: "professores",
-    bio: "Espaço reservado para foto e apresentação do professor ou professora responsável pela frente de Álgebra.",
+    id: "fund-cofundadores",
+    name: "Cofundadores",
+    role: "Criação do projeto · A definir",
+    group: "fundadores",
+    bio: "Espaço reservado para foto e apresentação de quem fundou o Projeto Axioma.",
     photoSrc: null,
-    photoAlt: "Espaço reservado para retrato docente de Álgebra.",
-    initials: "AL",
+    photoAlt: "Espaço reservado para retrato dos cofundadores do Projeto Axioma.",
+    initials: "CO",
+    accent: "fisica",
     isPlaceholder: true,
-    accent: "primary",
   },
   {
-    id: "prof-analise",
-    name: "Docente — Análise",
-    role: "Curso Extensivo · A definir",
-    group: "professores",
-    bio: "Espaço reservado para foto e apresentação do professor ou professora responsável pela frente de Análise.",
+    id: "fund-pioneiros",
+    name: "Pioneiros",
+    role: "Primeiras turmas · A definir",
+    group: "fundadores",
+    bio: "Espaço reservado para foto e apresentação de quem ajudou a estruturar o projeto desde o início.",
     photoSrc: null,
-    photoAlt: "Espaço reservado para retrato docente de Análise.",
-    initials: "AN",
-    isPlaceholder: true,
-    accent: "secondary",
-  },
-  {
-    id: "prof-calculo-probabilidade",
-    name: "Docente — Cálculo com Probabilidade",
-    role: "Curso Extensivo · A definir",
-    group: "professores",
-    bio: "Espaço reservado para foto e apresentação do professor ou professora responsável pela frente de Cálculo com Probabilidade.",
-    photoSrc: null,
-    photoAlt: "Espaço reservado para retrato docente de Cálculo com Probabilidade.",
-    initials: "CP",
-    isPlaceholder: true,
-    accent: "computacao",
-  },
-  {
-    id: "prof-minicursos",
-    name: "Docentes — Minicursos",
-    role: "Módulos temáticos · A definir",
-    group: "professores",
-    bio: "Espaço reservado para apresentação da equipe docente que conduz os minicursos temáticos ao longo do ciclo.",
-    photoSrc: null,
-    photoAlt: "Espaço reservado para retrato da equipe de minicursos.",
-    initials: "MC",
-    isPlaceholder: true,
+    photoAlt: "Espaço reservado para retrato dos pioneiros do Projeto Axioma.",
+    initials: "PI",
     accent: "dados",
+    isPlaceholder: true,
   },
+
+  // Docentes e monitores (espaços reservados, ver acima).
+  ...EQUIPE_DOS_LONGOS,
+  ...EQUIPE_DOS_MINICURSOS,
 
   // Organização (espaços preparados para preenchimento posterior)
   {
@@ -121,8 +236,8 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoSrc: null,
     photoAlt: "Espaço reservado para retrato da coordenação discente.",
     initials: "CD",
-    isPlaceholder: true,
     accent: "primary",
+    isPlaceholder: true,
   },
   {
     id: "org-gestao-secretaria",
@@ -133,8 +248,8 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoSrc: null,
     photoAlt: "Espaço reservado para retrato da equipe de gestão e secretaria.",
     initials: "GS",
-    isPlaceholder: true,
     accent: "computacao",
+    isPlaceholder: true,
   },
   {
     id: "org-comunicacao-plataforma",
@@ -145,7 +260,38 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoSrc: null,
     photoAlt: "Espaço reservado para retrato da equipe de comunicação e plataforma.",
     initials: "PL",
-    isPlaceholder: true,
     accent: "fisica",
+    isPlaceholder: true,
+  },
+
+  // Ex-membros (espaços preparados para preenchimento posterior).
+  // `participation` ordena a lista (maior primeiro) e não aparece no site.
+  {
+    id: "ex-membro-1",
+    name: "Ex-membro",
+    role: "Edições anteriores · A definir",
+    group: "ex_membros",
+    bio: "Espaço reservado para foto e nome de quem já fez parte do projeto.",
+    contribution: "Espaço reservado para o que a pessoa fez no Axioma.",
+    participation: 2,
+    photoSrc: null,
+    photoAlt: "Espaço reservado para retrato de ex-membro do Projeto Axioma.",
+    initials: "EX",
+    accent: "computacao",
+    isPlaceholder: true,
+  },
+  {
+    id: "ex-membro-2",
+    name: "Ex-membro",
+    role: "Edições anteriores · A definir",
+    group: "ex_membros",
+    bio: "Espaço reservado para foto e nome de quem já fez parte do projeto.",
+    contribution: "Espaço reservado para o que a pessoa fez no Axioma.",
+    participation: 1,
+    photoSrc: null,
+    photoAlt: "Espaço reservado para retrato de ex-membro do Projeto Axioma.",
+    initials: "EX",
+    accent: "primary",
+    isPlaceholder: true,
   },
 ];
