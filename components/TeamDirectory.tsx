@@ -4,11 +4,10 @@ import Image from "next/image";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Friso from "@/components/Friso";
 import Peca from "@/components/Peca";
-import { TEAM_GROUPS, TEAM_MEMBERS } from "@/config/team";
 import { COURSES_CATALOG } from "@/data/courses";
 import { MINICOURSE_PERIODS } from "@/data/schedule";
 import { minicoursesInOrder } from "@/lib/schedule";
-import type { MediaAccent, TeamGroup, TeamMember } from "@/types";
+import type { MediaAccent, TeamGroup, TeamGroupMeta, TeamMember } from "@/types";
 
 const COR_DA_PECA: Record<MediaAccent, string> = {
   primary: "text-primary",
@@ -18,10 +17,10 @@ const COR_DA_PECA: Record<MediaAccent, string> = {
   fisica: "text-fisica",
 };
 
-function membrosDo(grupo: TeamGroup): TeamMember[] {
-  const membros = TEAM_MEMBERS.filter((member) => member.group === grupo);
+function membrosDo(grupo: TeamGroup, todos: TeamMember[]): TeamMember[] {
+  const membros = todos.filter((member) => member.group === grupo);
   // Ex-membros saem de quem mais participou para quem menos participou.
-  return grupo === "ex-membros"
+  return grupo === "ex_membros"
     ? [...membros].sort(
         (a, b) => (b.participation ?? 0) - (a.participation ?? 0),
       )
@@ -40,12 +39,17 @@ function Retrato({
   iniciais?: string;
   semIniciais?: boolean;
 }) {
-  return member.photoSrc ? (
+  const [falhou, setFalhou] = useState(false);
+  const src = falhou ? null : member.photoSrc;
+  return src ? (
     <Image
-      src={member.photoSrc}
+      src={src}
       alt={member.photoAlt}
       fill
       sizes={sizes}
+      // As fotos da API já chegam reduzidas e com cache; só as locais passam pelo Next.
+      unoptimized={!src.startsWith("/images/")}
+      onError={() => setFalhou(true)}
       className="foto-aproxima object-cover"
     />
   ) : (
@@ -226,8 +230,8 @@ interface Coluna {
 }
 
 /** Colunas lado a lado; no carrossel, cabem numa tela. */
-function colunasDo(grupo: TeamGroup): Coluna[] | null {
-  const membros = membrosDo(grupo);
+function colunasDo(grupo: TeamGroup, todos: TeamMember[]): Coluna[] | null {
+  const membros = membrosDo(grupo, todos);
   if (grupo === "cursos-longos") {
     // Uma coluna por curso: docentes e depois monitores.
     return COURSES_CATALOG.filter((c) => c.modality === "extensivo").map(
@@ -322,9 +326,11 @@ function GradeEmColunas({
 /** Perfil ampliado, aberto ao clicar num cartão. */
 function Perfil({
   member,
+  groups,
   onFechar,
 }: {
   member: TeamMember | null;
+  groups: TeamGroupMeta[];
   onFechar: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -337,7 +343,7 @@ function Perfil({
   }, [member]);
 
   const grupo = member
-    ? TEAM_GROUPS.find((item) => item.id === member.group)
+    ? groups.find((item) => item.id === member.group)
     : undefined;
 
   return (
@@ -355,7 +361,12 @@ function Perfil({
         <div className="grid grid-cols-1 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div className="relative h-72 bg-alternative/45 md:h-auto md:min-h-[26rem]">
             <Retrato
-              member={member}
+              key={member.id}
+              member={
+                member.casualPhotoSrc
+                  ? { ...member, photoSrc: member.casualPhotoSrc }
+                  : member
+              }
               sizes="(max-width: 768px) 100vw, 22rem"
               iniciais="text-8xl"
             />
@@ -382,9 +393,65 @@ function Perfil({
             <p className="mt-2 font-display text-lg font-medium text-secondary">
               {member.role}
             </p>
-            <p className="mt-6 text-lg leading-relaxed text-text">
-              {member.bio}
-            </p>
+            {member.axiomaBio || member.currentBio ? (
+              <>
+                {member.axiomaBio && (
+                  <div className="mt-6">
+                    <h3 className="font-display text-xl font-semibold text-text">
+                      No Axioma
+                    </h3>
+                    <p className="mt-2 whitespace-pre-line text-lg leading-relaxed text-text">
+                      {member.axiomaBio}
+                    </p>
+                  </div>
+                )}
+                {member.currentBio && (
+                  <div className="mt-6">
+                    <h3 className="font-display text-xl font-semibold text-text">
+                      Hoje
+                    </h3>
+                    <p className="mt-2 whitespace-pre-line text-lg leading-relaxed text-text">
+                      {member.currentBio}
+                    </p>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="mt-6 text-lg leading-relaxed text-text">
+                {member.bio}
+              </p>
+            )}
+            {((member.periods?.length ?? 0) > 0 ||
+              (member.roles?.length ?? 0) > 0) && (
+              <dl className="mt-6 space-y-2 border-t-2 border-secondary pt-5 text-base text-text">
+                {(member.periods?.length ?? 0) > 0 && (
+                  <div>
+                    <dt className="inline font-display font-semibold">
+                      Períodos:{" "}
+                    </dt>
+                    <dd className="inline">{member.periods?.join(", ")}</dd>
+                  </div>
+                )}
+                {(member.roles?.length ?? 0) > 0 && (
+                  <div>
+                    <dt className="inline font-display font-semibold">
+                      Funções:{" "}
+                    </dt>
+                    <dd className="inline">{member.roles?.join(", ")}</dd>
+                  </div>
+                )}
+              </dl>
+            )}
+            {member.portfolioUrl && (
+              <a
+                href={member.portfolioUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="link-texto mt-6 self-start"
+              >
+                Portfólio
+              </a>
+            )}
             {member.contribution && (
               <div className="mt-6 border-t-2 border-secondary pt-5">
                 <h3 className="font-display text-xl font-semibold text-text">
@@ -407,12 +474,21 @@ const SETA = {
   proxima: "M9 18l6-6-6-6",
 };
 
-export default function TeamDirectory() {
+interface TeamDirectoryProps {
+  groups: TeamGroupMeta[];
+  members: TeamMember[];
+}
+
+export default function TeamDirectory({ groups, members }: TeamDirectoryProps) {
+  // Só as frentes que têm alguém (perfis da API ou espaços reservados).
+  const frentes = groups.filter((group) =>
+    members.some((member) => member.group === group.id),
+  );
   const [indice, setIndice] = useState(0);
   const inicioDoArraste = useRef<number | null>(null);
   const [perfil, setPerfil] = useState<TeamMember | null>(null);
-  const total = TEAM_GROUPS.length;
-  const grupo = TEAM_GROUPS[indice];
+  const total = frentes.length;
+  const grupo = frentes[indice];
   const ir = (passo: number) =>
     setIndice((atual) => (atual + passo + total) % total);
 
@@ -488,7 +564,7 @@ export default function TeamDirectory() {
             aria-label="Escolher a frente da equipe"
             className="-mx-4 mt-6 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
           >
-            {TEAM_GROUPS.map((item, i) => (
+            {frentes.map((item, i) => (
               <button
                 key={item.id}
                 type="button"
@@ -532,7 +608,7 @@ export default function TeamDirectory() {
                 transform: `translateX(calc(var(--peek-offset) - ${indice} * var(--peek-step)))`,
               }}
             >
-              {TEAM_GROUPS.map((item, i) => {
+              {frentes.map((item, i) => {
                 const atual = i === indice;
                 return (
                   <div
@@ -554,16 +630,16 @@ export default function TeamDirectory() {
                     <p className="max-w-3xl text-base leading-relaxed text-text lg:truncate">
                       {item.description}
                     </p>
-                    {colunasDo(item.id) ? (
+                    {colunasDo(item.id, members) ? (
                       <GradeEmColunas
-                        colunas={colunasDo(item.id) ?? []}
+                        colunas={colunasDo(item.id, members) ?? []}
                         ativo={atual}
                         cheio
                         onAbrir={setPerfil}
                       />
                     ) : (
                       <Grade
-                        membros={membrosDo(item.id)}
+                        membros={membrosDo(item.id, members)}
                         ativo={atual}
                         cheio
                         onAbrir={setPerfil}
@@ -583,7 +659,7 @@ export default function TeamDirectory() {
             Toda a equipe
           </h2>
 
-          {TEAM_GROUPS.map((item) => (
+          {frentes.map((item) => (
             <section
               key={item.id}
               aria-labelledby={`grupo-${item.id}`}
@@ -600,19 +676,23 @@ export default function TeamDirectory() {
                   {item.description}
                 </p>
               </div>
-              {colunasDo(item.id) ? (
+              {colunasDo(item.id, members) ? (
                 <GradeEmColunas
-                  colunas={colunasDo(item.id) ?? []}
+                  colunas={colunasDo(item.id, members) ?? []}
                   onAbrir={setPerfil}
                 />
               ) : (
-                <Grade membros={membrosDo(item.id)} onAbrir={setPerfil} />
+                <Grade membros={membrosDo(item.id, members)} onAbrir={setPerfil} />
               )}
             </section>
           ))}
         </div>
       </div>
-      <Perfil member={perfil} onFechar={() => setPerfil(null)} />
+      <Perfil
+        member={perfil}
+        groups={groups}
+        onFechar={() => setPerfil(null)}
+      />
     </div>
   );
 }

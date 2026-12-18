@@ -28,6 +28,14 @@ from app.models.selection import (
     GradeLevel,
     SchoolType,
 )
+from app.models.team import (
+    TeamPhotoKind,
+    TeamProfile,
+    TeamProfilePhoto,
+    TeamProfileStatus,
+    TeamProfileSubmission,
+    TeamSection,
+)
 from app.models.user import AuthProvider, PasswordResetToken, User, UserRole
 
 __all__ = [
@@ -59,6 +67,12 @@ __all__ = [
     "PasswordResetToken",
     "SchoolType",
     "SessionStatus",
+    "TeamPhotoKind",
+    "TeamProfile",
+    "TeamProfilePhoto",
+    "TeamProfileStatus",
+    "TeamProfileSubmission",
+    "TeamSection",
     "User",
     "UserRole",
 ]

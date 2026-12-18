@@ -157,13 +157,21 @@ export interface SelectionStep {
   note: string;
 }
 
+/**
+ * Frentes da página Equipe. As cinco primeiras são as seções que a API de
+ * perfis conhece (`TeamSection` em lib/api.ts). "cursos-longos" e "minicursos"
+ * são só de exibição: os docentes e monitores com curso definido vão para elas
+ * (ver lib/team.ts); quem a API marca como "professores" sem curso fica em
+ * "professores".
+ */
 export type TeamGroup =
   | "coordenacao"
-  | "fundadores"
-  | "cursos-longos"
-  | "minicursos"
+  | "professores"
   | "organizacao"
-  | "ex-membros";
+  | "fundadores"
+  | "ex_membros"
+  | "cursos-longos"
+  | "minicursos";
 
 export interface TeamGroupMeta {
   id: TeamGroup;
@@ -186,6 +194,15 @@ export interface TeamMember {
   photoAlt: string;
   initials: string;
   accent: MediaAccent;
+  /** Espaço reservado em config/team.ts, sem pessoa real. Some quando a API tem perfis. */
+  isPlaceholder?: boolean;
+  /** Campos dos perfis publicados pela API (perfil ampliado). */
+  axiomaBio?: string;
+  currentBio?: string;
+  roles?: string[];
+  periods?: string[];
+  portfolioUrl?: string | null;
+  casualPhotoSrc?: string | null;
   /** Ex-membros: o que a pessoa fez no projeto. */
   contribution?: string;
   /** Ex-membros: peso da participação; a lista sai em ordem decrescente. Não aparece na tela. */

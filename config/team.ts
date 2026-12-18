@@ -37,6 +37,7 @@ const EQUIPE_DOS_LONGOS: TeamMember[] = LONGOS.flatMap((curso, i) =>
       photoAlt: `Espaço reservado para retrato de ${duty} de ${curso.title}.`,
       initials: iniciais(curso.title),
       accent: CORES[(i * 2 + k) % CORES.length],
+      isPlaceholder: true,
     })),
   ),
 );
@@ -54,6 +55,7 @@ const EQUIPE_DOS_MINICURSOS: TeamMember[] = [
     photoAlt: `Espaço reservado para retrato docente de ${curso.title}.`,
     initials: iniciais(curso.title),
     accent: CORES[i % CORES.length],
+    isPlaceholder: true,
   })),
   ...[1, 2, 3].map((k): TeamMember => ({
     id: `monitor-minicursos-${k}`,
@@ -66,10 +68,58 @@ const EQUIPE_DOS_MINICURSOS: TeamMember[] = [
     photoAlt: "Espaço reservado para retrato de monitor dos minicursos.",
     initials: "MO",
     accent: CORES[(k + 1) % CORES.length],
+    isPlaceholder: true,
   })),
 ];
 
+/**
+ * Seções que a API de perfis aceita (`TeamSection`). O painel do ADM usa esta
+ * lista para escolher a seção de um perfil: não ponha aqui frentes que a API
+ * não conhece.
+ */
 export const TEAM_GROUPS: TeamGroupMeta[] = [
+  {
+    id: "coordenacao",
+    number: "01",
+    label: "Coordenação",
+    description:
+      "Orientação institucional e consultoria científica junto ao IMPA e ao IMPA Tech.",
+  },
+  {
+    id: "professores",
+    number: "05",
+    label: "Professores",
+    description:
+      "Graduandos que dão aulas no Axioma. Aparece só quando a API tem perfis sem curso definido.",
+  },
+  {
+    id: "organizacao",
+    number: "06",
+    label: "Organização",
+    description:
+      "Frente estudantil que coordena calendário, comunicação, registros e operação do projeto.",
+  },
+  {
+    id: "fundadores",
+    number: "02",
+    label: "Cofundadores e pioneiros",
+    description:
+      "Estudantes que criaram o Projeto Axioma e estruturaram as primeiras turmas no IMPA Tech.",
+  },
+  {
+    id: "ex_membros",
+    number: "07",
+    label: "Ex-membros",
+    description:
+      "Quem já passou pelo Axioma e ajudou a construir o projeto.",
+  },
+];
+
+/**
+ * Frentes da página Equipe, na ordem do carrossel. "cursos-longos" e
+ * "minicursos" são só de exibição (ver lib/team.ts).
+ */
+export const TEAM_PAGE_GROUPS: TeamGroupMeta[] = [
   {
     id: "coordenacao",
     number: "01",
@@ -99,15 +149,22 @@ export const TEAM_GROUPS: TeamGroupMeta[] = [
       "Graduandos que dão os minicursos de cada semestre e os monitores que acompanham as turmas.",
   },
   {
-    id: "organizacao",
+    id: "professores",
     number: "05",
+    label: "Professores",
+    description:
+      "Graduandos que dão aulas no Axioma. Aparece só quando a API tem perfis sem curso definido.",
+  },
+  {
+    id: "organizacao",
+    number: "06",
     label: "Organização",
     description:
       "Frente estudantil que coordena calendário, comunicação, registros e operação do projeto.",
   },
   {
-    id: "ex-membros",
-    number: "06",
+    id: "ex_membros",
+    number: "07",
     label: "Ex-membros",
     description:
       "Quem já passou pelo Axioma e ajudou a construir o projeto.",
@@ -150,6 +207,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoAlt: "Espaço reservado para retrato dos cofundadores do Projeto Axioma.",
     initials: "CO",
     accent: "fisica",
+    isPlaceholder: true,
   },
   {
     id: "fund-pioneiros",
@@ -161,6 +219,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoAlt: "Espaço reservado para retrato dos pioneiros do Projeto Axioma.",
     initials: "PI",
     accent: "dados",
+    isPlaceholder: true,
   },
 
   // Docentes e monitores (espaços reservados, ver acima).
@@ -178,6 +237,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoAlt: "Espaço reservado para retrato da coordenação discente.",
     initials: "CD",
     accent: "primary",
+    isPlaceholder: true,
   },
   {
     id: "org-gestao-secretaria",
@@ -189,6 +249,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoAlt: "Espaço reservado para retrato da equipe de gestão e secretaria.",
     initials: "GS",
     accent: "computacao",
+    isPlaceholder: true,
   },
   {
     id: "org-comunicacao-plataforma",
@@ -200,6 +261,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoAlt: "Espaço reservado para retrato da equipe de comunicação e plataforma.",
     initials: "PL",
     accent: "fisica",
+    isPlaceholder: true,
   },
 
   // Ex-membros (espaços preparados para preenchimento posterior).
@@ -208,7 +270,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     id: "ex-membro-1",
     name: "Ex-membro",
     role: "Edições anteriores · A definir",
-    group: "ex-membros",
+    group: "ex_membros",
     bio: "Espaço reservado para foto e nome de quem já fez parte do projeto.",
     contribution: "Espaço reservado para o que a pessoa fez no Axioma.",
     participation: 2,
@@ -216,12 +278,13 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoAlt: "Espaço reservado para retrato de ex-membro do Projeto Axioma.",
     initials: "EX",
     accent: "computacao",
+    isPlaceholder: true,
   },
   {
     id: "ex-membro-2",
     name: "Ex-membro",
     role: "Edições anteriores · A definir",
-    group: "ex-membros",
+    group: "ex_membros",
     bio: "Espaço reservado para foto e nome de quem já fez parte do projeto.",
     contribution: "Espaço reservado para o que a pessoa fez no Axioma.",
     participation: 1,
@@ -229,5 +292,6 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoAlt: "Espaço reservado para retrato de ex-membro do Projeto Axioma.",
     initials: "EX",
     accent: "primary",
+    isPlaceholder: true,
   },
 ];

@@ -28,6 +28,9 @@ jobs:
     name: Build & Deploy (Vercel)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # OIDC do GitHub -> token do Google para ler as fotos do Drive
     if: >
       github.event_name == 'push' ||
       github.event_name == 'workflow_dispatch' ||
@@ -69,6 +72,31 @@ jobs:
           (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
           (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')
         run: vercel pull --yes --environment=production
+
+      # Fotos do site: baixa das pastas Fotos_Site do Drive antes do build
+      # (docs/integracao-drive.md). Os dois passos ficam desligados enquanto a
+      # variável GCP_WORKLOAD_IDENTITY_PROVIDER não existir. Se falharem, o
+      # deploy segue com as fotos que estão no repositório.
+      - name: Authenticate to Google (Drive photos)
+        id: gcp_auth
+        if: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
+        continue-on-error: true
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/drive.readonly
+          access_token_lifetime: 600s
+          create_credentials_file: false
+
+      - name: Sync site photos from Drive
+        if: ${{ steps.gcp_auth.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          GOOGLE_OAUTH_ACCESS_TOKEN: ${{ steps.gcp_auth.outputs.access_token }}
+          DRIVE_FOTOS_SITE_FOLDER_IDS: ${{ vars.DRIVE_FOTOS_SITE_FOLDER_IDS }}
+        run: npm run sync:fotos
 
       - name: Build for Vercel (Preview)
         if: >
