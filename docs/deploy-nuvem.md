@@ -27,6 +27,7 @@ A arquitetura da Fase 2 foi preparada no padrão 12-Factor para rodar **localmen
    - `ADM_EMAILS`: e-mails `@impatech.edu.br` autorizados como `ADM` (separados por vírgula).
    - `SUPERVISOR_EMAILS` / `MEMBRO_EMAILS`: listas iniciais opcionais.
    - `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI`: credencial Web do Google Cloud apontando para `https://<sua-api>.onrender.com/api/v1/auth/google/callback`.
+   - `TEAM_FORM_ID`: opcional, liga a importação do formulário de perfis da página Equipe com a mesma conta de serviço de `GOOGLE_SERVICE_ACCOUNT_JSON_B64`. Configuração em [perfis-equipe.md](perfis-equipe.md#configuração).
 4. Ao iniciar, o container executa `alembic upgrade head` automaticamente e aplica as migrations no Neon antes de subir o servidor.
 5. Verifique `GET https://<sua-api>.onrender.com/health` → deve responder `{"status":"ok","database":"ok","env":"production"}`.
 

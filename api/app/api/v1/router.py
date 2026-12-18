@@ -10,6 +10,7 @@ from app.api.v1 import (
     health,
     selection,
     sheets,
+    team,
 )
 
 api_router = APIRouter(prefix="/api/v1")
@@ -22,3 +23,5 @@ api_router.include_router(exams.router)
 api_router.include_router(enrollments.router)
 api_router.include_router(academic.router)
 api_router.include_router(sheets.router)
+api_router.include_router(team.public_router)
+api_router.include_router(team.admin_router)

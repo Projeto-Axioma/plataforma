@@ -2,21 +2,47 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EDITION_CONFIG } from "@/config/edition";
-import { TEAM_GROUPS, TEAM_MEMBERS } from "@/config/team";
 import { ACCENT_STYLES } from "@/lib/theme";
-import type { TeamGroup } from "@/types";
+import type { TeamGroup, TeamGroupMeta, TeamMember } from "@/types";
 
 type TeamFilter = "todos" | TeamGroup;
 
-export default function TeamDirectory() {
-  const [activeGroup, setActiveGroup] = useState<TeamFilter>("todos");
+interface TeamDirectoryProps {
+  groups: TeamGroupMeta[];
+  members: TeamMember[];
+}
 
+function hasFullBio(member: TeamMember): boolean {
+  return Boolean(member.axiomaBio || member.currentBio || member.portfolioUrl);
+}
+
+export default function TeamDirectory({ groups, members }: TeamDirectoryProps) {
+  const [activeGroup, setActiveGroup] = useState<TeamFilter>("todos");
+  const [selected, setSelected] = useState<TeamMember | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (selected && dialogRef.current && !dialogRef.current.open) {
+      dialogRef.current.showModal();
+    }
+  }, [selected]);
+
+  const groupsWithMembers = groups.filter((group) =>
+    members.some((member) => member.group === group.id),
+  );
+  // Numera só as seções que aparecem, para não pular de 02 para 05.
+  const sectionNumbers = new Map(
+    groupsWithMembers.map((group, index) => [
+      group.id,
+      String(index + 1).padStart(2, "0"),
+    ]),
+  );
   const visibleGroups =
     activeGroup === "todos"
-      ? TEAM_GROUPS
-      : TEAM_GROUPS.filter((group) => group.id === activeGroup);
+      ? groupsWithMembers
+      : groupsWithMembers.filter((group) => group.id === activeGroup);
 
   return (
     <div className="bg-background px-4 py-12 sm:px-6 lg:py-20">
@@ -37,8 +63,8 @@ export default function TeamDirectory() {
             Quem faz o Projeto Axioma
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-text/80 sm:text-lg">
-            Conheça a coordenação acadêmica, os professores e a equipe de
-            organização que mantêm o projeto ativo no IMPA Tech.
+            Conheça quem coordena, dá aula e organiza o projeto no IMPA Tech, e
+            quem ajudou a construí-lo.
           </p>
 
           <div
@@ -60,7 +86,7 @@ export default function TeamDirectory() {
               Toda a equipe
             </button>
 
-            {TEAM_GROUPS.map((group) => {
+            {groupsWithMembers.map((group) => {
               const isSelected = activeGroup === group.id;
               return (
                 <button
@@ -84,7 +110,7 @@ export default function TeamDirectory() {
 
         <div className="divide-y divide-secondary/15">
           {visibleGroups.map((group) => {
-            const members = TEAM_MEMBERS.filter(
+            const groupMembers = members.filter(
               (member) => member.group === group.id,
             );
             return (
@@ -92,7 +118,7 @@ export default function TeamDirectory() {
                 <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
                   <div>
                     <p className="font-mono text-xs font-medium uppercase tracking-widest text-primary">
-                      {group.number} / {group.label}
+                      {sectionNumbers.get(group.id)} / {group.label}
                     </p>
                     <h2 className="mt-1 font-display text-2xl font-bold text-secondary sm:text-3xl">
                       {group.label}
@@ -104,7 +130,7 @@ export default function TeamDirectory() {
                 </div>
 
                 <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                  {members.map((member) => {
+                  {groupMembers.map((member) => {
                     const accent = ACCENT_STYLES[member.accent];
                     return (
                       <article
@@ -148,9 +174,23 @@ export default function TeamDirectory() {
                           <h3 className="mt-1.5 font-display text-xl font-bold text-secondary">
                             {member.name}
                           </h3>
-                          <p className="mt-2.5 text-sm leading-relaxed text-text/80">
+                          <p
+                            className={`mt-2.5 text-sm leading-relaxed text-text/80 ${
+                              hasFullBio(member) ? "line-clamp-4" : ""
+                            }`}
+                          >
                             {member.bio}
                           </p>
+                          {hasFullBio(member) && (
+                            <button
+                              type="button"
+                              onClick={() => setSelected(member)}
+                              className="mt-4 self-start rounded-lg border border-secondary/25 px-3 py-1.5 text-sm font-semibold text-secondary transition-colors hover:border-primary hover:text-primary"
+                              aria-haspopup="dialog"
+                            >
+                              Ver bio
+                            </button>
+                          )}
                         </div>
                       </article>
                     );
@@ -160,12 +200,108 @@ export default function TeamDirectory() {
             );
           })}
         </div>
-
-        <p className="mt-4 border-t border-secondary/15 pt-6 font-mono text-xs text-secondary/70">
-          Perfis e fotografias configuráveis em config/team.ts e
-          public/images/equipe/.
-        </p>
       </div>
+
+      <dialog
+        ref={dialogRef}
+        aria-labelledby="bio-titulo"
+        onClose={() => setSelected(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) dialogRef.current?.close();
+        }}
+        className="m-auto w-[min(92vw,40rem)] rounded-2xl border border-secondary/15 bg-surface p-0 text-text shadow-xl backdrop:bg-secondary/40"
+      >
+        {selected && (
+          <div className="p-6 sm:p-8">
+            <div className="flex items-start gap-4">
+              {(selected.casualPhotoSrc ?? selected.photoSrc) && (
+                <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-full border border-secondary/15 bg-background">
+                  <Image
+                    src={(selected.casualPhotoSrc ?? selected.photoSrc) as string}
+                    alt={`Foto de ${selected.name}`}
+                    fill
+                    sizes="80px"
+                    className="object-cover"
+                  />
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="font-mono text-xs font-medium text-primary">
+                  {selected.role}
+                </p>
+                <h2
+                  id="bio-titulo"
+                  className="mt-1 font-display text-2xl font-bold text-secondary"
+                >
+                  {selected.name}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => dialogRef.current?.close()}
+                className="rounded-lg px-2 py-1 text-sm font-semibold text-secondary/80 hover:text-primary"
+              >
+                Fechar
+              </button>
+            </div>
+
+            {selected.axiomaBio && (
+              <section className="mt-6">
+                <h3 className="font-display text-sm font-bold uppercase tracking-wide text-secondary">
+                  No Axioma
+                </h3>
+                <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-text/85">
+                  {selected.axiomaBio}
+                </p>
+              </section>
+            )}
+
+            {selected.currentBio && (
+              <section className="mt-5">
+                <h3 className="font-display text-sm font-bold uppercase tracking-wide text-secondary">
+                  Hoje
+                </h3>
+                <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-text/85">
+                  {selected.currentBio}
+                </p>
+              </section>
+            )}
+
+            {((selected.periods?.length ?? 0) > 0 || (selected.roles?.length ?? 0) > 0) && (
+              <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
+                {(selected.periods?.length ?? 0) > 0 && (
+                  <div>
+                    <dt className="font-semibold text-secondary">Períodos</dt>
+                    <dd className="mt-0.5 text-text/80">
+                      {selected.periods?.join(", ")}
+                    </dd>
+                  </div>
+                )}
+                {(selected.roles?.length ?? 0) > 0 && (
+                  <div>
+                    <dt className="font-semibold text-secondary">No projeto</dt>
+                    <dd className="mt-0.5 text-text/80">
+                      {selected.roles?.join(", ")}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            )}
+
+            {selected.portfolioUrl && (
+              <a
+                href={selected.portfolioUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-6 inline-flex rounded-lg bg-secondary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary"
+              >
+                Portfólio
+                <span className="sr-only"> de {selected.name} (abre em outra aba)</span>
+              </a>
+            )}
+          </div>
+        )}
+      </dialog>
     </div>
   );
 }

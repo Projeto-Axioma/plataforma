@@ -22,6 +22,18 @@ export const TEAM_GROUPS: TeamGroupMeta[] = [
     description:
       "Frente estudantil que coordena calendário, comunicação, registros e operação do projeto.",
   },
+  {
+    id: "fundadores",
+    number: "04",
+    label: "Fundadores",
+    description: "Quem criou o Projeto Axioma.",
+  },
+  {
+    id: "ex_membros",
+    number: "05",
+    label: "Ex-membros",
+    description: "Quem já fez parte da equipe e ajudou a construir o projeto.",
+  },
 ];
 
 export const TEAM_MEMBERS: TeamMember[] = [
@@ -59,6 +71,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoSrc: null,
     photoAlt: "Espaço reservado para retrato docente de Álgebra.",
     initials: "AL",
+    isPlaceholder: true,
     accent: "primary",
   },
   {
@@ -70,6 +83,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoSrc: null,
     photoAlt: "Espaço reservado para retrato docente de Análise.",
     initials: "AN",
+    isPlaceholder: true,
     accent: "secondary",
   },
   {
@@ -81,6 +95,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoSrc: null,
     photoAlt: "Espaço reservado para retrato docente de Cálculo com Probabilidade.",
     initials: "CP",
+    isPlaceholder: true,
     accent: "computacao",
   },
   {
@@ -92,6 +107,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoSrc: null,
     photoAlt: "Espaço reservado para retrato da equipe de minicursos.",
     initials: "MC",
+    isPlaceholder: true,
     accent: "dados",
   },
 
@@ -105,6 +121,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoSrc: null,
     photoAlt: "Espaço reservado para retrato da coordenação discente.",
     initials: "CD",
+    isPlaceholder: true,
     accent: "primary",
   },
   {
@@ -116,6 +133,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoSrc: null,
     photoAlt: "Espaço reservado para retrato da equipe de gestão e secretaria.",
     initials: "GS",
+    isPlaceholder: true,
     accent: "computacao",
   },
   {
@@ -127,6 +145,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     photoSrc: null,
     photoAlt: "Espaço reservado para retrato da equipe de comunicação e plataforma.",
     initials: "PL",
+    isPlaceholder: true,
     accent: "fisica",
   },
 ];

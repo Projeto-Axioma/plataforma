@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     github_aulas_repo: str = "Projeto-Axioma/aulas"
     github_readonly_token: str | None = None
 
+    # Formulário dos perfis da equipe (Google Forms). Sem TEAM_FORM_ID a importação
+    # fica desligada. Usa a mesma conta de serviço da sincronização com o Sheets.
+    team_form_id: str | None = None
+
     @field_validator("database_url", mode="before")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:
