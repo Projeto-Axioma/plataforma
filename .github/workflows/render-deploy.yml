@@ -1,0 +1,37 @@
+name: Deploy Render (API)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "api/**"
+      - "render.yaml"
+      - ".github/workflows/render-deploy.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: render-api-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Trigger Render Deploy (axioma-api)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+    steps:
+      - name: Verify Render Deploy Hook secret
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::error::Configure RENDER_DEPLOY_HOOK_URL em Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Trigger Render deploy hook
+        run: |
+          curl --fail --silent --show-error --max-time 30 -X POST "$RENDER_DEPLOY_HOOK_URL" -o /dev/null
+          echo "### Deploy acionado no Render (axioma-api)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit: \`${{ github.sha }}\`" >> "$GITHUB_STEP_SUMMARY"
