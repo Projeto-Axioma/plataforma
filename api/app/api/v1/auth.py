@@ -17,8 +17,10 @@ from app.api.deps import (
 from app.core.config import Settings
 from app.core.security import (
     create_access_token,
+    create_oauth_exchange_ticket,
     create_oauth_state,
     decode_access_token,
+    decode_oauth_exchange_ticket,
     ensure_utc,
     generate_reset_token,
     hash_password,
@@ -74,6 +76,20 @@ def _clear_session_cookie(response: Response, settings: Settings) -> None:
     )
 
 
+_ROLE_PRECEDENCE: dict[UserRole, int] = {
+    UserRole.PUBLICO: 0,
+    UserRole.ALUNO: 1,
+    UserRole.MEMBRO: 2,
+    UserRole.SUPERVISOR: 3,
+    UserRole.ADM: 4,
+}
+
+
+def _is_institutional_email(email: str, settings: Settings) -> bool:
+    domain = settings.institutional_email_domain.strip().lower()
+    return bool(domain) and email.strip().lower().endswith(f"@{domain}")
+
+
 def _resolve_oauth_role(email: str, settings: Settings) -> UserRole | None:
     normalized = email.lower()
     if normalized in settings.adm_email_set:
@@ -105,6 +121,15 @@ async def register(
     db: DbSession,
     settings: AppSettings,
 ) -> AuthSessionResponse:
+    if _is_institutional_email(payload.email, settings):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"E-mails institucionais (@{settings.institutional_email_domain}) "
+                "são exclusivos da equipe. Use o botão 'Entrar com Google institucional'."
+            ),
+        )
+
     existing = await db.execute(select(User).where(User.email == payload.email))
     if existing.scalar_one_or_none() is not None:
         raise HTTPException(
@@ -145,6 +170,15 @@ async def login(
     db: DbSession,
     settings: AppSettings,
 ) -> AuthSessionResponse:
+    if _is_institutional_email(payload.email, settings):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Contas institucionais (@{settings.institutional_email_domain}) "
+                "entram apenas pelo botão 'Entrar com Google institucional', sem senha local."
+            ),
+        )
+
     result = await db.execute(select(User).where(User.email == payload.email))
     user = result.scalar_one_or_none()
 
@@ -230,6 +264,15 @@ async def request_password_reset(
     db: DbSession,
     settings: AppSettings,
 ) -> PasswordResetRequestResponse:
+    if _is_institutional_email(payload.email, settings):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Contas institucionais (@{settings.institutional_email_domain}) "
+                "são autenticadas pelo Google e não usam recuperação de senha local."
+            ),
+        )
+
     result = await db.execute(select(User).where(User.email == payload.email))
     user = result.scalar_one_or_none()
 
@@ -431,6 +474,8 @@ async def google_oauth_callback(
     if not email_verified or not google_sub or not email.endswith(expected_suffix):
         return RedirectResponse(url=f"{base_frontend}/entrar?erro=dominio_nao_autorizado")
 
+    configured_role = _resolve_oauth_role(email, settings)
+
     result = await db.execute(
         select(User).where((User.google_sub == google_sub) | (User.email == email))
     )
@@ -439,19 +484,28 @@ async def google_oauth_callback(
     if user is not None:
         if not user.is_active:
             return RedirectResponse(url=f"{base_frontend}/entrar?erro=conta_inativa")
+        if user.role in {UserRole.PUBLICO, UserRole.ALUNO}:
+            if configured_role is None:
+                return RedirectResponse(url=f"{base_frontend}/entrar?erro=nao_autorizado")
+            user.role = configured_role
+        elif (
+            configured_role is not None
+            and _ROLE_PRECEDENCE[configured_role] > _ROLE_PRECEDENCE[user.role]
+        ):
+            user.role = configured_role
         user.google_sub = google_sub
         user.auth_provider = AuthProvider.GOOGLE
+        user.password_hash = None
         if full_name:
             user.full_name = full_name
     else:
-        assigned_role = _resolve_oauth_role(email, settings)
-        if assigned_role is None:
+        if configured_role is None:
             return RedirectResponse(url=f"{base_frontend}/entrar?erro=nao_autorizado")
         user = User(
             email=email,
             full_name=full_name,
             password_hash=None,
-            role=assigned_role,
+            role=configured_role,
             auth_provider=AuthProvider.GOOGLE,
             google_sub=google_sub,
             is_active=True,
@@ -468,7 +522,44 @@ async def google_oauth_callback(
     )
     await db.commit()
 
+    ticket = create_oauth_exchange_ticket(user.id, settings)
+    exchange_query = urlencode({"ticket": ticket})
+    return RedirectResponse(
+        url=f"{base_frontend}/api/backend/api/v1/auth/google/exchange?{exchange_query}",
+        status_code=status.HTTP_302_FOUND,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/google/exchange")
+async def google_oauth_exchange(
+    db: DbSession,
+    settings: AppSettings,
+    ticket: str | None = None,
+) -> RedirectResponse:
+    base_frontend = settings.frontend_url.rstrip("/")
+    user_id = decode_oauth_exchange_ticket(ticket, settings) if ticket else None
+    if user_id is None:
+        return RedirectResponse(
+            url=f"{base_frontend}/entrar?erro=oauth_estado_invalido",
+            status_code=status.HTTP_302_FOUND,
+            headers={"Cache-Control": "no-store"},
+        )
+
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    if user is None or not user.is_active:
+        return RedirectResponse(
+            url=f"{base_frontend}/entrar?erro=conta_inativa",
+            status_code=status.HTTP_302_FOUND,
+            headers={"Cache-Control": "no-store"},
+        )
+
     session_jwt = create_access_token(user.id, user.role, settings)
-    redirect = RedirectResponse(url=f"{base_frontend}/painel")
+    redirect = RedirectResponse(
+        url=f"{base_frontend}/painel",
+        status_code=status.HTTP_302_FOUND,
+        headers={"Cache-Control": "no-store"},
+    )
     _set_session_cookie(redirect, session_jwt, settings)
     return redirect

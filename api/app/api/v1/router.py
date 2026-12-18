@@ -1,6 +1,16 @@
 from fastapi import APIRouter
 
-from app.api.v1 import admin, auth, editions, enrollments, exams, health, selection
+from app.api.v1 import (
+    academic,
+    admin,
+    auth,
+    editions,
+    enrollments,
+    exams,
+    health,
+    selection,
+    sheets,
+)
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(health.router)
@@ -10,3 +20,5 @@ api_router.include_router(editions.router)
 api_router.include_router(selection.router)
 api_router.include_router(exams.router)
 api_router.include_router(enrollments.router)
+api_router.include_router(academic.router)
+api_router.include_router(sheets.router)

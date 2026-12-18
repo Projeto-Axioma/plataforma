@@ -92,3 +92,34 @@ def verify_oauth_state(state: str, settings: Settings) -> bool:
     except jwt.PyJWTError:
         return False
     return payload.get("type") == "oauth_state"
+
+
+def create_oauth_exchange_ticket(user_id: UUID, settings: Settings) -> str:
+    """Emite ticket assinado de curta duração (60s) para gravar o cookie no domínio do site."""
+    now = datetime.now(UTC)
+    payload: dict[str, Any] = {
+        "sub": str(user_id),
+        "type": "oauth_exchange",
+        "iss": "axioma-api",
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(seconds=60)).timestamp()),
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+def decode_oauth_exchange_ticket(ticket: str, settings: Settings) -> UUID | None:
+    try:
+        payload = jwt.decode(
+            ticket,
+            settings.jwt_secret_key,
+            algorithms=[settings.jwt_algorithm],
+            issuer="axioma-api",
+        )
+    except jwt.PyJWTError:
+        return None
+    if payload.get("type") != "oauth_exchange" or not payload.get("sub"):
+        return None
+    try:
+        return UUID(str(payload["sub"]))
+    except ValueError:
+        return None

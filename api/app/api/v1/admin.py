@@ -4,10 +4,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 
-from app.api.deps import DbSession, require_roles
+from app.api.deps import AppSettings, DbSession, require_roles
+from app.core.config import Settings
 from app.models.user import User, UserRole
-from app.schemas.admin import AdminUsersListResponse, AdminUserUpdateRequest
-from app.schemas.auth import UserPublic
+from app.schemas.admin import AdminUserItem, AdminUsersListResponse, AdminUserUpdateRequest
 from app.services.audit import record_audit
 
 router = APIRouter(prefix="/admin", tags=["administração"])
@@ -15,26 +15,34 @@ router = APIRouter(prefix="/admin", tags=["administração"])
 AdmUser = Annotated[User, Depends(require_roles(UserRole.ADM))]
 
 
+def _to_admin_user_item(user: User, settings: Settings) -> AdminUserItem:
+    return AdminUserItem.model_validate(user).model_copy(
+        update={"is_protected_owner": settings.is_owner_email(user.email)}
+    )
+
+
 @router.get("/users", response_model=AdminUsersListResponse)
 async def list_users(
     db: DbSession,
+    settings: AppSettings,
     _admin: AdmUser,
 ) -> AdminUsersListResponse:
     result = await db.execute(select(User).order_by(User.created_at.desc()))
     users = list(result.scalars().all())
     return AdminUsersListResponse(
         total=len(users),
-        items=[UserPublic.model_validate(item) for item in users],
+        items=[_to_admin_user_item(item, settings) for item in users],
     )
 
 
-@router.patch("/users/{user_id}", response_model=UserPublic)
+@router.patch("/users/{user_id}", response_model=AdminUserItem)
 async def update_user(
     user_id: UUID,
     payload: AdminUserUpdateRequest,
     db: DbSession,
+    settings: AppSettings,
     admin: AdmUser,
-) -> UserPublic:
+) -> AdminUserItem:
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if user is None:
@@ -53,6 +61,18 @@ async def update_user(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Não é permitido remover o próprio perfil ADM.",
+            )
+
+    if settings.is_owner_email(user.email):
+        if (payload.role is not None and payload.role != UserRole.ADM) or (
+            payload.is_active is False
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=(
+                    "Esta conta é proprietária protegida da plataforma e não pode ser "
+                    "rebaixada nem desativada."
+                ),
             )
 
     changes: dict[str, object] = {}
@@ -74,4 +94,4 @@ async def update_user(
         await db.commit()
         await db.refresh(user)
 
-    return UserPublic.model_validate(user)
+    return _to_admin_user_item(user, settings)

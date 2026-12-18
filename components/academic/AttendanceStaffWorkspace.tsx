@@ -1,0 +1,575 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import PortalSectionFrame from "@/components/academic/PortalSectionFrame";
+import { ATTENDANCE_STATUS_META } from "@/lib/academic-labels";
+import {
+  ApiError,
+  closeClassSession,
+  closeSessionQr,
+  createClassSession,
+  getSessionAttendance,
+  listAcademicCourses,
+  listCourseSessions,
+  openSessionQr,
+  updateSessionAttendance,
+  type AcademicCourseSummary,
+  type AttendanceStatus,
+  type ClassSessionPublic,
+  type CourseRosterStudent,
+  type QRSessionResponse,
+  type SessionAttendanceResponse,
+} from "@/lib/api";
+
+const STATUS_CHOICES: AttendanceStatus[] = ["presente", "justificada", "falta"];
+
+function AttendanceStaffContent() {
+  const [courses, setCourses] = useState<AcademicCourseSummary[]>([]);
+  const [selectedCourseId, setSelectedCourseId] = useState("");
+  const [sessions, setSessions] = useState<ClassSessionPublic[]>([]);
+  const [selectedSessionId, setSelectedSessionId] = useState("");
+  const [attendance, setAttendance] =
+    useState<SessionAttendanceResponse | null>(null);
+  const [qrInfo, setQrInfo] = useState<QRSessionResponse | null>(null);
+  const [dropoutAlerts, setDropoutAlerts] = useState<CourseRosterStudent[]>([]);
+
+  const [newDate, setNewDate] = useState("2027-03-20");
+  const [newTopic, setNewTopic] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [qrBusy, setQrBusy] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const loadAttendance = useCallback(async (sessionId: string) => {
+    try {
+      const data = await getSessionAttendance(sessionId);
+      setAttendance(data);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError
+          ? error.message
+          : "Erro ao carregar lista da chamada.",
+      );
+    }
+  }, []);
+
+  const loadSessions = useCallback(
+    async (courseId: string, preferredSessionId?: string) => {
+      try {
+        const list = await listCourseSessions(courseId);
+        setSessions(list);
+        const target =
+          list.find((s) => s.id === preferredSessionId) ??
+          list.find((s) => s.status === "aberta") ??
+          list[0] ??
+          null;
+        if (target) {
+          setSelectedSessionId(target.id);
+          await loadAttendance(target.id);
+        } else {
+          setSelectedSessionId("");
+          setAttendance(null);
+        }
+      } catch (error) {
+        setErrorMessage(
+          error instanceof ApiError
+            ? error.message
+            : "Erro ao listar encontros da turma.",
+        );
+      }
+    },
+    [loadAttendance],
+  );
+
+  useEffect(() => {
+    let active = true;
+
+    async function init() {
+      try {
+        const list = await listAcademicCourses();
+        if (!active) return;
+        setCourses(list);
+        const initial =
+          list.find((c) => c.enrolled_count > 0) ?? list[0] ?? null;
+        if (initial) {
+          setSelectedCourseId(initial.id);
+          await loadSessions(initial.id);
+        }
+      } catch (error) {
+        if (!active) return;
+        setErrorMessage(
+          error instanceof ApiError
+            ? error.message
+            : "Não foi possível carregar as turmas.",
+        );
+      }
+    }
+
+    init();
+    return () => {
+      active = false;
+    };
+  }, [loadSessions]);
+
+  async function handleCourseChange(courseId: string) {
+    setSelectedCourseId(courseId);
+    setQrInfo(null);
+    setDropoutAlerts([]);
+    setFeedback(null);
+    setErrorMessage(null);
+    await loadSessions(courseId);
+  }
+
+  async function handleSessionChange(sessionId: string) {
+    setSelectedSessionId(sessionId);
+    setQrInfo(null);
+    setDropoutAlerts([]);
+    setFeedback(null);
+    setErrorMessage(null);
+    await loadAttendance(sessionId);
+  }
+
+  async function handleCreateSession(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedCourseId) return;
+    setFeedback(null);
+    setErrorMessage(null);
+    setCreating(true);
+    try {
+      const created = await createClassSession(selectedCourseId, {
+        session_date: newDate,
+        topic: newTopic,
+      });
+      setNewTopic("");
+      setQrInfo(null);
+      setFeedback("Nova aula criada e pronta para chamada.");
+      await loadSessions(selectedCourseId, created.id);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError ? error.message : "Erro ao criar encontro.",
+      );
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleMarkStudent(
+    studentUserId: string,
+    status: AttendanceStatus,
+  ) {
+    if (!selectedSessionId) return;
+    setErrorMessage(null);
+    try {
+      const updated = await updateSessionAttendance(selectedSessionId, [
+        { student_user_id: studentUserId, status },
+      ]);
+      setAttendance(updated);
+      setFeedback("Presença registrada.");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError
+          ? error.message
+          : "Não foi possível salvar a marcação.",
+      );
+    }
+  }
+
+  async function handleMarkAllPresent() {
+    if (!selectedSessionId || !attendance || attendance.rows.length === 0) {
+      return;
+    }
+    setErrorMessage(null);
+    try {
+      const updated = await updateSessionAttendance(
+        selectedSessionId,
+        attendance.rows.map((row) => ({
+          student_user_id: row.student_user_id,
+          status: "presente",
+        })),
+      );
+      setAttendance(updated);
+      setFeedback("Todos os alunos da turma foram marcados como presentes.");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError
+          ? error.message
+          : "Erro na marcação em lote.",
+      );
+    }
+  }
+
+  async function handleOpenQr() {
+    if (!selectedSessionId) return;
+    setErrorMessage(null);
+    setQrBusy(true);
+    try {
+      const res = await openSessionQr(selectedSessionId, 20);
+      setQrInfo(res);
+      await loadAttendance(selectedSessionId);
+      setFeedback("QR Code rotativo gerado (válido por 20 minutos).");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError ? error.message : "Erro ao abrir QR Code.",
+      );
+    } finally {
+      setQrBusy(false);
+    }
+  }
+
+  async function handleCloseQr() {
+    if (!selectedSessionId) return;
+    setErrorMessage(null);
+    setQrBusy(true);
+    try {
+      await closeSessionQr(selectedSessionId);
+      setQrInfo(null);
+      await loadAttendance(selectedSessionId);
+      setFeedback("QR Code da aula desativado.");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError ? error.message : "Erro ao fechar QR Code.",
+      );
+    } finally {
+      setQrBusy(false);
+    }
+  }
+
+  async function handleCloseSession() {
+    if (!selectedSessionId) return;
+    setErrorMessage(null);
+    setClosing(true);
+    try {
+      const res = await closeClassSession(selectedSessionId);
+      setQrInfo(null);
+      setDropoutAlerts(res.dropout_alerts);
+      setFeedback(
+        `Chamada encerrada (${res.absentees_marked} falta(s) automática(s) registrada(s)).`,
+      );
+      await loadSessions(selectedCourseId, selectedSessionId);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError
+          ? error.message
+          : "Não foi possível encerrar a chamada.",
+      );
+    } finally {
+      setClosing(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {feedback && (
+        <div
+          role="status"
+          className="rounded-xl border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
+        >
+          {feedback}
+        </div>
+      )}
+
+      {errorMessage && (
+        <div
+          role="alert"
+          className="rounded-xl border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
+        >
+          {errorMessage}
+        </div>
+      )}
+
+      {dropoutAlerts.length > 0 && (
+        <section
+          role="status"
+          className="rounded-2xl border border-dados bg-dados/20 p-5 text-sm text-secondary"
+        >
+          <p className="font-display font-bold">
+            Alerta automático de evasão (2 sábados seguidos de falta)
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">
+            {dropoutAlerts.map((alert) => (
+              <li key={alert.student_user_id}>
+                <strong>{alert.full_name}</strong> ({alert.email}) — frequência
+                atual {alert.frequency_pct.toFixed(1)}%
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="grid grid-cols-1 gap-4 rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm lg:grid-cols-12">
+        <div className="lg:col-span-4">
+          <label
+            htmlFor="chamada-course"
+            className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+          >
+            Turma
+          </label>
+          <select
+            id="chamada-course"
+            value={selectedCourseId}
+            onChange={(event) => handleCourseChange(event.target.value)}
+            className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2.5 text-sm font-semibold text-secondary"
+          >
+            {courses.map((course) => (
+              <option key={course.id} value={course.id}>
+                {course.name} ({course.enrolled_count} alunos)
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="lg:col-span-4">
+          <label
+            htmlFor="chamada-session"
+            className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+          >
+            Encontro / Sábado
+          </label>
+          <select
+            id="chamada-session"
+            value={selectedSessionId}
+            onChange={(event) => handleSessionChange(event.target.value)}
+            className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2.5 text-sm text-text"
+          >
+            {sessions.length === 0 ? (
+              <option value="">Nenhum encontro criado</option>
+            ) : (
+              sessions.map((session) => (
+                <option key={session.id} value={session.id}>
+                  {session.session_date} · {session.topic} (
+                  {session.status === "aberta" ? "Aberta" : "Encerrada"})
+                </option>
+              ))
+            )}
+          </select>
+        </div>
+
+        <form
+          onSubmit={handleCreateSession}
+          className="flex flex-wrap items-end gap-2 lg:col-span-4"
+        >
+          <div>
+            <label
+              htmlFor="new-session-date"
+              className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+            >
+              Nova data
+            </label>
+            <input
+              id="new-session-date"
+              type="date"
+              required
+              value={newDate}
+              onChange={(event) => setNewDate(event.target.value)}
+              className="mt-1.5 rounded-lg border border-secondary/20 bg-background px-2.5 py-2 text-xs text-text"
+            />
+          </div>
+          <div className="min-w-[140px] flex-1">
+            <label
+              htmlFor="new-session-topic"
+              className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+            >
+              Tema da aula
+            </label>
+            <input
+              id="new-session-topic"
+              type="text"
+              required
+              minLength={2}
+              value={newTopic}
+              onChange={(event) => setNewTopic(event.target.value)}
+              placeholder="Ex.: Encontro 3"
+              className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-xs text-text"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={creating}
+            className="rounded-lg bg-secondary px-3.5 py-2 text-xs font-semibold text-white hover:bg-primary disabled:opacity-55"
+          >
+            {creating ? "Criando..." : "+ Criar aula"}
+          </button>
+        </form>
+      </section>
+
+      {attendance && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-secondary/15 pb-4">
+              <div>
+                <p className="font-mono text-xs uppercase tracking-wider text-primary">
+                  Chamada rápida 1-toque · {attendance.session.session_date}
+                </p>
+                <h2 className="mt-1 font-display text-xl font-bold text-secondary">
+                  {attendance.session.topic}
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleMarkAllPresent}
+                  className="rounded-lg border border-secondary/20 bg-background px-3 py-1.5 text-xs font-semibold text-secondary hover:border-primary"
+                >
+                  Marcar todos presentes
+                </button>
+                {attendance.session.status === "aberta" && (
+                  <button
+                    type="button"
+                    disabled={closing}
+                    onClick={handleCloseSession}
+                    className="rounded-lg bg-secondary px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-primary disabled:opacity-55"
+                  >
+                    {closing ? "Encerrando..." : "Encerrar chamada"}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {attendance.rows.length === 0 ? (
+              <p className="mt-4 text-sm text-text/75">
+                Nenhum estudante matriculado nesta turma ainda.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-secondary/10">
+                {attendance.rows.map((row) => (
+                  <li
+                    key={row.student_user_id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-secondary">
+                        {row.full_name}
+                        {row.method === "qr" && (
+                          <span className="ml-2 rounded-full border border-primary/35 bg-primary/15 px-2 py-0.5 font-mono text-[10px] text-secondary">
+                            via QR
+                          </span>
+                        )}
+                      </p>
+                      <p className="font-mono text-[11px] text-text/70">
+                        Frequência: {row.frequency_pct.toFixed(1)}%
+                        {row.dropout_alert ? " · Alerta 2 faltas" : ""}
+                      </p>
+                    </div>
+
+                    <div className="flex gap-1.5">
+                      {STATUS_CHOICES.map((choice) => {
+                        const activeChoice = row.status === choice;
+                        const meta = ATTENDANCE_STATUS_META[choice];
+                        return (
+                          <button
+                            key={choice}
+                            type="button"
+                            onClick={() =>
+                              handleMarkStudent(row.student_user_id, choice)
+                            }
+                            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              activeChoice
+                                ? meta.badgeClass
+                                : "border-secondary/20 bg-background text-secondary hover:border-primary"
+                            }`}
+                          >
+                            {meta.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm lg:col-span-5">
+            <p className="font-mono text-xs uppercase tracking-wider text-primary">
+              Modo 2 · Check-in em sala
+            </p>
+            <h2 className="mt-1 font-display text-xl font-bold text-secondary">
+              QR Code rotativo
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-text/75">
+              Projete este QR na sala. Alunos autenticados escaneiam o código ou
+              digitam os 6 caracteres em <code>/painel/presenca</code>.
+            </p>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={qrBusy || attendance.session.status !== "aberta"}
+                onClick={handleOpenQr}
+                className="rounded-lg bg-secondary px-4 py-2 text-xs font-semibold text-white hover:bg-primary disabled:opacity-50"
+              >
+                {qrBusy ? "Gerando..." : "Gerar / Rotacionar QR Code"}
+              </button>
+              {attendance.session.qr_short_code && (
+                <button
+                  type="button"
+                  disabled={qrBusy}
+                  onClick={handleCloseQr}
+                  className="rounded-lg border border-fisica/35 bg-background px-3 py-2 text-xs font-semibold text-fisica hover:bg-fisica/10"
+                >
+                  Desativar QR
+                </button>
+              )}
+            </div>
+
+            {qrInfo ? (
+              <div className="mt-5 rounded-2xl border border-secondary/15 bg-background p-5 text-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={qrInfo.qr_svg_data_uri}
+                  alt={`QR Code para chamada ${qrInfo.short_code}`}
+                  className="mx-auto h-44 w-44 rounded-xl border border-secondary/15 bg-surface p-2"
+                />
+                <p className="mt-3 font-mono text-xs uppercase text-secondary/75">
+                  Código curto alternativo
+                </p>
+                <p
+                  data-testid="qr-short-code"
+                  className="mt-1 font-mono text-2xl font-bold tracking-widest text-secondary"
+                >
+                  {qrInfo.short_code}
+                </p>
+                <p className="mt-2 font-mono text-[11px] text-text/70">
+                  Expira às{" "}
+                  {new Date(qrInfo.expires_at).toLocaleTimeString("pt-BR")}
+                </p>
+              </div>
+            ) : attendance.session.qr_short_code ? (
+              <div className="mt-5 rounded-xl border border-primary/35 bg-primary/10 p-4 text-xs text-secondary">
+                <p>
+                  Há um QR ativo com código curto{" "}
+                  <strong className="font-mono">
+                    {attendance.session.qr_short_code}
+                  </strong>
+                  . Clique em <strong>Gerar / Rotacionar QR Code</strong> para
+                  projetar a imagem atualizada.
+                </p>
+              </div>
+            ) : (
+              <p className="mt-5 rounded-xl border border-secondary/10 bg-background p-4 text-xs text-text/70">
+                {attendance.session.status === "aberta"
+                  ? "Clique em Gerar QR Code acima quando a aula começar."
+                  : "Esta aula já foi encerrada."}
+              </p>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function AttendanceStaffWorkspace() {
+  return (
+    <PortalSectionFrame
+      allowedRoles={["ADM", "MEMBRO"]}
+      eyebrow="Bloco 2C · Chamada Presencial"
+      title="Chamada Rápida e QR Rotativo"
+      subtitle="Combine marcação 1-toque no celular e QR Code rotativo em sala, com alerta automático quando houver 2 sábados seguidos de ausência."
+    >
+      {() => <AttendanceStaffContent />}
+    </PortalSectionFrame>
+  );
+}

@@ -1,5 +1,7 @@
+import base64
+import json
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -41,12 +43,18 @@ class Settings(BaseSettings):
     google_oauth_redirect_uri: str | None = None
 
     institutional_email_domain: str = "impatech.edu.br"
+    owner_emails: str = ""
     adm_emails: str = ""
     supervisor_emails: str = ""
     membro_emails: str = ""
 
     upload_dir: str = "./storage"
     max_upload_bytes: int = 10 * 1024 * 1024
+
+    google_service_account_json: str | None = None
+    google_service_account_json_b64: str | None = None
+    github_aulas_repo: str = "Projeto-Axioma/aulas"
+    github_readonly_token: str | None = None
 
     @field_validator("database_url", mode="before")
     @classmethod
@@ -83,7 +91,7 @@ class Settings(BaseSettings):
     def effective_cookie_samesite(self) -> Literal["lax", "strict", "none"]:
         if self.cookie_samesite is not None:
             return self.cookie_samesite
-        return "none" if self.app_env != "development" else "lax"
+        return "lax"
 
     @property
     def dev_bypass_enabled(self) -> bool:
@@ -93,12 +101,52 @@ class Settings(BaseSettings):
     def google_oauth_enabled(self) -> bool:
         return bool(self.google_oauth_client_id and self.google_oauth_client_secret)
 
+    def load_service_account_info(self) -> dict[str, Any] | None:
+        """Decodifica credencial de Service Account Google sem expor segredos em logs."""
+        raw_json: str | None = None
+        if self.google_service_account_json_b64:
+            cleaned_b64 = "".join(self.google_service_account_json_b64.split())
+            cleaned_b64 += "=" * ((-len(cleaned_b64)) % 4)
+            try:
+                raw_json = base64.b64decode(cleaned_b64).decode("utf-8")
+            except (ValueError, UnicodeDecodeError):
+                return None
+        elif self.google_service_account_json:
+            raw_json = self.google_service_account_json.strip()
+
+        if not raw_json:
+            return None
+
+        try:
+            data = json.loads(raw_json)
+        except json.JSONDecodeError:
+            return None
+
+        if (
+            not isinstance(data, dict)
+            or not data.get("client_email")
+            or not data.get("private_key")
+        ):
+            return None
+        return data
+
+    @property
+    def google_sheets_enabled(self) -> bool:
+        return self.load_service_account_info() is not None
+
     def _parse_email_set(self, raw: str) -> set[str]:
         return {item.strip().lower() for item in raw.split(",") if item.strip()}
 
     @property
+    def owner_email_set(self) -> set[str]:
+        return self._parse_email_set(self.owner_emails)
+
+    def is_owner_email(self, email: str) -> bool:
+        return email.strip().lower() in self.owner_email_set
+
+    @property
     def adm_email_set(self) -> set[str]:
-        return self._parse_email_set(self.adm_emails)
+        return self._parse_email_set(self.adm_emails) | self.owner_email_set
 
     @property
     def supervisor_email_set(self) -> set[str]:

@@ -1,3 +1,15 @@
+from app.models.academic import (
+    Assessment,
+    AssessmentKind,
+    AttendanceMethod,
+    AttendanceRecord,
+    AttendanceStatus,
+    ClassSession,
+    CourseMaterial,
+    Grade,
+    MaterialCategory,
+    SessionStatus,
+)
 from app.models.audit import AuditLog
 from app.models.base import Base
 from app.models.edition import Edition
@@ -21,10 +33,17 @@ from app.models.user import AuthProvider, PasswordResetToken, User, UserRole
 __all__ = [
     "Application",
     "ApplicationStatus",
+    "Assessment",
+    "AssessmentKind",
+    "AttendanceMethod",
+    "AttendanceRecord",
+    "AttendanceStatus",
     "AuditLog",
     "AuthProvider",
     "Base",
+    "ClassSession",
     "Course",
+    "CourseMaterial",
     "CourseModality",
     "DocumentReviewStatus",
     "Edition",
@@ -34,9 +53,12 @@ __all__ = [
     "ExamAttempt",
     "ExamAttemptStatus",
     "ExamQuestion",
+    "Grade",
     "GradeLevel",
+    "MaterialCategory",
     "PasswordResetToken",
     "SchoolType",
+    "SessionStatus",
     "User",
     "UserRole",
 ]

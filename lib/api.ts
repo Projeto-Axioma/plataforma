@@ -29,6 +29,26 @@ export type DocumentReviewStatus =
   | "pendencia_correcao"
   | "recusado";
 
+export type SessionStatus = "aberta" | "encerrada";
+
+export type AttendanceStatus = "presente" | "falta" | "justificada";
+
+export type AttendanceMethod = "manual" | "qr";
+
+export type AssessmentKind =
+  | "teste"
+  | "apresentacao"
+  | "lista"
+  | "prova"
+  | "extra";
+
+export type MaterialCategory =
+  | "nota_aula"
+  | "exercicio"
+  | "prova"
+  | "gabarito"
+  | "referencia";
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -67,9 +87,13 @@ export interface PasswordResetRequestResponse {
   dev_reset_token: string | null;
 }
 
+export interface AdminUserItem extends AuthUser {
+  is_protected_owner: boolean;
+}
+
 export interface AdminUsersListResponse {
   total: number;
-  items: AuthUser[];
+  items: AdminUserItem[];
 }
 
 export interface EditionPublic {
@@ -265,6 +289,225 @@ export interface AdminEnrollmentsListResponse {
   items: AdminEnrollmentItem[];
 }
 
+export interface AcademicCourseSummary {
+  id: string;
+  edition_id: string;
+  slug: string;
+  name: string;
+  modality: CourseModality;
+  capacity: number;
+  github_path: string | null;
+  sheets_spreadsheet_id: string | null;
+  sheets_tab_name: string | null;
+  last_synced_at: string | null;
+  enrolled_count: number;
+  sessions_count: number;
+  assessments_count: number;
+  materials_count: number;
+}
+
+export interface CourseRosterStudent {
+  student_user_id: string;
+  full_name: string;
+  email: string;
+  application_id: string;
+  total_sessions: number;
+  present_count: number;
+  justified_count: number;
+  absent_count: number;
+  frequency_pct: number;
+  eligible_certificate: boolean;
+  dropout_alert: boolean;
+}
+
+export interface CourseRosterResponse {
+  course: AcademicCourseSummary;
+  students: CourseRosterStudent[];
+}
+
+export interface ClassSessionPublic {
+  id: string;
+  course_id: string;
+  session_date: string;
+  topic: string;
+  status: SessionStatus;
+  qr_short_code: string | null;
+  qr_expires_at: string | null;
+  created_at: string;
+}
+
+export interface QRSessionResponse {
+  session_id: string;
+  short_code: string;
+  expires_at: string;
+  checkin_url: string;
+  qr_svg_data_uri: string;
+}
+
+export interface AttendanceRowItem {
+  student_user_id: string;
+  full_name: string;
+  email: string;
+  status: AttendanceStatus | null;
+  method: AttendanceMethod | null;
+  note: string | null;
+  frequency_pct: number;
+  eligible_certificate: boolean;
+  dropout_alert: boolean;
+}
+
+export interface SessionAttendanceResponse {
+  session: ClassSessionPublic;
+  rows: AttendanceRowItem[];
+}
+
+export interface SessionCloseResponse {
+  session: ClassSessionPublic;
+  absentees_marked: number;
+  dropout_alerts: CourseRosterStudent[];
+}
+
+export interface StudentAttendanceSessionItem {
+  session_id: string;
+  course_id: string;
+  course_name: string;
+  session_date: string;
+  topic: string;
+  session_status: SessionStatus;
+  attendance_status: AttendanceStatus | null;
+  method: AttendanceMethod | null;
+  note: string | null;
+}
+
+export interface StudentAttendanceCourseSummary {
+  course_id: string;
+  course_name: string;
+  total_sessions: number;
+  present_count: number;
+  justified_count: number;
+  absent_count: number;
+  frequency_pct: number;
+  eligible_certificate: boolean;
+  dropout_alert: boolean;
+  sessions: StudentAttendanceSessionItem[];
+}
+
+export interface StudentAttendanceMeResponse {
+  courses: StudentAttendanceCourseSummary[];
+}
+
+export interface AssessmentPublic {
+  id: string;
+  course_id: string;
+  title: string;
+  kind: AssessmentKind;
+  weight: number;
+  max_score: number;
+  question_count: number;
+  due_date: string | null;
+  answer_key_url: string | null;
+  answer_key_released: boolean;
+  created_at: string;
+}
+
+export interface GradeEntryPublic {
+  assessment_id: string;
+  student_user_id: string;
+  score: number;
+  question_scores_json: Record<string, number>;
+  feedback: string | null;
+  updated_at: string;
+}
+
+export interface GradebookStudentRow {
+  student_user_id: string;
+  full_name: string;
+  email: string;
+  weighted_average: number | null;
+  grades: Record<string, GradeEntryPublic>;
+}
+
+export interface CourseGradebookResponse {
+  course: AcademicCourseSummary;
+  assessments: AssessmentPublic[];
+  students: GradebookStudentRow[];
+}
+
+export interface StudentAssessmentGradeItem {
+  assessment_id: string;
+  title: string;
+  kind: AssessmentKind;
+  weight: number;
+  max_score: number;
+  question_count: number;
+  due_date: string | null;
+  answer_key_released: boolean;
+  answer_key_url: string | null;
+  score: number | null;
+  question_scores_json: Record<string, number>;
+  feedback: string | null;
+}
+
+export interface StudentCourseGradesResponse {
+  course_id: string;
+  course_name: string;
+  modality: CourseModality;
+  weighted_average: number | null;
+  frequency_pct: number;
+  eligible_certificate: boolean;
+  assessments: StudentAssessmentGradeItem[];
+}
+
+export interface StudentGradesMeResponse {
+  include_cr_in_certificate: boolean;
+  courses: StudentCourseGradesResponse[];
+}
+
+export interface CourseMaterialPublic {
+  id: string;
+  course_id: string;
+  title: string;
+  category: MaterialCategory;
+  github_path: string | null;
+  external_url: string;
+  is_released: boolean;
+  released_at: string | null;
+  created_at: string;
+}
+
+export interface SheetsStatusResponse {
+  configured: boolean;
+  service_account_email: string | null;
+}
+
+export interface SheetsPushResponse {
+  rows_written: number;
+  tab_name: string;
+  service_account_email: string;
+  last_synced_at: string;
+}
+
+export interface GradeDiffChangePublic {
+  student_user_id: string;
+  student_email: string;
+  student_name: string;
+  assessment_id: string;
+  assessment_title: string;
+  old_score: number | null;
+  new_score: number;
+}
+
+export interface SheetsPullPreviewResponse {
+  changes: GradeDiffChangePublic[];
+  unchanged_count: number;
+  warnings: string[];
+}
+
+export interface SheetsPullApplyResponse {
+  applied_count: number;
+  last_synced_at: string;
+}
+
 export class ApiError extends Error {
   status: number;
 
@@ -275,10 +518,7 @@ export class ApiError extends Error {
 }
 
 export function getApiBaseUrl(): string {
-  return (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5001").replace(
-    /\/+$/,
-    "",
-  );
+  return "/api/backend";
 }
 
 function extractErrorMessage(payload: unknown, fallback: string): string {
@@ -436,8 +676,8 @@ export function listAdminUsers(): Promise<AdminUsersListResponse> {
 export function updateAdminUser(
   userId: string,
   input: { role?: UserRole; is_active?: boolean },
-): Promise<AuthUser> {
-  return apiRequest<AuthUser>(`/api/v1/admin/users/${userId}`, {
+): Promise<AdminUserItem> {
+  return apiRequest<AdminUserItem>(`/api/v1/admin/users/${userId}`, {
     method: "PATCH",
     body: JSON.stringify(input),
   });
@@ -648,6 +888,329 @@ export function confirmEnrollment(
     `/api/v1/admin/enrollments/${applicationId}/confirm`,
     {
       method: "POST",
+    },
+  );
+}
+
+export function listAcademicCourses(): Promise<AcademicCourseSummary[]> {
+  return apiRequest<AcademicCourseSummary[]>("/api/v1/academic/courses", {
+    cache: "no-store",
+  });
+}
+
+export function getCourseRoster(
+  courseId: string,
+): Promise<CourseRosterResponse> {
+  return apiRequest<CourseRosterResponse>(
+    `/api/v1/academic/courses/${courseId}/roster`,
+    { cache: "no-store" },
+  );
+}
+
+export function updateCourseConfig(
+  courseId: string,
+  input: {
+    github_path?: string | null;
+    sheets_spreadsheet_id?: string | null;
+    sheets_tab_name?: string | null;
+  },
+): Promise<AcademicCourseSummary> {
+  return apiRequest<AcademicCourseSummary>(
+    `/api/v1/academic/courses/${courseId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function listCourseSessions(
+  courseId: string,
+): Promise<ClassSessionPublic[]> {
+  return apiRequest<ClassSessionPublic[]>(
+    `/api/v1/academic/courses/${courseId}/sessions`,
+    { cache: "no-store" },
+  );
+}
+
+export function createClassSession(
+  courseId: string,
+  input: { session_date: string; topic: string },
+): Promise<ClassSessionPublic> {
+  return apiRequest<ClassSessionPublic>(
+    `/api/v1/academic/courses/${courseId}/sessions`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function getSessionAttendance(
+  sessionId: string,
+): Promise<SessionAttendanceResponse> {
+  return apiRequest<SessionAttendanceResponse>(
+    `/api/v1/academic/sessions/${sessionId}/attendance`,
+    { cache: "no-store" },
+  );
+}
+
+export function updateSessionAttendance(
+  sessionId: string,
+  records: Array<{
+    student_user_id: string;
+    status: AttendanceStatus;
+    note?: string | null;
+  }>,
+): Promise<SessionAttendanceResponse> {
+  return apiRequest<SessionAttendanceResponse>(
+    `/api/v1/academic/sessions/${sessionId}/attendance`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ records }),
+    },
+  );
+}
+
+export function openSessionQr(
+  sessionId: string,
+  ttlMinutes = 20,
+): Promise<QRSessionResponse> {
+  return apiRequest<QRSessionResponse>(
+    `/api/v1/academic/sessions/${sessionId}/qr/open`,
+    {
+      method: "POST",
+      body: JSON.stringify({ ttl_minutes: ttlMinutes }),
+    },
+  );
+}
+
+export function closeSessionQr(
+  sessionId: string,
+): Promise<ClassSessionPublic> {
+  return apiRequest<ClassSessionPublic>(
+    `/api/v1/academic/sessions/${sessionId}/qr/close`,
+    { method: "POST" },
+  );
+}
+
+export function closeClassSession(
+  sessionId: string,
+): Promise<SessionCloseResponse> {
+  return apiRequest<SessionCloseResponse>(
+    `/api/v1/academic/sessions/${sessionId}/close`,
+    { method: "POST" },
+  );
+}
+
+export function getMyAttendance(): Promise<StudentAttendanceMeResponse> {
+  return apiRequest<StudentAttendanceMeResponse>(
+    "/api/v1/academic/attendance/me",
+    { cache: "no-store" },
+  );
+}
+
+export function qrCheckin(input: {
+  token?: string;
+  short_code?: string;
+}): Promise<StudentAttendanceMeResponse> {
+  return apiRequest<StudentAttendanceMeResponse>(
+    "/api/v1/academic/attendance/qr-checkin",
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function getCourseGradebook(
+  courseId: string,
+): Promise<CourseGradebookResponse> {
+  return apiRequest<CourseGradebookResponse>(
+    `/api/v1/academic/courses/${courseId}/gradebook`,
+    { cache: "no-store" },
+  );
+}
+
+export function createAssessment(
+  courseId: string,
+  input: {
+    title: string;
+    kind: AssessmentKind;
+    weight: number;
+    max_score: number;
+    question_count: number;
+    due_date?: string | null;
+    answer_key_url?: string | null;
+    answer_key_released: boolean;
+  },
+): Promise<AssessmentPublic> {
+  return apiRequest<AssessmentPublic>(
+    `/api/v1/academic/courses/${courseId}/assessments`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function updateAssessment(
+  assessmentId: string,
+  input: {
+    title?: string;
+    weight?: number;
+    max_score?: number;
+    question_count?: number;
+    due_date?: string | null;
+    answer_key_url?: string | null;
+    answer_key_released?: boolean;
+  },
+): Promise<AssessmentPublic> {
+  return apiRequest<AssessmentPublic>(
+    `/api/v1/academic/assessments/${assessmentId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function upsertAssessmentGrades(
+  assessmentId: string,
+  grades: Array<{
+    student_user_id: string;
+    score?: number | null;
+    question_scores_json?: Record<string, number>;
+    feedback?: string | null;
+  }>,
+): Promise<CourseGradebookResponse> {
+  return apiRequest<CourseGradebookResponse>(
+    `/api/v1/academic/assessments/${assessmentId}/grades`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ grades }),
+    },
+  );
+}
+
+export function getMyGrades(): Promise<StudentGradesMeResponse> {
+  return apiRequest<StudentGradesMeResponse>("/api/v1/academic/grades/me", {
+    cache: "no-store",
+  });
+}
+
+export function updateCertificatePreference(
+  includeCrInCertificate: boolean,
+): Promise<StudentGradesMeResponse> {
+  return apiRequest<StudentGradesMeResponse>(
+    "/api/v1/academic/grades/me/certificate-preference",
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        include_cr_in_certificate: includeCrInCertificate,
+      }),
+    },
+  );
+}
+
+export function listCourseMaterials(
+  courseId: string,
+): Promise<CourseMaterialPublic[]> {
+  return apiRequest<CourseMaterialPublic[]>(
+    `/api/v1/academic/courses/${courseId}/materials`,
+    { cache: "no-store" },
+  );
+}
+
+export function createCourseMaterial(
+  courseId: string,
+  input: {
+    title: string;
+    category: MaterialCategory;
+    github_path?: string | null;
+    external_url: string;
+    is_released?: boolean;
+  },
+): Promise<CourseMaterialPublic> {
+  return apiRequest<CourseMaterialPublic>(
+    `/api/v1/academic/courses/${courseId}/materials`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function updateCourseMaterial(
+  materialId: string,
+  input: {
+    title?: string;
+    category?: MaterialCategory;
+    github_path?: string | null;
+    external_url?: string;
+    is_released?: boolean;
+  },
+): Promise<CourseMaterialPublic> {
+  return apiRequest<CourseMaterialPublic>(
+    `/api/v1/academic/materials/${materialId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function deleteCourseMaterial(materialId: string): Promise<void> {
+  return apiRequest<void>(`/api/v1/academic/materials/${materialId}`, {
+    method: "DELETE",
+  });
+}
+
+export function getSheetsStatus(): Promise<SheetsStatusResponse> {
+  return apiRequest<SheetsStatusResponse>("/api/v1/academic/sheets/status", {
+    cache: "no-store",
+  });
+}
+
+export function getCourseSheetsCsvUrl(courseId: string): string {
+  return `${getApiBaseUrl()}/api/v1/academic/courses/${courseId}/sheets/export.csv`;
+}
+
+export function pushCourseToSheets(
+  courseId: string,
+): Promise<SheetsPushResponse> {
+  return apiRequest<SheetsPushResponse>(
+    `/api/v1/academic/courses/${courseId}/sheets/push`,
+    { method: "POST" },
+  );
+}
+
+export function previewCourseSheetsPull(
+  courseId: string,
+  input: { source: "google_sheets" | "csv"; csv_content?: string },
+): Promise<SheetsPullPreviewResponse> {
+  return apiRequest<SheetsPullPreviewResponse>(
+    `/api/v1/academic/courses/${courseId}/sheets/pull-preview`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function applyCourseSheetsPull(
+  courseId: string,
+  changes: Array<{
+    student_user_id: string;
+    assessment_id: string;
+    new_score: number;
+  }>,
+): Promise<SheetsPullApplyResponse> {
+  return apiRequest<SheetsPullApplyResponse>(
+    `/api/v1/academic/courses/${courseId}/sheets/pull-apply`,
+    {
+      method: "POST",
+      body: JSON.stringify({ changes }),
     },
   );
 }

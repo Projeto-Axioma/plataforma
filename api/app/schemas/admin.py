@@ -13,9 +13,13 @@ class AdminUserUpdateRequest(StrictSchema):
     is_active: bool | None = None
 
 
+class AdminUserItem(UserPublic):
+    is_protected_owner: bool = False
+
+
 class AdminUsersListResponse(StrictSchema):
     total: int
-    items: list[UserPublic] = Field(default_factory=list)
+    items: list[AdminUserItem] = Field(default_factory=list)
 
 
 class EditionPublic(StrictORMResponse):

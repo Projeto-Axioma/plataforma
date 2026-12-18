@@ -15,7 +15,7 @@ services:
       - key: COOKIE_SECURE
         value: "true"
       - key: COOKIE_SAMESITE
-        value: none
+        value: lax
       - key: JWT_SECRET_KEY
         generateValue: true
       - key: DATABASE_URL
@@ -30,9 +30,15 @@ services:
         sync: false
       - key: GOOGLE_OAUTH_REDIRECT_URI
         sync: false
+      - key: OWNER_EMAILS
+        sync: false
       - key: ADM_EMAILS
         sync: false
       - key: SUPERVISOR_EMAILS
         sync: false
       - key: MEMBRO_EMAILS
+        sync: false
+      - key: GOOGLE_SERVICE_ACCOUNT_JSON_B64
+        sync: false
+      - key: GITHUB_READONLY_TOKEN
         sync: false

@@ -77,9 +77,24 @@ export default function AuthLoginPanel() {
     };
   }, []);
 
+  const institutionalDomain = (config?.institutional_domain ?? "impatech.edu.br")
+    .trim()
+    .toLowerCase();
+  const isInstitutionalEmail =
+    Boolean(institutionalDomain) &&
+    email.trim().toLowerCase().endsWith(`@${institutionalDomain}`);
+
   async function handleLoginSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
+
+    if (isInstitutionalEmail) {
+      setErrorMessage(
+        `Contas @${institutionalDomain} entram pelo botão "Entrar com Google institucional" ao lado.`,
+      );
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -200,6 +215,13 @@ export default function AuthLoginPanel() {
             <h2 className="mt-2 font-display text-xl font-semibold text-text">
               Estudantes e candidatos
             </h2>
+            <p className="mt-1.5 text-sm text-text">
+              Use um e-mail pessoal (contas{" "}
+              <code className="text-secondary">
+                @{institutionalDomain}
+              </code>{" "}
+              entram pelo botão do Google ao lado).
+            </p>
 
             <form onSubmit={handleLoginSubmit} className="mt-4 space-y-4">
               <div>
@@ -219,6 +241,28 @@ export default function AuthLoginPanel() {
                   placeholder="voce@exemplo.org"
                   className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
                 />
+                {isInstitutionalEmail && (
+                  <div
+                    role="status"
+                    className="mt-2.5 rounded-tr-[1.25rem] border border-dados/45 bg-dados/12 p-3 text-sm text-secondary"
+                  >
+                    <p className="font-semibold">
+                      Este e-mail é institucional (@{institutionalDomain}).
+                    </p>
+                    <p className="mt-1 text-text">
+                      Não digite senha aqui — entre usando o botão do Google
+                      institucional.
+                    </p>
+                    {config?.google_oauth_enabled && (
+                      <a
+                        href={`${getApiBaseUrl()}/api/v1/auth/google/start`}
+                        className="mt-2.5 inline-flex items-center rounded-tl-[0.95rem] bg-secondary px-3 py-1.5 font-display font-medium text-white transition-colors hover:bg-text"
+                      >
+                        Entrar com Google institucional
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -242,7 +286,7 @@ export default function AuthLoginPanel() {
 
               <button
                 type="submit"
-                disabled={submitting || apiOffline}
+                disabled={submitting || apiOffline || isInstitutionalEmail}
                 className="w-full rounded-tl-[0.95rem] bg-secondary px-4 py-2.5 text-sm font-display font-medium text-white transition-colors hover:bg-text disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {submitting ? "Entrando..." : "Entrar na plataforma"}

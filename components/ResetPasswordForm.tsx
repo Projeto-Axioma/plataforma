@@ -1,14 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   ApiError,
   confirmPasswordReset,
+  getApiBaseUrl,
+  getAuthConfig,
   requestPasswordReset,
+  type AuthConfig,
 } from "@/lib/api";
 
 export default function ResetPasswordForm() {
+  const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
   const [email, setEmail] = useState("");
   const [token, setToken] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -21,11 +25,40 @@ export default function ResetPasswordForm() {
   const [requesting, setRequesting] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    getAuthConfig()
+      .then((cfg) => {
+        if (active) setAuthConfig(cfg);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const institutionalDomain = (
+    authConfig?.institutional_domain ?? "impatech.edu.br"
+  )
+    .trim()
+    .toLowerCase();
+  const isInstitutionalEmail =
+    Boolean(institutionalDomain) &&
+    email.trim().toLowerCase().endsWith(`@${institutionalDomain}`);
+
   async function handleRequestSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMsg(null);
     setRequestMsg(null);
     setDevToken(null);
+
+    if (isInstitutionalEmail) {
+      setErrorMsg(
+        `Contas institucionais (@${institutionalDomain}) entram pelo Google e não usam recuperação de senha local.`,
+      );
+      return;
+    }
+
     setRequesting(true);
 
     try {
@@ -121,12 +154,43 @@ export default function ResetPasswordForm() {
               />
               <button
                 type="submit"
-                disabled={requesting}
-                className="rounded-tl-[0.95rem] bg-secondary px-5 py-2.5 text-sm font-display font-medium text-white transition-colors hover:bg-text disabled:opacity-60"
+                disabled={requesting || isInstitutionalEmail}
+                className="rounded-tl-[0.95rem] bg-secondary px-5 py-2.5 text-sm font-display font-medium text-white transition-colors hover:bg-text disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {requesting ? "Enviando..." : "Solicitar"}
               </button>
             </div>
+
+            {isInstitutionalEmail && (
+              <div
+                role="status"
+                className="mt-3 rounded-tr-[1.25rem] border border-dados/45 bg-dados/12 p-3.5 text-sm text-secondary"
+              >
+                <p className="font-semibold">
+                  Contas @{institutionalDomain} usam autenticação via Google.
+                </p>
+                <p className="mt-1 text-text">
+                  Não há senha local cadastrada para este e-mail na plataforma.
+                </p>
+                <div className="mt-2.5">
+                  {authConfig?.google_oauth_enabled ? (
+                    <a
+                      href={`${getApiBaseUrl()}/api/v1/auth/google/start`}
+                      className="inline-flex items-center rounded-tl-[0.95rem] bg-secondary px-3 py-1.5 font-display font-medium text-white transition-colors hover:bg-text"
+                    >
+                      Entrar com Google institucional
+                    </a>
+                  ) : (
+                    <Link
+                      href="/entrar"
+                      className="inline-flex items-center rounded-tl-[0.95rem] bg-secondary px-3 py-1.5 font-display font-medium text-white transition-colors hover:bg-text"
+                    >
+                      Ir para login institucional
+                    </Link>
+                  )}
+                </div>
+              </div>
+            )}
 
             {requestMsg && (
               <p className="mt-3 text-sm leading-relaxed text-secondary">

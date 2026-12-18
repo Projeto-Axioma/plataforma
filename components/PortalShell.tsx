@@ -10,6 +10,7 @@ import {
   listEditions,
   logoutSession,
   updateAdminUser,
+  type AdminUserItem,
   type AuthUser,
   type EditionPublic,
   type UserRole,
@@ -35,47 +36,59 @@ const ROLE_DESCRIPTION: Record<
   ADM: {
     title: "Administração da Plataforma",
     summary:
-      "Gerencia perfis RBAC, contas, processo seletivo, banco de questões e auditoria do ecossistema.",
+      "Gerencia perfis RBAC, contas, processo seletivo, turmas, notas e auditoria do ecossistema.",
     nextModules: [
-      "Bloco 2B ativo: gestão da Chamada 2027.1, banco de questões, ranqueamento e matrículas.",
-      "Bloco 2C: supervisão de turmas, chamada rápida e sync bidirecional com Sheets.",
+      "Blocos 2B e 2C ativos: seleção, matrículas, presença híbrida, notas e sync Google Sheets.",
+      "Fase 3: tarefas da equipe com horas de extensão e servidor axioma-mcp.",
     ],
     actions: [
       { label: "Gerenciar Seleção 2027.1", href: "/painel/selecao" },
       { label: "Revisar Matrículas", href: "/painel/matricula" },
+      { label: "Turmas e Presença", href: "/painel/turmas" },
+      { label: "Lançamento de Notas", href: "/painel/notas" },
     ],
   },
   SUPERVISOR: {
     title: "Supervisão Acadêmica",
     summary:
-      "Consulta consolidada ao andamento das edições, inscrições, frequência e desempenho geral.",
+      "Consulta consolidada ao andamento das edições, turmas, frequência e desempenho geral.",
     nextModules: [
-      "Bloco 2B ativo: acompanhamento em leitura das inscrições e convocações 2027.1.",
-      "Bloco 2C/Fase 3: dashboard consolidado de indicadores e consultas MCP.",
+      "Blocos 2B e 2C ativos: acompanhamento em leitura das inscrições e turmas 2027.1.",
+      "Fase 3: dashboard consolidado de indicadores e consultas MCP.",
     ],
-    actions: [{ label: "Acompanhar Seleção 2027.1", href: "/painel/selecao" }],
+    actions: [
+      { label: "Acompanhar Seleção 2027.1", href: "/painel/selecao" },
+      { label: "Consultar Turmas", href: "/painel/turmas" },
+    ],
   },
   MEMBRO: {
     title: "Equipe e Docentes do Axioma",
     summary:
-      "Operação diária das matrículas, turmas, aulas aos sábados, notas e organização.",
+      "Operação diária das matrículas, turmas, chamada rápida com QR, notas e materiais.",
     nextModules: [
-      "Bloco 2B ativo: conferência de documentos de matrícula e validação dos termos.",
-      "Bloco 2C: chamada 1-toque + QR Code rotativo, notas por questão e alerta de 2 faltas.",
+      "Bloco 2C ativo: chamada 1-toque + QR Code rotativo, notas por questão e sync com Sheets.",
+      "Alerta automático de evasão ao identificar 2 sábados seguidos de ausência.",
     ],
-    actions: [{ label: "Revisar Matrículas", href: "/painel/matricula" }],
+    actions: [
+      { label: "Abrir Chamada", href: "/painel/chamada" },
+      { label: "Lançar Notas & Sheets", href: "/painel/notas" },
+      { label: "Gerir Turmas", href: "/painel/turmas" },
+      { label: "Revisar Matrículas", href: "/painel/matricula" },
+    ],
   },
   ALUNO: {
     title: "Área do Aluno",
     summary:
-      "Acompanhamento individual de matrícula, notas, frequência, materiais e comprovantes.",
+      "Acompanhamento individual de frequência (régua 75%), boletim detalhado e materiais da turma.",
     nextModules: [
-      "Bloco 2B ativo: comprovante de inscrição/matrícula e documentos validados.",
-      "Bloco 2C: check-in por QR aos sábados, boletim detalhado e elegibilidade (75%).",
+      "Bloco 2C ativo: check-in por QR aos sábados, notas detalhadas e materiais liberados.",
+      "Escolha opcional para exibir ou omitir sua nota média no certificado final.",
     ],
     actions: [
+      { label: "Check-in QR & Frequência", href: "/painel/presenca" },
+      { label: "Boletim & Certificado", href: "/painel/notas" },
+      { label: "Materiais da Turma", href: "/painel/materiais" },
       { label: "Ver minha Matrícula", href: "/painel/matricula" },
-      { label: "Histórico da Seleção", href: "/painel/selecao" },
     ],
   },
   PUBLICO: {
@@ -98,7 +111,7 @@ export default function PortalShell() {
 
   const [user, setUser] = useState<AuthUser | null>(null);
   const [editions, setEditions] = useState<EditionPublic[]>([]);
-  const [adminUsers, setAdminUsers] = useState<AuthUser[]>([]);
+  const [adminUsers, setAdminUsers] = useState<AdminUserItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
@@ -146,7 +159,7 @@ export default function PortalShell() {
     router.refresh();
   }
 
-  async function handleRoleChange(targetUser: AuthUser, nextRole: UserRole) {
+  async function handleRoleChange(targetUser: AdminUserItem, nextRole: UserRole) {
     if (nextRole === targetUser.role) return;
     setFeedbackMessage(null);
     setErrorMessage(null);
@@ -170,7 +183,7 @@ export default function PortalShell() {
     }
   }
 
-  async function handleToggleActive(targetUser: AuthUser) {
+  async function handleToggleActive(targetUser: AdminUserItem) {
     setFeedbackMessage(null);
     setErrorMessage(null);
     setSavingUserId(targetUser.id);
@@ -199,7 +212,7 @@ export default function PortalShell() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-pagina px-4 py-16 sm:px-6 lg:px-12">
+      <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
         <p className="text-sm text-secondary">
           Carregando painel autenticado...
         </p>
@@ -209,7 +222,7 @@ export default function PortalShell() {
 
   if (!user) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6 lg:px-12">
+      <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
         <div className="rounded-tr-[2rem] border border-dados/45 bg-dados/12 p-6 text-sm text-secondary">
           <p className="font-semibold">
             {errorMessage ?? "Sessão não encontrada."}
@@ -238,7 +251,7 @@ export default function PortalShell() {
   const currentEdition = editions[0] ?? null;
 
   return (
-    <div className="mx-auto max-w-pagina px-4 py-12 sm:px-6 lg:px-12 lg:py-16">
+    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:py-16">
       <div className="border-b border-secondary/15 pb-8">
         <p className="text-sm font-medium text-secondary">
           Painel autenticado · {roleMeta.title}
@@ -387,11 +400,17 @@ export default function PortalShell() {
               <tbody className="divide-y divide-secondary/10">
                 {adminUsers.map((account) => {
                   const isSelf = account.id === user.id;
+                  const isProtectedOwner = account.is_protected_owner;
                   const isBusy = savingUserId === account.id;
                   return (
                     <tr key={account.id}>
                       <td className="py-3.5 pr-4 font-semibold text-secondary">
                         {account.full_name}
+                        {isProtectedOwner && (
+                          <span className="ml-2 rounded-full border border-dados/45 bg-dados/15 px-2 py-0.5 text-sm font-semibold text-secondary">
+                            Proprietário
+                          </span>
+                        )}
                         {isSelf && (
                           <span className="ml-2 text-sm font-normal text-secondary">
                             (você)
@@ -404,7 +423,7 @@ export default function PortalShell() {
                       <td className="py-3.5 pr-4">
                         <select
                           aria-label={`Perfil de ${account.full_name}`}
-                          disabled={isSelf || isBusy}
+                          disabled={isSelf || isProtectedOwner || isBusy}
                           value={account.role}
                           onChange={(event) =>
                             handleRoleChange(
@@ -436,6 +455,10 @@ export default function PortalShell() {
                         {isSelf ? (
                           <span className="text-sm text-secondary/60">
                             Conta atual
+                          </span>
+                        ) : isProtectedOwner ? (
+                          <span className="text-sm text-secondary/60">
+                            Conta protegida
                           </span>
                         ) : (
                           <button
