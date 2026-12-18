@@ -1214,3 +1214,212 @@ export function applyCourseSheetsPull(
     },
   );
 }
+
+// --- Perfis da página Equipe -----------------------------------------------------
+
+export type TeamSection =
+  | "coordenacao"
+  | "professores"
+  | "organizacao"
+  | "fundadores"
+  | "ex_membros";
+
+export type TeamProfileStatus = "pendente" | "publicado" | "oculto";
+
+export type TeamPhotoKind = "institucional" | "livre";
+
+export interface TeamProfilePublic {
+  slug: string;
+  display_name: string;
+  section: TeamSection;
+  headline: string;
+  roles: string[];
+  periods: string[];
+  axioma_bio: string;
+  current_bio: string;
+  portfolio_url: string | null;
+  photo_institutional_path: string | null;
+  photo_casual_path: string | null;
+  updated_at: string;
+}
+
+export interface TeamPhotoAdmin {
+  id: string;
+  kind: TeamPhotoKind;
+  width: number;
+  height: number;
+  size_bytes: number;
+  sha256: string;
+  created_at: string;
+  admin_path: string;
+}
+
+export interface TeamSubmissionAdmin {
+  id: string;
+  response_id: string;
+  submitted_at: string;
+  respondent_email: string | null;
+  answers: Record<string, unknown>;
+  has_photo_institutional: boolean;
+  has_photo_casual: boolean;
+  applied_at: string | null;
+}
+
+export interface TeamProfileAdmin {
+  id: string;
+  slug: string;
+  display_name: string;
+  contact_email: string | null;
+  section: TeamSection;
+  headline: string;
+  roles: string[];
+  periods: string[];
+  axioma_bio: string;
+  current_bio: string;
+  portfolio_url: string | null;
+  status: TeamProfileStatus;
+  display_order: number;
+  consent_at: string | null;
+  published_at: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
+  photos: TeamPhotoAdmin[];
+  pending_submissions: number;
+}
+
+export interface TeamProfileAdminDetail extends TeamProfileAdmin {
+  submissions: TeamSubmissionAdmin[];
+}
+
+export interface TeamProfilesListResponse {
+  total: number;
+  items: TeamProfileAdmin[];
+}
+
+export interface TeamProfileUpdateInput {
+  display_name?: string;
+  section?: TeamSection;
+  headline?: string;
+  roles?: string[];
+  periods?: string[];
+  axioma_bio?: string;
+  current_bio?: string;
+  portfolio_url?: string | null;
+  display_order?: number;
+}
+
+export interface TeamProfileCreateInput extends TeamProfileUpdateInput {
+  display_name: string;
+  section: TeamSection;
+  contact_email?: string | null;
+  consent_confirmed: true;
+}
+
+export interface TeamImportResult {
+  responses_seen: number;
+  new_submissions: number;
+  created_profiles: number;
+  pending_updates: number;
+  skipped_duplicates: number;
+  skipped_without_consent: number;
+  photo_errors: string[];
+}
+
+export interface TeamApplyResult {
+  profile: TeamProfileAdmin;
+  changed_fields: string[];
+  photo_errors: string[];
+}
+
+export function getTeamPhotoUrl(path: string | null): string | null {
+  return path ? `${getApiBaseUrl()}${path}` : null;
+}
+
+export function listAdminTeamProfiles(
+  status?: TeamProfileStatus,
+): Promise<TeamProfilesListResponse> {
+  const query = status ? `?status=${status}` : "";
+  return apiRequest<TeamProfilesListResponse>(`/api/v1/admin/equipe${query}`, {
+    cache: "no-store",
+  });
+}
+
+export function getAdminTeamProfile(
+  profileId: string,
+): Promise<TeamProfileAdminDetail> {
+  return apiRequest<TeamProfileAdminDetail>(`/api/v1/admin/equipe/${profileId}`, {
+    cache: "no-store",
+  });
+}
+
+export function createAdminTeamProfile(
+  input: TeamProfileCreateInput,
+): Promise<TeamProfileAdminDetail> {
+  return apiRequest<TeamProfileAdminDetail>("/api/v1/admin/equipe", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateAdminTeamProfile(
+  profileId: string,
+  input: TeamProfileUpdateInput,
+): Promise<TeamProfileAdminDetail> {
+  return apiRequest<TeamProfileAdminDetail>(`/api/v1/admin/equipe/${profileId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function setTeamProfileVisibility(
+  profileId: string,
+  action: "publicar" | "ocultar",
+): Promise<TeamProfileAdminDetail> {
+  return apiRequest<TeamProfileAdminDetail>(
+    `/api/v1/admin/equipe/${profileId}/${action}`,
+    { method: "POST" },
+  );
+}
+
+export function deleteAdminTeamProfile(profileId: string): Promise<void> {
+  return apiRequest<void>(`/api/v1/admin/equipe/${profileId}`, {
+    method: "DELETE",
+  });
+}
+
+export function uploadTeamProfilePhoto(
+  profileId: string,
+  kind: TeamPhotoKind,
+  file: File,
+): Promise<TeamProfileAdminDetail> {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiRequest<TeamProfileAdminDetail>(
+    `/api/v1/admin/equipe/${profileId}/fotos/${kind}`,
+    { method: "PUT", body: formData },
+  );
+}
+
+export function deleteTeamProfilePhoto(
+  profileId: string,
+  kind: TeamPhotoKind,
+): Promise<TeamProfileAdminDetail> {
+  return apiRequest<TeamProfileAdminDetail>(
+    `/api/v1/admin/equipe/${profileId}/fotos/${kind}`,
+    { method: "DELETE" },
+  );
+}
+
+export function applyTeamSubmission(submissionId: string): Promise<TeamApplyResult> {
+  return apiRequest<TeamApplyResult>(
+    `/api/v1/admin/equipe/envios/${submissionId}/aplicar`,
+    { method: "POST" },
+  );
+}
+
+export function importTeamFormResponses(): Promise<TeamImportResult> {
+  return apiRequest<TeamImportResult>("/api/v1/admin/equipe/importar", {
+    method: "POST",
+  });
+}

@@ -125,7 +125,12 @@ export interface SelectionStep {
   note: string;
 }
 
-export type TeamGroup = "coordenacao" | "professores" | "organizacao";
+export type TeamGroup =
+  | "coordenacao"
+  | "professores"
+  | "organizacao"
+  | "fundadores"
+  | "ex_membros";
 
 export interface TeamGroupMeta {
   id: TeamGroup;
@@ -144,4 +149,13 @@ export interface TeamMember {
   photoAlt: string;
   initials: string;
   accent: MediaAccent;
+  /** Espaço reservado em config/team.ts, sem pessoa real. Some quando a API tem perfis. */
+  isPlaceholder?: boolean;
+  /** Campos dos perfis publicados pela API (página Equipe, botão "Ver bio"). */
+  axiomaBio?: string;
+  currentBio?: string;
+  roles?: string[];
+  periods?: string[];
+  portfolioUrl?: string | null;
+  casualPhotoSrc?: string | null;
 }

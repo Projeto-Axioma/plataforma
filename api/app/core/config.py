@@ -49,12 +49,16 @@ class Settings(BaseSettings):
     membro_emails: str = ""
 
     upload_dir: str = "./storage"
-    max_upload_bytes: int = 10 * 1024 * 1024
+    max_upload_bytes: int = 5 * 1024 * 1024
 
     google_service_account_json: str | None = None
     google_service_account_json_b64: str | None = None
     github_aulas_repo: str = "Projeto-Axioma/aulas"
     github_readonly_token: str | None = None
+
+    # Formulário dos perfis da equipe (Google Forms). Sem TEAM_FORM_ID a importação
+    # fica desligada. Usa a mesma conta de serviço da sincronização com o Sheets.
+    team_form_id: str | None = None
 
     @field_validator("database_url", mode="before")
     @classmethod
