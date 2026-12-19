@@ -1,5 +1,6 @@
 """Schemas Pydantic para tarefas da equipe e horas de extensão."""
 
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -15,6 +16,15 @@ from app.models.operations import (
 from app.models.user import UserRole
 from app.schemas.common import StrictSchema
 from app.services.team_profiles import normalize_url
+
+_SPREADSHEET_URL_RE = re.compile(r"/spreadsheets/d/([a-zA-Z0-9-_]+)")
+
+
+def _clean_opt_str(value: object) -> object:
+    if isinstance(value, str):
+        stripped = value.strip()
+        return stripped or None
+    return value
 
 
 def _check_external_url(value: str | None) -> str | None:
@@ -169,3 +179,48 @@ class ExtensionHoursSummaryResponse(BaseModel):
     entries_count: int
     by_member: list[MemberHoursSummary]
     by_category: list[CategoryHoursSummary]
+
+
+class ExtensionHoursSheetsConfigRequest(StrictSchema):
+    spreadsheet_id: str | None = Field(default=None, max_length=240)
+    tab_name: str | None = Field(default=None, max_length=80)
+
+    @field_validator("tab_name", mode="before")
+    @classmethod
+    def clean_tab_name(cls, value: object) -> object:
+        return _clean_opt_str(value)
+
+    @field_validator("spreadsheet_id", mode="before")
+    @classmethod
+    def extract_spreadsheet_id(cls, value: object) -> object:
+        cleaned = _clean_opt_str(value)
+        if not isinstance(cleaned, str):
+            return cleaned
+        match = _SPREADSHEET_URL_RE.search(cleaned)
+        if match:
+            return match.group(1)
+        return cleaned
+
+
+class ExtensionHoursSheetsStatusResponse(StrictSchema):
+    edition_id: UUID
+    edition_code: str
+    configured: bool
+    service_account_email: str | None
+    spreadsheet_id: str | None
+    spreadsheet_url: str | None
+    tab_name: str
+    summary_tab_name: str
+    last_synced_at: datetime | None
+
+
+class ExtensionHoursSheetsPushResponse(StrictSchema):
+    edition_id: UUID
+    edition_code: str
+    members_count: int
+    entries_count: int
+    rows_written: int
+    main_tab_name: str
+    summary_tab_name: str
+    service_account_email: str
+    last_synced_at: datetime

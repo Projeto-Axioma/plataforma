@@ -1,6 +1,6 @@
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, Integer, String, true
+from sqlalchemy import Boolean, Date, DateTime, Integer, String, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -27,3 +27,12 @@ class Edition(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     starts_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     ends_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+    hours_sheets_spreadsheet_id: Mapped[str | None] = mapped_column(
+        String(240), nullable=True
+    )
+    hours_sheets_tab_name: Mapped[str | None] = mapped_column(
+        String(80), nullable=True
+    )
+    hours_last_synced_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

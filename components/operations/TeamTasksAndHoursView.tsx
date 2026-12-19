@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import ExtensionHoursSheetsPanel from "@/components/operations/ExtensionHoursSheetsPanel";
 import {
   ApiError,
   createExtensionHour,
@@ -180,6 +181,7 @@ export default function TeamTasksAndHoursView({
 
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [sheetsRefreshToken, setSheetsRefreshToken] = useState(0);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -476,6 +478,7 @@ export default function TeamTasksAndHoursView({
       });
       setCompleteTaskId(null);
       await refreshData();
+      setSheetsRefreshToken((prev) => prev + 1);
       setFeedback(
         `Tarefa concluída e ${formatHours(numericHours)} registradas em seu nome.`,
       );
@@ -521,6 +524,7 @@ export default function TeamTasksAndHoursView({
       setHourNotes("");
       setHourTaskId("");
       await refreshData();
+      setSheetsRefreshToken((prev) => prev + 1);
       setFeedback("Horas de extensão registradas.");
     } catch (error) {
       setErrorMessage(
@@ -541,6 +545,7 @@ export default function TeamTasksAndHoursView({
     try {
       await deleteExtensionHour(entry.id);
       await refreshData();
+      setSheetsRefreshToken((prev) => prev + 1);
       setFeedback("Lançamento de horas removido.");
     } catch (error) {
       setErrorMessage(
@@ -560,6 +565,15 @@ export default function TeamTasksAndHoursView({
       all_editions: isAll,
     });
   }, [selectedEditionId]);
+
+  const allEditions = selectedEditionId === "all";
+  const activeEdition = useMemo(
+    () =>
+      allEditions
+        ? null
+        : editions.find((item) => item.id === selectedEditionId) ?? null,
+    [allEditions, editions, selectedEditionId],
+  );
 
   if (loading) {
     return (
@@ -1304,6 +1318,22 @@ export default function TeamTasksAndHoursView({
               </div>
             )}
           </section>
+
+          {activeEdition ? (
+            <ExtensionHoursSheetsPanel
+              editionId={activeEdition.id}
+              editionCode={activeEdition.code}
+              isAdm={isAdm}
+              readOnly={readOnly}
+              refreshToken={sheetsRefreshToken}
+            />
+          ) : (
+            <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-5 text-sm text-text/80">
+              Selecione uma edição específica no topo (ex.:{" "}
+              <strong className="text-secondary">2027.1</strong>) para vincular
+              ou sincronizar a planilha espelho no Google Drive.
+            </section>
+          )}
 
           <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
             <h3 className="font-display text-lg font-semibold text-text">

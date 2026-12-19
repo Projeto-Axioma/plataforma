@@ -13,7 +13,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import DbSession, require_roles
+from app.api.deps import AppSettings, DbSession, require_roles
+from app.core.config import Settings
 from app.models.base import utc_now
 from app.models.edition import Edition
 from app.models.operations import (
@@ -30,6 +31,9 @@ from app.schemas.operations import (
     ExtensionHourCreateRequest,
     ExtensionHourPublic,
     ExtensionHoursListResponse,
+    ExtensionHoursSheetsConfigRequest,
+    ExtensionHoursSheetsPushResponse,
+    ExtensionHoursSheetsStatusResponse,
     ExtensionHoursSummaryResponse,
     MemberHoursSummary,
     StaffMemberSummary,
@@ -39,6 +43,11 @@ from app.schemas.operations import (
     TeamTaskUpdateRequest,
 )
 from app.services.audit import record_audit
+from app.services.extension_hours_sheets import (
+    push_extension_hours_to_google_sheets,
+    resolve_hours_tabs,
+    try_auto_sync_extension_hours,
+)
 
 tasks_router = APIRouter(prefix="/tasks", tags=["tarefas"])
 hours_router = APIRouter(prefix="/extension-hours", tags=["horas de extensão"])
@@ -46,6 +55,7 @@ hours_router = APIRouter(prefix="/extension-hours", tags=["horas de extensão"])
 STAFF_ROLES = (UserRole.ADM, UserRole.MEMBRO, UserRole.SUPERVISOR)
 ReadStaffUser = Annotated[User, Depends(require_roles(*STAFF_ROLES))]
 WriteStaffUser = Annotated[User, Depends(require_roles(UserRole.ADM, UserRole.MEMBRO))]
+AdmUser = Annotated[User, Depends(require_roles(UserRole.ADM))]
 
 _PRIORITY_ORDER: dict[TaskPriority, int] = {
     TaskPriority.ALTA: 0,
@@ -486,6 +496,7 @@ async def create_extension_hour(
     payload: ExtensionHourCreateRequest,
     db: DbSession,
     user: WriteStaffUser,
+    settings: AppSettings,
 ) -> ExtensionHourPublic:
     target_member_id = payload.member_id or user.id
     if user.role != UserRole.ADM and target_member_id != user.id:
@@ -545,6 +556,8 @@ async def create_extension_hour(
             "hours": float(entry.hours),
         },
     )
+    actor_id = user.id
+    target_edition_id = edition.id
     await db.commit()
 
     result = await db.execute(
@@ -556,7 +569,13 @@ async def create_extension_hour(
         )
         .where(ExtensionHourLog.id == entry.id)
     )
-    return _to_hour_public(result.scalar_one())
+    created_public = _to_hour_public(result.scalar_one())
+    refreshed_edition = await db.get(Edition, target_edition_id)
+    if refreshed_edition is not None:
+        await try_auto_sync_extension_hours(
+            db, refreshed_edition, settings, actor_id=actor_id
+        )
+    return created_public
 
 
 @hours_router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -564,6 +583,7 @@ async def delete_extension_hour(
     entry_id: UUID,
     db: DbSession,
     user: WriteStaffUser,
+    settings: AppSettings,
 ) -> Response:
     entry = await db.get(ExtensionHourLog, entry_id)
     if entry is None:
@@ -576,16 +596,23 @@ async def delete_extension_hour(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Você só pode excluir registros de horas da sua própria conta.",
         )
+    actor_id = user.id
+    entry_edition_id = entry.edition_id
     metadata = {"member_id": str(entry.member_id), "hours": float(entry.hours)}
     await db.delete(entry)
     await record_audit(
         db,
-        actor_id=user.id,
+        actor_id=actor_id,
         action="horas_extensao.excluida",
         target=str(entry_id),
         metadata=metadata,
     )
     await db.commit()
+    refreshed_edition = await db.get(Edition, entry_edition_id)
+    if refreshed_edition is not None:
+        await try_auto_sync_extension_hours(
+            db, refreshed_edition, settings, actor_id=actor_id
+        )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -763,4 +790,105 @@ async def export_extension_hours_csv(
         content=csv_content.encode("utf-8"),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="horas-extensao.csv"'},
+    )
+
+
+def _build_hours_sheets_status(
+    edition: Edition, settings: Settings
+) -> ExtensionHoursSheetsStatusResponse:
+    sa_info = settings.load_service_account_info()
+    main_tab, summary_tab = resolve_hours_tabs(edition.hours_sheets_tab_name)
+    spreadsheet_id = edition.hours_sheets_spreadsheet_id
+    return ExtensionHoursSheetsStatusResponse(
+        edition_id=edition.id,
+        edition_code=edition.code,
+        configured=sa_info is not None,
+        service_account_email=str(sa_info["client_email"]) if sa_info else None,
+        spreadsheet_id=spreadsheet_id,
+        spreadsheet_url=(
+            f"https://docs.google.com/spreadsheets/d/{spreadsheet_id}/edit"
+            if spreadsheet_id
+            else None
+        ),
+        tab_name=main_tab,
+        summary_tab_name=summary_tab,
+        last_synced_at=edition.hours_last_synced_at,
+    )
+
+
+@hours_router.get("/sheets", response_model=ExtensionHoursSheetsStatusResponse)
+async def get_extension_hours_sheets_status(
+    db: DbSession,
+    _staff: ReadStaffUser,
+    settings: AppSettings,
+    edition_id: UUID | None = None,
+) -> ExtensionHoursSheetsStatusResponse:
+    edition = await _resolve_edition(db, edition_id)
+    return _build_hours_sheets_status(edition, settings)
+
+
+@hours_router.patch("/sheets", response_model=ExtensionHoursSheetsStatusResponse)
+async def configure_extension_hours_sheets(
+    payload: ExtensionHoursSheetsConfigRequest,
+    db: DbSession,
+    admin: AdmUser,
+    settings: AppSettings,
+    edition_id: UUID | None = None,
+) -> ExtensionHoursSheetsStatusResponse:
+    edition = await _resolve_edition(db, edition_id)
+    if "spreadsheet_id" in payload.model_fields_set:
+        edition.hours_sheets_spreadsheet_id = payload.spreadsheet_id
+    if "tab_name" in payload.model_fields_set:
+        edition.hours_sheets_tab_name = payload.tab_name
+
+    await record_audit(
+        db,
+        actor_id=admin.id,
+        action="extension_hours.sheets_configured",
+        target=str(edition.id),
+        metadata={
+            "edition_code": edition.code,
+            "spreadsheet_id": edition.hours_sheets_spreadsheet_id,
+            "tab_name": edition.hours_sheets_tab_name,
+        },
+    )
+    await db.commit()
+    await db.refresh(edition)
+    return _build_hours_sheets_status(edition, settings)
+
+
+@hours_router.post("/sheets/push", response_model=ExtensionHoursSheetsPushResponse)
+async def push_extension_hours_sheets(
+    db: DbSession,
+    actor: WriteStaffUser,
+    settings: AppSettings,
+    edition_id: UUID | None = None,
+) -> ExtensionHoursSheetsPushResponse:
+    edition = await _resolve_edition(db, edition_id)
+    result = await push_extension_hours_to_google_sheets(db, edition, settings)
+    await record_audit(
+        db,
+        actor_id=actor.id,
+        channel="sync",
+        action="extension_hours.sheets_pushed",
+        target=str(edition.id),
+        metadata={
+            "edition_code": edition.code,
+            "members_count": result.members_count,
+            "entries_count": result.entries_count,
+            "main_tab": result.main_tab_name,
+            "summary_tab": result.summary_tab_name,
+        },
+    )
+    await db.commit()
+    return ExtensionHoursSheetsPushResponse(
+        edition_id=edition.id,
+        edition_code=edition.code,
+        members_count=result.members_count,
+        entries_count=result.entries_count,
+        rows_written=result.rows_written,
+        main_tab_name=result.main_tab_name,
+        summary_tab_name=result.summary_tab_name,
+        service_account_email=result.service_account_email,
+        last_synced_at=result.last_synced_at,
     )

@@ -108,6 +108,9 @@ export interface EditionPublic {
   exam_duration_minutes: number;
   starts_at: string | null;
   ends_at: string | null;
+  hours_sheets_spreadsheet_id?: string | null;
+  hours_sheets_tab_name?: string | null;
+  hours_last_synced_at?: string | null;
   created_at: string;
 }
 
@@ -1683,6 +1686,69 @@ export function getExtensionHoursCsvUrl(params?: {
   if (params?.all_editions) search.set("all_editions", "true");
   const qs = search.toString();
   return `${getApiBaseUrl()}/api/v1/extension-hours/export.csv${qs ? `?${qs}` : ""}`;
+}
+
+export interface ExtensionHoursSheetsStatusResponse {
+  edition_id: string;
+  edition_code: string;
+  configured: boolean;
+  service_account_email: string | null;
+  spreadsheet_id: string | null;
+  spreadsheet_url: string | null;
+  tab_name: string;
+  summary_tab_name: string;
+  last_synced_at: string | null;
+}
+
+export interface ExtensionHoursSheetsConfigRequest {
+  spreadsheet_id?: string | null;
+  tab_name?: string | null;
+}
+
+export interface ExtensionHoursSheetsPushResponse {
+  edition_id: string;
+  edition_code: string;
+  members_count: number;
+  entries_count: number;
+  rows_written: number;
+  main_tab_name: string;
+  summary_tab_name: string;
+  service_account_email: string;
+  last_synced_at: string;
+}
+
+export function getExtensionHoursSheetsStatus(
+  editionId?: string,
+): Promise<ExtensionHoursSheetsStatusResponse> {
+  const qs = editionId ? `?edition_id=${encodeURIComponent(editionId)}` : "";
+  return apiRequest<ExtensionHoursSheetsStatusResponse>(
+    `/api/v1/extension-hours/sheets${qs}`,
+    { cache: "no-store" },
+  );
+}
+
+export function updateExtensionHoursSheetsConfig(
+  payload: ExtensionHoursSheetsConfigRequest,
+  editionId?: string,
+): Promise<ExtensionHoursSheetsStatusResponse> {
+  const qs = editionId ? `?edition_id=${encodeURIComponent(editionId)}` : "";
+  return apiRequest<ExtensionHoursSheetsStatusResponse>(
+    `/api/v1/extension-hours/sheets${qs}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function pushExtensionHoursToSheets(
+  editionId?: string,
+): Promise<ExtensionHoursSheetsPushResponse> {
+  const qs = editionId ? `?edition_id=${encodeURIComponent(editionId)}` : "";
+  return apiRequest<ExtensionHoursSheetsPushResponse>(
+    `/api/v1/extension-hours/sheets/push${qs}`,
+    { method: "POST" },
+  );
 }
 
 export interface DashboardEditionOption {

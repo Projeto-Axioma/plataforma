@@ -1,0 +1,431 @@
+"""Sincronização espelho de horas de extensão (PostgreSQL -> Google Sheets)."""
+
+import logging
+from collections import defaultdict
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+import httpx
+from fastapi import HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.core.config import Settings
+from app.models.base import utc_now
+from app.models.edition import Edition
+from app.models.operations import ExtensionActivityCategory, ExtensionHourLog
+from app.models.user import User
+from app.services.audit import record_audit
+from app.services.sheets_sync import (
+    _sheet_range,
+    _translate_google_error,
+    get_sheets_access_token,
+)
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_HOURS_TAB_NAME = "Página1"
+SUMMARY_TAB_NAME = "Resumo"
+ALT_SUMMARY_TAB_NAME = "Resumo Consolidado"
+
+CATEGORY_COLUMNS: list[tuple[ExtensionActivityCategory, str]] = [
+    (ExtensionActivityCategory.AULA, "Aula"),
+    (ExtensionActivityCategory.MONITORIA, "Monitoria"),
+    (ExtensionActivityCategory.PREPARACAO, "Preparação"),
+    (ExtensionActivityCategory.REUNIAO, "Reunião"),
+    (ExtensionActivityCategory.ADMINISTRATIVO, "Administrativo"),
+    (ExtensionActivityCategory.DIVULGACAO, "Divulgação"),
+    (ExtensionActivityCategory.TECH, "Tech"),
+    (ExtensionActivityCategory.ACOMPANHAMENTO, "Acompanhamento"),
+]
+
+_CATEGORY_FULL_LABELS: dict[ExtensionActivityCategory, str] = {
+    ExtensionActivityCategory.AULA: "Aula ministrada",
+    ExtensionActivityCategory.MONITORIA: "Monitoria",
+    ExtensionActivityCategory.PREPARACAO: "Preparação de material e aulas",
+    ExtensionActivityCategory.REUNIAO: "Reunião de equipe",
+    ExtensionActivityCategory.ADMINISTRATIVO: "Administrativo / CIE",
+    ExtensionActivityCategory.DIVULGACAO: "Divulgação e captação",
+    ExtensionActivityCategory.TECH: "Tecnologia e plataforma",
+    ExtensionActivityCategory.ACOMPANHAMENTO: "Acompanhamento de alunos",
+}
+
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def col_letter(col_index_1based: int) -> str:
+    """Converte índice de coluna (1-based) para letra do Sheets (1->A, 27->AA)."""
+    if col_index_1based < 1:
+        raise ValueError("Índice de coluna precisa ser >= 1.")
+    chars: list[str] = []
+    n = col_index_1based
+    while n > 0:
+        n, rem = divmod(n - 1, 26)
+        chars.append(chr(ord("A") + rem))
+    return "".join(reversed(chars))
+
+
+def safe_sheet_text(value: str) -> str:
+    """Remove caracteres de controle e neutraliza prefixos de fórmula no Sheets."""
+    cleaned = "".join(ch if ch == "\n" or ord(ch) >= 32 else " " for ch in value).strip()
+    if cleaned.startswith(_FORMULA_PREFIXES):
+        return f"'{cleaned}"
+    return cleaned
+
+
+def resolve_hours_tabs(configured_tab: str | None) -> tuple[str, str]:
+    """Retorna (aba_principal, aba_resumo) evitando colisão caso a principal seja 'Resumo'."""
+    main_tab = (configured_tab or DEFAULT_HOURS_TAB_NAME).strip() or DEFAULT_HOURS_TAB_NAME
+    summary_tab = (
+        ALT_SUMMARY_TAB_NAME
+        if main_tab.casefold() == SUMMARY_TAB_NAME.casefold()
+        else SUMMARY_TAB_NAME
+    )
+    return main_tab, summary_tab
+
+
+def format_activity_description(entry: ExtensionHourLog) -> str:
+    """Monta descrição legível com data para cada lançamento na planilha."""
+    notes = (entry.notes or "").strip()
+    task_title = entry.task.title.strip() if entry.task else ""
+    if task_title and notes:
+        base = notes if task_title.casefold() in notes.casefold() else f"{task_title} — {notes}"
+    elif notes:
+        base = notes
+    elif task_title:
+        base = task_title
+    else:
+        base = _CATEGORY_FULL_LABELS.get(entry.category, entry.category.value)
+    return safe_sheet_text(f"{base} ({entry.activity_date.strftime('%d/%m/%Y')})")
+
+
+def build_extension_hours_columns_table(
+    entries: list[ExtensionHourLog],
+) -> tuple[list[list[Any]], int]:
+    """Monta a aba principal em pares de colunas por integrante (padrão 2026.2)."""
+    if not entries:
+        return ([["Nenhum registro de horas de extensão nesta edição ainda."]], 0)
+
+    grouped: dict[UUID, list[ExtensionHourLog]] = defaultdict(list)
+    members_by_id: dict[UUID, User] = {}
+    for entry in entries:
+        grouped[entry.member_id].append(entry)
+        members_by_id[entry.member_id] = entry.member
+
+    ordered_member_ids = sorted(
+        grouped,
+        key=lambda uid: (members_by_id[uid].full_name.casefold(), str(uid)),
+    )
+    for uid in ordered_member_ids:
+        grouped[uid].sort(
+            key=lambda item: (item.activity_date, item.created_at, str(item.id))
+        )
+
+    max_entries = max(len(grouped[uid]) for uid in ordered_member_ids)
+    header: list[Any] = []
+    for uid in ordered_member_ids:
+        header.extend(["", safe_sheet_text(members_by_id[uid].full_name)])
+
+    rows: list[list[Any]] = [header]
+    for row_idx in range(max_entries):
+        row: list[Any] = []
+        for uid in ordered_member_ids:
+            items = grouped[uid]
+            if row_idx < len(items):
+                entry = items[row_idx]
+                row.extend(
+                    [
+                        format_activity_description(entry),
+                        round(float(entry.hours), 2),
+                    ]
+                )
+            else:
+                row.extend(["", ""])
+        rows.append(row)
+
+    rows.append([""] * (2 * len(ordered_member_ids)))
+
+    last_data_row = max_entries + 1
+    totals_row: list[Any] = []
+    for member_idx in range(len(ordered_member_ids)):
+        hours_col = col_letter(2 * member_idx + 2)
+        totals_row.extend(
+            [
+                "Total" if member_idx == 0 else "",
+                f"=SUM({hours_col}2:{hours_col}{last_data_row})",
+            ]
+        )
+    rows.append(totals_row)
+    return rows, len(ordered_member_ids)
+
+
+def build_extension_hours_summary_table(
+    entries: list[ExtensionHourLog],
+) -> list[list[Any]]:
+    """Monta a aba Resumo normalizada (1 linha por integrante + totais gerais)."""
+    header: list[Any] = [
+        "Integrante",
+        "E-mail",
+        "Status",
+        "Total (h)",
+        "Registros",
+        *[label for _, label in CATEGORY_COLUMNS],
+    ]
+    if not entries:
+        return [header]
+
+    members_by_id: dict[UUID, User] = {}
+    totals_by_member: dict[UUID, Decimal] = defaultdict(lambda: Decimal("0"))
+    counts_by_member: dict[UUID, int] = defaultdict(int)
+    by_category: dict[UUID, dict[ExtensionActivityCategory, Decimal]] = defaultdict(
+        lambda: defaultdict(lambda: Decimal("0"))
+    )
+
+    for entry in entries:
+        members_by_id[entry.member_id] = entry.member
+        totals_by_member[entry.member_id] += entry.hours
+        counts_by_member[entry.member_id] += 1
+        by_category[entry.member_id][entry.category] += entry.hours
+
+    ordered_member_ids = sorted(
+        members_by_id,
+        key=lambda uid: (-totals_by_member[uid], members_by_id[uid].full_name.casefold()),
+    )
+
+    rows: list[list[Any]] = [header]
+    for uid in ordered_member_ids:
+        member = members_by_id[uid]
+        rows.append(
+            [
+                safe_sheet_text(member.full_name),
+                safe_sheet_text(member.email),
+                "Ativo" if member.is_active else "Inativo",
+                round(float(totals_by_member[uid]), 2),
+                counts_by_member[uid],
+                *[
+                    round(float(by_category[uid][cat]), 2)
+                    for cat, _ in CATEGORY_COLUMNS
+                ],
+            ]
+        )
+
+    last_row = 1 + len(ordered_member_ids)
+    rows.append(
+        [
+            "TOTAL GERAL",
+            "",
+            "",
+            f"=SUM(D2:D{last_row})",
+            f"=SUM(E2:E{last_row})",
+            *[
+                f"=SUM({col_letter(6 + idx)}2:{col_letter(6 + idx)}{last_row})"
+                for idx in range(len(CATEGORY_COLUMNS))
+            ],
+        ]
+    )
+    return rows
+
+
+@dataclass
+class ExtensionHoursSheetsPushResult:
+    members_count: int
+    entries_count: int
+    rows_written: int
+    main_tab_name: str
+    summary_tab_name: str
+    service_account_email: str
+    last_synced_at: datetime
+
+
+@asynccontextmanager
+async def _http_session(
+    client: httpx.AsyncClient | None,
+    timeout: float,
+) -> AsyncIterator[httpx.AsyncClient]:
+    if client is not None:
+        yield client
+        return
+    async with httpx.AsyncClient(timeout=timeout) as http:
+        yield http
+
+
+async def _ensure_tabs_exist(
+    http: httpx.AsyncClient,
+    *,
+    spreadsheet_id: str,
+    required_tabs: list[str],
+    headers: dict[str, str],
+    sa_email: str,
+    fallback_tab: str,
+) -> None:
+    meta_url = (
+        f"https://sheets.googleapis.com/v4/spreadsheets/{spreadsheet_id}"
+        "?fields=sheets.properties.title"
+    )
+    try:
+        meta_resp = await http.get(meta_url, headers=headers)
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Falha de rede ao consultar abas da planilha no Google Sheets.",
+        ) from exc
+
+    if meta_resp.status_code >= 400:
+        raise _translate_google_error(meta_resp, sa_email=sa_email, tab=fallback_tab)
+
+    existing_titles = {
+        str(sheet.get("properties", {}).get("title", "")).strip()
+        for sheet in meta_resp.json().get("sheets", [])
+    }
+    missing = [tab for tab in required_tabs if tab not in existing_titles]
+    if not missing:
+        return
+
+    batch_url = f"https://sheets.googleapis.com/v4/spreadsheets/{spreadsheet_id}:batchUpdate"
+    try:
+        batch_resp = await http.post(
+            batch_url,
+            headers=headers,
+            json={"requests": [{"addSheet": {"properties": {"title": tab}}} for tab in missing]},
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Falha de rede ao criar aba na planilha do Google Sheets.",
+        ) from exc
+
+    if batch_resp.status_code >= 400:
+        raise _translate_google_error(batch_resp, sa_email=sa_email, tab=missing[0])
+
+
+async def push_extension_hours_to_google_sheets(
+    db: AsyncSession,
+    edition: Edition,
+    settings: Settings,
+    *,
+    timeout: float = 15.0,
+    client: httpx.AsyncClient | None = None,
+) -> ExtensionHoursSheetsPushResult:
+    """Limpa e reescreve as duas abas da planilha espelho de horas da edição."""
+    spreadsheet_id = (edition.hours_sheets_spreadsheet_id or "").strip()
+    if not spreadsheet_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Vincule primeiro a planilha do Google Sheets desta edição.",
+        )
+
+    entries = list(
+        (
+            await db.execute(
+                select(ExtensionHourLog)
+                .options(
+                    selectinload(ExtensionHourLog.member),
+                    selectinload(ExtensionHourLog.task),
+                    selectinload(ExtensionHourLog.edition),
+                )
+                .where(ExtensionHourLog.edition_id == edition.id)
+                .order_by(ExtensionHourLog.activity_date.asc(), ExtensionHourLog.created_at.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    main_tab, summary_tab = resolve_hours_tabs(edition.hours_sheets_tab_name)
+    columns_rows, members_count = build_extension_hours_columns_table(entries)
+    summary_rows = build_extension_hours_summary_table(entries)
+
+    token, sa_email = await get_sheets_access_token(settings)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    async with _http_session(client, timeout) as http:
+        await _ensure_tabs_exist(
+            http,
+            spreadsheet_id=spreadsheet_id,
+            required_tabs=[main_tab, summary_tab],
+            headers=headers,
+            sa_email=sa_email,
+            fallback_tab=main_tab,
+        )
+
+        for tab_name, values in ((main_tab, columns_rows), (summary_tab, summary_rows)):
+            clear_url = (
+                f"https://sheets.googleapis.com/v4/spreadsheets/{spreadsheet_id}/values/"
+                f"{_sheet_range(tab_name, 'A1:ZZ')}:clear"
+            )
+            put_url = (
+                f"https://sheets.googleapis.com/v4/spreadsheets/{spreadsheet_id}/values/"
+                f"{_sheet_range(tab_name, 'A1')}?valueInputOption=USER_ENTERED"
+            )
+            try:
+                clear_resp = await http.post(clear_url, headers=headers, json={})
+                if clear_resp.status_code >= 400:
+                    raise _translate_google_error(clear_resp, sa_email=sa_email, tab=tab_name)
+                put_resp = await http.put(put_url, headers=headers, json={"values": values})
+            except httpx.HTTPError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="Falha de rede ao enviar horas ao Google Sheets.",
+                ) from exc
+
+            if put_resp.status_code >= 400:
+                raise _translate_google_error(put_resp, sa_email=sa_email, tab=tab_name)
+
+    synced_at = utc_now()
+    edition.hours_last_synced_at = synced_at
+    return ExtensionHoursSheetsPushResult(
+        members_count=members_count,
+        entries_count=len(entries),
+        rows_written=len(columns_rows) + len(summary_rows),
+        main_tab_name=main_tab,
+        summary_tab_name=summary_tab,
+        service_account_email=sa_email,
+        last_synced_at=synced_at,
+    )
+
+
+async def try_auto_sync_extension_hours(
+    db: AsyncSession,
+    edition: Edition,
+    settings: Settings,
+    *,
+    actor_id: UUID | None,
+    client: httpx.AsyncClient | None = None,
+) -> bool:
+    """Dispara espelhamento automático sem falhar a gravação principal no banco."""
+    if not edition.hours_sheets_spreadsheet_id or not settings.google_sheets_enabled:
+        return False
+    try:
+        result = await push_extension_hours_to_google_sheets(
+            db, edition, settings, timeout=8.0, client=client
+        )
+        await record_audit(
+            db,
+            actor_id=actor_id,
+            channel="sync",
+            action="extension_hours.sheets_auto_pushed",
+            target=str(edition.id),
+            metadata={
+                "edition_code": edition.code,
+                "members_count": result.members_count,
+                "entries_count": result.entries_count,
+                "main_tab": result.main_tab_name,
+                "summary_tab": result.summary_tab_name,
+            },
+        )
+        await db.commit()
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "Falha no auto-sync de horas de extensão para Google Sheets (edition=%s): %s",
+            edition.code,
+            exc,
+        )
+        await db.rollback()
+        return False
