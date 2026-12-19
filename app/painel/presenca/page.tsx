@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function PainelPresencaPage() {
   return (
     <>
-      <main id="conteudo-principal" className="flex-1 bg-background text-text">
+      <main id="conteudo-principal" className="flex-1 bg-surface text-text">
         <Suspense
           fallback={
             <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">

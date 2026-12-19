@@ -171,13 +171,13 @@ export default function CandidateSelectionView({
                       key={mod}
                       type="button"
                       onClick={() => setModality(mod)}
-                      className={`rounded-tr-[1.25rem] border p-4 text-left transition-colors ${
+                      className={`font-display rounded-tr-[1.25rem] border p-4 text-left transition-colors ${
                         selected
                           ? "border-primary bg-primary/12 text-secondary"
                           : "border-secondary/15 bg-surface text-text hover:border-secondary"
                       }`}
                     >
-                      <span className="block font-display text-base font-bold text-secondary">
+                      <span className="block font-display text-base font-semibold text-secondary">
                         {MODALITY_LABELS[mod]}
                       </span>
                       <span className="mt-1 block text-sm text-text">
@@ -204,7 +204,7 @@ export default function CandidateSelectionView({
                     id="first-choice"
                     value={firstChoiceId}
                     onChange={(event) => setFirstChoiceId(event.target.value)}
-                    className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3 py-2.5 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2.5 text-sm text-text focus:border-secondary"
                   >
                     {extensivoCourses.map((course) => (
                       <option key={course.id} value={course.id}>
@@ -225,7 +225,7 @@ export default function CandidateSelectionView({
                     id="second-choice"
                     value={secondChoiceId}
                     onChange={(event) => setSecondChoiceId(event.target.value)}
-                    className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3 py-2.5 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2.5 text-sm text-text focus:border-secondary"
                   >
                     {extensivoCourses.map((course) => (
                       <option key={course.id} value={course.id}>
@@ -273,7 +273,7 @@ export default function CandidateSelectionView({
                       setPreviousEditionNote(event.target.value)
                     }
                     placeholder="Ex.: Ciclo 2026.2 — Álgebra"
-                    className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3.5 py-2 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2 text-sm text-text focus:border-secondary"
                   />
                 </div>
               )}
@@ -296,7 +296,7 @@ export default function CandidateSelectionView({
                   value={schoolName}
                   onChange={(event) => setSchoolName(event.target.value)}
                   placeholder="Ex.: Colégio Estadual / CAp / Instituto Federal"
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2.5 text-sm text-text focus:border-secondary"
                 />
               </div>
 
@@ -313,7 +313,7 @@ export default function CandidateSelectionView({
                   onChange={(event) =>
                     setSchoolType(event.target.value as SchoolType)
                   }
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2.5 text-sm text-text"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2.5 text-sm text-text focus:border-secondary"
                 >
                   {(["publica", "privada"] as SchoolType[]).map((type) => (
                     <option key={type} value={type}>
@@ -336,7 +336,7 @@ export default function CandidateSelectionView({
                   onChange={(event) =>
                     setGradeLevel(event.target.value as GradeLevel)
                   }
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2.5 text-sm text-text"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2.5 text-sm text-text focus:border-secondary"
                 >
                   {(["9_ef", "1_em", "2_em", "3_em"] as GradeLevel[]).map(
                     (grade) => (
@@ -361,7 +361,7 @@ export default function CandidateSelectionView({
                   required
                   value={birthDate}
                   onChange={(event) => setBirthDate(event.target.value)}
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2.5 text-sm text-text focus:border-secondary"
                 />
               </div>
             </div>
@@ -388,7 +388,7 @@ export default function CandidateSelectionView({
                     value={guardianName}
                     onChange={(event) => setGuardianName(event.target.value)}
                     placeholder="Nome completo"
-                    className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3.5 py-2 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2 text-sm text-text focus:border-secondary"
                   />
                 </div>
                 <div>
@@ -405,7 +405,7 @@ export default function CandidateSelectionView({
                     value={guardianEmail}
                     onChange={(event) => setGuardianEmail(event.target.value)}
                     placeholder="responsavel@exemplo.org"
-                    className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3.5 py-2 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2 text-sm text-text focus:border-secondary"
                   />
                 </div>
               </div>
@@ -435,17 +435,17 @@ export default function CandidateSelectionView({
       <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-secondary/15 pb-5">
           <div>
-            <p className="text-sm text-secondary">
-              Sua inscrição · Chamada {selection.edition.code}
-            </p>
-            <h2 className="mt-1 font-display text-2xl font-semibold text-text">
+            <h2 className="font-display text-2xl font-semibold text-text">
               {MODALITY_LABELS[application.modality]}
               {application.is_returning_student ? " · Reingresso" : ""}
             </h2>
+            <p className="mt-1 text-sm text-secondary">
+              Sua inscrição, Chamada {selection.edition.code}
+            </p>
           </div>
 
           <span
-            className={`inline-flex rounded-full border px-3.5 py-1 text-sm font-semibold ${statusMeta.badgeClass}`}
+            className={`inline-flex rounded-tl-[0.6rem] border px-3.5 py-1 text-sm font-medium ${statusMeta.badgeClass}`}
           >
             {statusMeta.label}
           </span>
@@ -504,7 +504,7 @@ export default function CandidateSelectionView({
         {canAccessEnrollment && (
           <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-tr-[1.25rem] border border-computacao/40 bg-computacao/12 p-4">
             <div>
-              <p className="font-display text-sm font-bold text-secondary">
+              <p className="font-display text-sm font-semibold text-secondary">
                 {application.status === "matriculado"
                   ? "Matrícula confirmada!"
                   : "Você foi convocado(a)!"}

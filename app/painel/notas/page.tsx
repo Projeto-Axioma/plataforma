@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default function PainelNotasPage() {
   return (
     <>
-      <main id="conteudo-principal" className="flex-1 bg-background text-text">
+      <main id="conteudo-principal" className="flex-1 bg-surface text-text">
         <GradesWorkspace />
       </main>
       <Footer />

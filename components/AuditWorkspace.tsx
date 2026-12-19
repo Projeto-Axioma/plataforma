@@ -78,7 +78,7 @@ function AuditLogsContent() {
       >
         <div className="grid gap-4 sm:grid-cols-12 sm:items-end">
           <label className="space-y-1.5 sm:col-span-4">
-            <span className="block text-xs font-semibold text-secondary">
+            <span className="block text-sm font-semibold text-secondary">
               Canal de origem
             </span>
             <select
@@ -99,7 +99,7 @@ function AuditLogsContent() {
           </label>
 
           <label className="space-y-1.5 sm:col-span-5">
-            <span className="block text-xs font-semibold text-secondary">
+            <span className="block text-sm font-semibold text-secondary">
               Filtrar por ação (ex.: analytics, selection, academic)
             </span>
             <input
@@ -114,7 +114,7 @@ function AuditLogsContent() {
           <div className="flex flex-wrap gap-2 sm:col-span-3 sm:justify-end">
             <button
               type="submit"
-              className="rounded-tl-[0.95rem] bg-secondary px-4 py-2 text-sm font-display font-medium text-white hover:bg-text"
+              className="rounded-tl-[0.95rem] bg-secondary px-4 py-2 text-sm font-display font-medium text-white hover:bg-text transition-colors"
             >
               Filtrar
             </button>
@@ -126,7 +126,7 @@ function AuditLogsContent() {
                 setAppliedAction("");
                 setOffset(0);
               }}
-              className="rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-3 py-2 text-sm font-medium text-secondary hover:text-text"
+              className="font-display rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-3 py-2 text-sm font-medium text-secondary hover:text-text transition-colors"
             >
               Limpar
             </button>
@@ -141,7 +141,7 @@ function AuditLogsContent() {
       ) : null}
 
       <div className="overflow-hidden rounded-tr-[2rem] border border-secondary/15 bg-background">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-secondary/15 px-5 py-4 text-xs text-secondary">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-secondary/15 px-5 py-4 text-sm text-secondary">
           <span>
             {loading
               ? "Carregando eventos..."
@@ -152,7 +152,7 @@ function AuditLogsContent() {
               type="button"
               disabled={offset === 0 || loading}
               onClick={() => setOffset(Math.max(offset - PAGE_SIZE, 0))}
-              className="rounded-tr-[0.75rem] border border-secondary/20 bg-surface px-3 py-1 font-medium text-text disabled:opacity-45"
+              className="font-display rounded-tr-[0.75rem] border border-secondary/20 bg-surface px-3 py-1 font-medium text-text disabled:opacity-45 transition-colors"
             >
               Anterior
             </button>
@@ -160,7 +160,7 @@ function AuditLogsContent() {
               type="button"
               disabled={!data || offset + PAGE_SIZE >= data.total || loading}
               onClick={() => setOffset(offset + PAGE_SIZE)}
-              className="rounded-tr-[0.75rem] border border-secondary/20 bg-surface px-3 py-1 font-medium text-text disabled:opacity-45"
+              className="font-display rounded-tr-[0.75rem] border border-secondary/20 bg-surface px-3 py-1 font-medium text-text disabled:opacity-45 transition-colors"
             >
               Próxima
             </button>
@@ -170,7 +170,7 @@ function AuditLogsContent() {
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-secondary/15 bg-surface/70 text-xs font-semibold text-secondary">
+              <tr className="border-b border-secondary/15 bg-surface/70 text-sm font-semibold text-secondary">
                 <th className="px-4 py-3">Data / Hora</th>
                 <th className="px-4 py-3">Canal</th>
                 <th className="px-4 py-3">Ação</th>
@@ -199,24 +199,24 @@ function AuditLogsContent() {
                 return (
                   <Fragment key={item.id}>
                     <tr className="hover:bg-surface/40">
-                      <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-secondary">
+                      <td className="whitespace-nowrap px-4 py-3 text-sm tabular-nums text-secondary">
                         {formatTimestampBr(item.created_at)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
-                        <span className="rounded-full bg-surface px-2.5 py-0.5 font-mono text-xs text-text">
+                        <span className="rounded-tl-[0.6rem] bg-surface px-2.5 py-0.5 text-sm text-text">
                           {item.channel}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs font-semibold text-text">
+                      <td className="px-4 py-3 font-mono text-sm font-semibold text-text">
                         {item.action}
                       </td>
-                      <td className="px-4 py-3 text-xs">
+                      <td className="px-4 py-3 text-sm">
                         {item.actor_name ? (
                           <div>
                             <p className="font-medium text-text">
                               {item.actor_name}
                             </p>
-                            <p className="text-[11px] text-secondary">
+                            <p className="text-sm text-secondary">
                               {item.actor_email ?? ""}
                               {item.actor_role
                                 ? ` · ${ROLE_LABELS[item.actor_role]}`
@@ -227,7 +227,7 @@ function AuditLogsContent() {
                           <span className="text-secondary">Sistema</span>
                         )}
                       </td>
-                      <td className="max-w-[14rem] truncate px-4 py-3 font-mono text-xs text-secondary">
+                      <td className="max-w-[14rem] truncate px-4 py-3 font-mono text-sm text-secondary">
                         {item.target ?? "—"}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right">
@@ -237,19 +237,19 @@ function AuditLogsContent() {
                             onClick={() =>
                               setExpandedId(isExpanded ? null : item.id)
                             }
-                            className="rounded-tr-[0.65rem] border border-secondary/20 bg-surface px-2.5 py-1 text-xs font-medium text-secondary hover:text-text"
+                            className="font-display rounded-tr-[0.65rem] border border-secondary/20 bg-surface px-2.5 py-1 text-sm font-medium text-secondary hover:text-text transition-colors"
                           >
                             {isExpanded ? "Ocultar" : "Ver JSON"}
                           </button>
                         ) : (
-                          <span className="text-xs text-secondary">—</span>
+                          <span className="text-sm text-secondary">—</span>
                         )}
                       </td>
                     </tr>
                     {isExpanded && hasMetadata ? (
                       <tr className="bg-surface/70">
                         <td colSpan={6} className="px-4 py-3">
-                          <pre className="overflow-x-auto rounded-lg border border-secondary/15 bg-background p-3 font-mono text-xs text-text">
+                          <pre className="overflow-x-auto rounded-tr-[0.95rem] border border-secondary/15 bg-surface p-3 font-mono text-sm text-text">
                             {JSON.stringify(item.metadata_json, null, 2)}
                           </pre>
                         </td>
@@ -310,7 +310,7 @@ export default function AuditWorkspace() {
     <PortalRoleGate
       allowedRoles={["ADM"]}
       loadingLabel="Carregando auditoria e chaves MCP..."
-      eyebrow="Fase 3 · Blocos 3B e 3C · Rastreabilidade"
+      friso={2}
       title="Auditoria e Chaves MCP"
       subtitle="Registro cronológico das operações críticas na plataforma (web, MCP e sincronização) e gestão das chaves pessoais revogáveis da equipe."
       deniedHeading="Apenas a administração (ADM) acessa a Trilha de Auditoria"

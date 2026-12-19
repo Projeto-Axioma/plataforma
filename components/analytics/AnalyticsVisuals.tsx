@@ -49,12 +49,9 @@ export function GradeHistogramPanel({
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-secondary">
-            Painel 1 · Desempenho Acadêmico
-          </p>
           <h2
             id="titulo-histograma-notas"
-            className="mt-1 font-display text-2xl font-semibold text-text"
+            className="font-display text-2xl font-semibold text-text"
           >
             Distribuição de notas (0 a 10)
           </h2>
@@ -65,19 +62,19 @@ export function GradeHistogramPanel({
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-tr-[1rem] border border-secondary/15 bg-surface px-3 py-2">
-            <p className="text-[11px] font-semibold text-secondary">Média</p>
+            <p className="text-sm font-semibold text-secondary">Média</p>
             <p className="mt-0.5 font-display text-lg font-semibold tabular-nums text-text">
               {formatNumber(grades.mean, 2)}
             </p>
           </div>
           <div className="rounded-tr-[1rem] border border-secondary/15 bg-surface px-3 py-2">
-            <p className="text-[11px] font-semibold text-secondary">Mediana</p>
+            <p className="text-sm font-semibold text-secondary">Mediana</p>
             <p className="mt-0.5 font-display text-lg font-semibold tabular-nums text-text">
               {formatNumber(grades.median, 2)}
             </p>
           </div>
           <div className="rounded-tr-[1rem] border border-secondary/15 bg-surface px-3 py-2">
-            <p className="text-[11px] font-semibold text-secondary">
+            <p className="text-sm font-semibold text-secondary">
               Desvio-padrão
             </p>
             <p className="mt-0.5 font-display text-lg font-semibold tabular-nums text-text">
@@ -85,7 +82,7 @@ export function GradeHistogramPanel({
             </p>
           </div>
           <div className="rounded-tr-[1rem] border border-secondary/15 bg-surface px-3 py-2">
-            <p className="text-[11px] font-semibold text-secondary">Amostra</p>
+            <p className="text-sm font-semibold text-secondary">Amostra</p>
             <p className="mt-0.5 font-display text-lg font-semibold tabular-nums text-text">
               {grades.sample_size}
             </p>
@@ -129,7 +126,7 @@ export function GradeHistogramPanel({
                   role="listitem"
                   className="flex flex-col items-center gap-2"
                 >
-                  <p className="text-center text-xs font-medium tabular-nums text-secondary">
+                  <p className="text-center text-sm font-medium tabular-nums text-secondary">
                     <span className="font-semibold text-text">
                       {bucket.count}
                     </span>{" "}
@@ -137,14 +134,14 @@ export function GradeHistogramPanel({
                       ({formatNumber(bucket.pct, 1)}%)
                     </span>
                   </p>
-                  <div className="flex h-40 w-full items-end rounded-t-lg border-b border-secondary/20 bg-background/60 px-1.5 sm:px-3">
+                  <div className="flex h-40 w-full items-end rounded-tr-[0.95rem] border-b border-secondary/20 bg-background/60 px-1.5 sm:px-3">
                     <div
-                      className={`w-full rounded-t-[0.65rem] transition-all duration-300 ${BUCKET_TONES[idx] ?? "bg-secondary"}`}
+                      className={`w-full rounded-tr-[0.65rem] ${BUCKET_TONES[idx] ?? "bg-secondary"}`}
                       style={{ height: `${barPct}%` }}
                       aria-label={`Faixa ${bucket.label}: ${bucket.count} alunos (${formatNumber(bucket.pct, 1)}%)`}
                     />
                   </div>
-                  <span className="font-display text-xs font-semibold tabular-nums text-text sm:text-sm">
+                  <span className="font-display text-sm font-semibold tabular-nums text-text sm:text-sm">
                     {bucket.label}
                   </span>
                 </div>
@@ -169,12 +166,9 @@ export function AttendanceEvolutionPanelView({
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-secondary">
-            Painel 2 · Permanência nos Sábados
-          </p>
           <h2
             id="titulo-evolucao-frequencia"
-            className="mt-1 font-display text-2xl font-semibold text-text"
+            className="font-display text-2xl font-semibold text-text"
           >
             Evolução de frequência e retenção por turma
           </h2>
@@ -186,13 +180,13 @@ export function AttendanceEvolutionPanelView({
 
         <div className="flex flex-wrap gap-3">
           <div className="rounded-tr-[1rem] border border-secondary/15 bg-surface px-3 py-2">
-            <p className="text-[11px] font-semibold text-secondary">Encontros</p>
+            <p className="text-sm font-semibold text-secondary">Encontros</p>
             <p className="mt-0.5 font-display text-lg font-semibold tabular-nums text-text">
               {attendance.sessions_held}
             </p>
           </div>
           <div className="rounded-tr-[1rem] border border-primary/35 bg-primary/10 px-3 py-2">
-            <p className="text-[11px] font-semibold text-primary">
+            <p className="text-sm font-semibold text-secondary">
               Aptos (≥ 75%)
             </p>
             <p className="mt-0.5 font-display text-lg font-semibold tabular-nums text-text">
@@ -200,7 +194,7 @@ export function AttendanceEvolutionPanelView({
             </p>
           </div>
           <div className="rounded-tr-[1rem] border border-fisica/35 bg-fisica/10 px-3 py-2">
-            <p className="text-[11px] font-semibold text-fisica">
+            <p className="text-sm font-semibold text-fisica">
               Alertas (&lt; 75%)
             </p>
             <p className="mt-0.5 font-display text-lg font-semibold tabular-nums text-text">
@@ -216,7 +210,7 @@ export function AttendanceEvolutionPanelView({
             <h3 className="font-display text-base font-semibold text-text">
               Sábado a sábado
             </h3>
-            <span className="text-xs font-medium text-secondary">
+            <span className="text-sm font-medium text-secondary">
               Linha tracejada = {formatNumber(attendance.threshold_pct, 0)}%
             </span>
           </div>
@@ -235,7 +229,7 @@ export function AttendanceEvolutionPanelView({
                     key={`${pt.course_id}-${pt.session_date}-${idx}`}
                     className="space-y-1"
                   >
-                    <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center justify-between gap-2 text-sm">
                       <span className="truncate font-medium text-text">
                         <span className="font-semibold tabular-nums">
                           {formatDateBr(pt.session_date)}
@@ -247,16 +241,16 @@ export function AttendanceEvolutionPanelView({
                         ·{" "}
                         <strong
                           className={
-                            belowThreshold ? "text-fisica" : "text-primary"
+                            belowThreshold ? "text-fisica" : "text-secondary"
                           }
                         >
                           {formatNumber(pt.attendance_pct, 1)}%
                         </strong>
                       </span>
                     </div>
-                    <div className="relative h-3 w-full overflow-hidden rounded-full bg-background">
+                    <div className="relative h-3 w-full overflow-hidden bg-background">
                       <div
-                        className={`h-full rounded-full transition-all duration-300 ${belowThreshold ? "bg-fisica" : "bg-primary"}`}
+                        className={`h-full ${belowThreshold ? "bg-fisica" : "bg-primary"}`}
                         style={{
                           width: `${Math.min(Math.max(pt.attendance_pct, 0), 100)}%`,
                         }}
@@ -299,7 +293,7 @@ export function AttendanceEvolutionPanelView({
                         <p className="font-display text-sm font-semibold text-text">
                           {course.course_name}
                         </p>
-                        <p className="text-xs text-secondary">
+                        <p className="text-sm text-secondary">
                           {course.modality === "extensivo"
                             ? "Curso longo"
                             : "Minicurso"}{" "}
@@ -309,19 +303,19 @@ export function AttendanceEvolutionPanelView({
                       </div>
                       <div className="text-right tabular-nums">
                         <p
-                          className={`font-display text-base font-semibold ${belowThreshold ? "text-fisica" : "text-primary"}`}
+                          className={`font-display text-base font-semibold ${belowThreshold ? "text-fisica" : "text-secondary"}`}
                         >
                           {formatNumber(course.attendance_rate_pct, 1)}%
                         </p>
-                        <p className="text-[11px] text-secondary">
+                        <p className="text-sm text-secondary">
                           {course.eligible_count} apto(s) ·{" "}
                           {course.dropout_alert_count} alerta(s)
                         </p>
                       </div>
                     </div>
-                    <div className="relative mt-2.5 h-2 w-full overflow-hidden rounded-full bg-surface">
+                    <div className="relative mt-2.5 h-2 w-full overflow-hidden bg-surface">
                       <div
-                        className={`h-full rounded-full ${belowThreshold ? "bg-fisica" : "bg-computacao"}`}
+                        className={`h-full ${belowThreshold ? "bg-fisica" : "bg-computacao"}`}
                         style={{
                           width: `${Math.min(Math.max(course.attendance_rate_pct, 0), 100)}%`,
                         }}
@@ -358,15 +352,15 @@ function DemographicGroup({
       <div className="mt-3 space-y-2.5">
         {slices.map((slice) => (
           <div key={slice.key} className="space-y-1">
-            <div className="flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center justify-between gap-2 text-sm">
               <span className="text-secondary">{slice.label}</span>
               <span className="font-semibold tabular-nums text-text">
                 {slice.count} ({formatNumber(slice.pct, 1)}%)
               </span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-surface">
+            <div className="h-2 w-full overflow-hidden bg-surface">
               <div
-                className={`h-full rounded-full transition-all duration-300 ${barColorClass}`}
+                className={`h-full ${barColorClass}`}
                 style={{ width: `${Math.min(Math.max(slice.pct, 0), 100)}%` }}
               />
             </div>
@@ -387,12 +381,9 @@ export function FunnelAndDemographicsPanelView({
       aria-labelledby="titulo-funil-demografia"
       className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-8"
     >
-      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-secondary">
-        Painel 3 · Conversão e Perfil Estudantil
-      </p>
       <h2
         id="titulo-funil-demografia"
-        className="mt-1 font-display text-2xl font-semibold text-text"
+        className="font-display text-2xl font-semibold text-text"
       >
         Funil de seleção até certificação e demografia
       </h2>
@@ -415,9 +406,9 @@ export function FunnelAndDemographicsPanelView({
                     {formatNumber(stage.pct_of_applicants, 1)}%)
                   </span>
                 </div>
-                <div className="h-3.5 w-full overflow-hidden rounded-full bg-background">
+                <div className="h-3.5 w-full overflow-hidden bg-background">
                   <div
-                    className={`h-full rounded-full transition-all duration-300 ${FUNNEL_TONES[idx] ?? "bg-secondary"}`}
+                    className={`h-full ${FUNNEL_TONES[idx] ?? "bg-secondary"}`}
                     style={{
                       width: `${Math.min(Math.max(stage.pct_of_applicants, 0), 100)}%`,
                     }}
@@ -467,12 +458,9 @@ export function ExtensionHoursPanelView({
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-secondary">
-            Painel 4 · Prestação de Contas CIE
-          </p>
           <h2
             id="titulo-horas-extensao"
-            className="mt-1 font-display text-2xl font-semibold text-text"
+            className="font-display text-2xl font-semibold text-text"
           >
             Horas de extensão por membro e categoria
           </h2>
@@ -484,7 +472,7 @@ export function ExtensionHoursPanelView({
 
         <div className="flex flex-wrap gap-3">
           <div className="rounded-tr-[1rem] border border-secondary/15 bg-surface px-3 py-2">
-            <p className="text-[11px] font-semibold text-secondary">
+            <p className="text-sm font-semibold text-secondary">
               Total acumulado
             </p>
             <p className="mt-0.5 font-display text-lg font-semibold tabular-nums text-text">
@@ -492,7 +480,7 @@ export function ExtensionHoursPanelView({
             </p>
           </div>
           <div className="rounded-tr-[1rem] border border-secondary/15 bg-surface px-3 py-2">
-            <p className="text-[11px] font-semibold text-secondary">
+            <p className="text-sm font-semibold text-secondary">
               Lançamentos
             </p>
             <p className="mt-0.5 font-display text-lg font-semibold tabular-nums text-text">
@@ -500,7 +488,7 @@ export function ExtensionHoursPanelView({
             </p>
           </div>
           <div className="rounded-tr-[1rem] border border-secondary/15 bg-surface px-3 py-2">
-            <p className="text-[11px] font-semibold text-secondary">
+            <p className="text-sm font-semibold text-secondary">
               Membros ativos
             </p>
             <p className="mt-0.5 font-display text-lg font-semibold tabular-nums text-text">
@@ -518,7 +506,7 @@ export function ExtensionHoursPanelView({
           <div className="space-y-3">
             {extensionHours.by_category.map((cat) => (
               <div key={cat.category} className="space-y-1">
-                <div className="flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center justify-between gap-2 text-sm">
                   <span className="font-medium text-text">{cat.label}</span>
                   <span className="tabular-nums text-secondary">
                     <strong className="text-text">
@@ -527,9 +515,9 @@ export function ExtensionHoursPanelView({
                     ({formatNumber(cat.pct, 1)}% · {cat.logs_count} reg.)
                   </span>
                 </div>
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-background">
+                <div className="h-2.5 w-full overflow-hidden bg-background">
                   <div
-                    className="h-full rounded-full bg-computacao transition-all duration-300"
+                    className="h-full bg-computacao"
                     style={{
                       width: `${Math.min(Math.max(cat.pct, 0), 100)}%`,
                     }}
@@ -554,11 +542,11 @@ export function ExtensionHoursPanelView({
                 const widthPct = (member.total_hours / maxMemberHours) * 100;
                 return (
                   <div key={member.member_user_id} className="space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                       <span className="flex items-center gap-2 font-medium text-text">
                         <span>{member.member_name}</span>
                         {!member.is_active ? (
-                          <span className="rounded-full border border-fisica/35 bg-fisica/10 px-2 py-0.5 text-[10px] font-semibold text-fisica">
+                          <span className="rounded-tl-[0.6rem] border border-fisica/35 bg-fisica/10 px-2 py-0.5 text-sm font-medium text-fisica">
                             Inativo
                           </span>
                         ) : null}
@@ -570,9 +558,9 @@ export function ExtensionHoursPanelView({
                         · {member.logs_count} reg.
                       </span>
                     </div>
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-background">
+                    <div className="h-2.5 w-full overflow-hidden bg-background">
                       <div
-                        className={`h-full rounded-full transition-all duration-300 ${member.is_active ? "bg-primary" : "bg-secondary/60"}`}
+                        className={`h-full ${member.is_active ? "bg-primary" : "bg-secondary/60"}`}
                         style={{
                           width: `${Math.min(Math.max(widthPct, 0), 100)}%`,
                         }}
@@ -610,12 +598,9 @@ export function EditionsComparisonPanelView({
       aria-labelledby="titulo-comparacao-edicoes"
       className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-8"
     >
-      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-secondary">
-        Painel 5 · Série Histórica
-      </p>
       <h2
         id="titulo-comparacao-edicoes"
-        className="mt-1 font-display text-2xl font-semibold text-text"
+        className="font-display text-2xl font-semibold text-text"
       >
         Comparação entre edições do Projeto Axioma
       </h2>
@@ -645,18 +630,18 @@ export function EditionsComparisonPanelView({
                     <h3 className="font-display text-lg font-semibold text-text">
                       {ed.code} · {ed.title}
                     </h3>
-                    <p className="text-xs text-secondary">
+                    <p className="text-sm text-secondary">
                       Status: {ed.status}
                     </p>
                   </div>
                   {isSelected ? (
-                    <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                    <span className="rounded-tl-[0.6rem] bg-primary/15 px-2.5 py-0.5 text-sm font-medium text-secondary">
                       Em análise
                     </span>
                   ) : null}
                 </div>
 
-                <div className="mt-4 space-y-3 text-xs">
+                <div className="mt-4 space-y-3 text-sm">
                   <div className="space-y-1">
                     <div className="flex justify-between tabular-nums">
                       <span className="text-secondary">
@@ -666,9 +651,9 @@ export function EditionsComparisonPanelView({
                         {ed.applicants_count} / {ed.enrolled_count}
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-background">
+                    <div className="h-2 w-full overflow-hidden bg-background">
                       <div
-                        className="h-full rounded-full bg-matematica"
+                        className="h-full bg-matematica"
                         style={{
                           width: `${Math.min(Math.max(applicantsPct, 0), 100)}%`,
                         }}
@@ -686,9 +671,9 @@ export function EditionsComparisonPanelView({
                         %)
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-background">
+                    <div className="h-2 w-full overflow-hidden bg-background">
                       <div
-                        className="h-full rounded-full bg-primary"
+                        className="h-full bg-primary"
                         style={{
                           width: `${Math.min(Math.max(ed.retention_pct, 0), 100)}%`,
                         }}
@@ -706,9 +691,9 @@ export function EditionsComparisonPanelView({
                         {formatNumber(ed.avg_grade, 2)}
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-background">
+                    <div className="h-2 w-full overflow-hidden bg-background">
                       <div
-                        className="h-full rounded-full bg-computacao"
+                        className="h-full bg-computacao"
                         style={{
                           width: `${Math.min(Math.max(hoursPct, 0), 100)}%`,
                         }}

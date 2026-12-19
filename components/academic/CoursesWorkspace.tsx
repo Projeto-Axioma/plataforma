@@ -125,7 +125,7 @@ function CoursesContent({ user }: { user: AuthUser }) {
       {feedback && (
         <div
           role="status"
-          className="rounded-xl border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
+          className="rounded-tr-[1.25rem] border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
         >
           {feedback}
         </div>
@@ -134,7 +134,7 @@ function CoursesContent({ user }: { user: AuthUser }) {
       {errorMessage && (
         <div
           role="alert"
-          className="rounded-xl border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
+          className="rounded-tr-[1.25rem] border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
         >
           {errorMessage}
         </div>
@@ -148,28 +148,28 @@ function CoursesContent({ user }: { user: AuthUser }) {
               key={course.id}
               type="button"
               onClick={() => handleSelectCourse(course.id)}
-              className={`rounded-2xl border p-5 text-left transition-colors ${
+              className={`font-display rounded-tr-[2rem] border p-5 text-left transition-colors ${
                 isSelected
-                  ? "border-primary bg-secondary text-white shadow-sm"
-                  : "border-secondary/15 bg-surface text-secondary hover:border-primary"
+                  ? "border-primary bg-secondary text-white"
+                  : "border-secondary/15 bg-surface text-secondary hover:border-secondary"
               }`}
             >
               <p
-                className={`font-mono text-[11px] uppercase tracking-wider ${
-                  isSelected ? "text-alternative" : "text-primary"
+                className={`text-sm ${
+                  isSelected ? "text-alternative" : "text-secondary"
                 }`}
               >
                 {MODALITY_LABELS[course.modality]}
               </p>
-              <h2 className="mt-1 font-display text-lg font-bold">
+              <h2 className="mt-1 font-display text-lg font-semibold">
                 {course.name}
               </h2>
               <p
-                className={`mt-2 font-mono text-xs ${
+                className={`mt-2 text-sm ${
                   isSelected ? "text-white/85" : "text-text/75"
                 }`}
               >
-                {course.enrolled_count} aluno(s) · {course.sessions_count} aula(s)
+                {course.enrolled_count} aluno(s), {course.sessions_count} aula(s)
               </p>
             </button>
           );
@@ -178,16 +178,16 @@ function CoursesContent({ user }: { user: AuthUser }) {
 
       {roster && (
         <div className="space-y-6">
-          <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm">
+          <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-secondary/15 pb-4">
               <div>
-                <p className="font-mono text-xs uppercase tracking-wider text-primary">
-                  Turma selecionada
-                </p>
-                <h2 className="mt-1 font-display text-2xl font-bold text-secondary">
+                <h2 className="font-display text-2xl font-semibold text-text">
                   {roster.course.name}
                 </h2>
-                <p className="mt-1 font-mono text-xs text-text/70">
+                <p className="mt-1 text-sm text-secondary">
+                  Turma selecionada
+                </p>
+                <p className="mt-1 text-sm text-text/70">
                   GitHub (Projeto-Axioma/aulas):{" "}
                   {roster.course.github_path ?? "Não vinculado"}
                 </p>
@@ -197,19 +197,19 @@ function CoursesContent({ user }: { user: AuthUser }) {
                 <div className="flex flex-wrap gap-2">
                   <Link
                     href="/painel/chamada"
-                    className="rounded-lg bg-secondary px-3.5 py-2 text-xs font-semibold text-white hover:bg-primary"
+                    className="font-display rounded-tl-[0.95rem] bg-secondary px-3.5 py-2 text-sm font-medium text-white hover:bg-text transition-colors"
                   >
                     Fazer chamada & QR
                   </Link>
                   <Link
                     href="/painel/notas"
-                    className="rounded-lg border border-secondary/20 bg-background px-3.5 py-2 text-xs font-semibold text-secondary hover:border-primary"
+                    className="font-display rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2 text-sm font-medium text-secondary hover:border-secondary transition-colors"
                   >
                     Notas & Sheets
                   </Link>
                   <Link
                     href="/painel/materiais"
-                    className="rounded-lg border border-secondary/20 bg-background px-3.5 py-2 text-xs font-semibold text-secondary hover:border-primary"
+                    className="font-display rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2 text-sm font-medium text-secondary hover:border-secondary transition-colors"
                   >
                     Materiais
                   </Link>
@@ -218,14 +218,14 @@ function CoursesContent({ user }: { user: AuthUser }) {
             </div>
 
             {roster.students.length === 0 ? (
-              <p className="mt-4 rounded-xl border border-secondary/10 bg-background p-5 text-sm text-text/75">
+              <p className="mt-4 rounded-tr-[1.25rem] border border-secondary/10 bg-surface p-5 text-sm text-text/75">
                 Ainda não há estudantes com matrícula confirmada nesta turma.
               </p>
             ) : (
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+                <table className="w-full min-w-[680px] border-collapse text-left text-sm">
                   <thead>
-                    <tr className="border-b border-secondary/15 font-mono uppercase tracking-wider text-secondary/75">
+                    <tr className="border-b border-secondary/15 text-secondary/75">
                       <th className="py-3 pr-4">Estudante</th>
                       <th className="py-3 pr-4">Presenças</th>
                       <th className="py-3 pr-4">Frequência</th>
@@ -239,7 +239,7 @@ function CoursesContent({ user }: { user: AuthUser }) {
                           <p className="font-semibold text-secondary">
                             {student.full_name}
                           </p>
-                          <p className="font-mono text-[11px] text-text/70">
+                          <p className="text-sm text-text/70">
                             {student.email}
                           </p>
                         </td>
@@ -247,13 +247,13 @@ function CoursesContent({ user }: { user: AuthUser }) {
                           {student.present_count}P · {student.justified_count}J ·{" "}
                           {student.absent_count}F (de {student.total_sessions})
                         </td>
-                        <td className="py-3 pr-4 font-mono font-bold text-secondary">
+                        <td className="py-3 pr-4 font-mono font-semibold text-secondary">
                           {student.frequency_pct.toFixed(1)}%
                         </td>
                         <td className="py-3">
                           <div className="flex flex-wrap gap-1.5">
                             <span
-                              className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold ${
+                              className={`rounded-tl-[0.6rem] border px-2.5 py-0.5 text-sm font-medium ${
                                 student.eligible_certificate
                                   ? "border-computacao/40 bg-computacao/15 text-secondary"
                                   : "border-fisica/35 bg-fisica/10 text-fisica"
@@ -264,7 +264,7 @@ function CoursesContent({ user }: { user: AuthUser }) {
                                 : "Abaixo de 75%"}
                             </span>
                             {student.dropout_alert && (
-                              <span className="rounded-full border border-dados bg-dados/25 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-secondary">
+                              <span className="rounded-tl-[0.6rem] border border-dados bg-dados/25 px-2.5 py-0.5 text-sm font-medium text-secondary">
                                 Alerta: 2 faltas seguidas
                               </span>
                             )}
@@ -281,20 +281,20 @@ function CoursesContent({ user }: { user: AuthUser }) {
           {!isSupervisor && (
             <form
               onSubmit={handleSaveConfig}
-              className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm"
+              className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="font-mono text-xs uppercase tracking-wider text-primary">
-                    Integração Google Sheets & GitHub
-                  </p>
-                  <h3 className="mt-1 font-display text-lg font-bold text-secondary">
+                  <h3 className="font-display text-lg font-semibold text-text">
                     Planilha-espelho de {roster.course.name}
                   </h3>
+                  <p className="mt-1 text-sm text-secondary">
+                    Integração Google Sheets & GitHub
+                  </p>
                 </div>
                 {sheetsStatus && (
                   <span
-                    className={`rounded-full border px-3 py-0.5 font-mono text-xs font-semibold ${
+                    className={`rounded-tl-[0.6rem] border px-3 py-0.5 text-sm font-medium ${
                       sheetsStatus.configured
                         ? "border-computacao/40 bg-computacao/15 text-secondary"
                         : "border-dados/45 bg-dados/15 text-secondary"
@@ -311,7 +311,7 @@ function CoursesContent({ user }: { user: AuthUser }) {
                 <div>
                   <label
                     htmlFor="sheets-id"
-                    className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+                    className="block text-sm font-semibold text-secondary/80"
                   >
                     ID ou URL da planilha do Google Sheets
                   </label>
@@ -321,14 +321,14 @@ function CoursesContent({ user }: { user: AuthUser }) {
                     value={sheetsIdInput}
                     onChange={(event) => setSheetsIdInput(event.target.value)}
                     placeholder="Cole a URL completa ou o ID da planilha"
-                    className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3.5 py-2 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2 text-sm text-text focus:border-secondary"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="sheets-tab"
-                    className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+                    className="block text-sm font-semibold text-secondary/80"
                   >
                     Nome da aba na planilha
                   </label>
@@ -338,7 +338,7 @@ function CoursesContent({ user }: { user: AuthUser }) {
                     value={sheetsTabInput}
                     onChange={(event) => setSheetsTabInput(event.target.value)}
                     placeholder="Axioma"
-                    className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3.5 py-2 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2 text-sm text-text focus:border-secondary"
                   />
                 </div>
 
@@ -346,7 +346,7 @@ function CoursesContent({ user }: { user: AuthUser }) {
                   <div className="sm:col-span-2">
                     <label
                       htmlFor="github-path"
-                      className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+                      className="block text-sm font-semibold text-secondary/80"
                     >
                       Caminho no repositório `Projeto-Axioma/aulas` (ADM)
                     </label>
@@ -358,7 +358,7 @@ function CoursesContent({ user }: { user: AuthUser }) {
                         setGithubPathInput(event.target.value)
                       }
                       placeholder="Ex.: Extensivos/Calculo-com-Probabilidade"
-                      className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3.5 py-2 text-sm text-text"
+                      className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2 text-sm text-text focus:border-secondary"
                     />
                   </div>
                 )}
@@ -367,7 +367,7 @@ function CoursesContent({ user }: { user: AuthUser }) {
               <button
                 type="submit"
                 disabled={savingConfig}
-                className="mt-4 rounded-lg bg-secondary px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary disabled:opacity-55"
+                className="font-display mt-4 rounded-tl-[0.95rem] bg-secondary px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-text disabled:opacity-55"
               >
                 {savingConfig ? "Salvando..." : "Salvar vínculo da turma"}
               </button>
@@ -383,7 +383,7 @@ export default function CoursesWorkspace() {
   return (
     <PortalSectionFrame
       allowedRoles={["ADM", "MEMBRO", "SUPERVISOR"]}
-      eyebrow="Bloco 2C · Turmas Ativas"
+      friso={1}
       title="Gestão de Turmas e Frequência"
       subtitle="Acompanhe os alunos matriculados, régua de 75%, alertas de evasão e vínculo com a planilha-espelho no Google Sheets."
     >

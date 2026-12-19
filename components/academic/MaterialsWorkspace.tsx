@@ -156,7 +156,7 @@ function MaterialsContent({ user }: { user: AuthUser }) {
 
   if (courses.length === 0) {
     return (
-      <section className="rounded-2xl border border-secondary/15 bg-surface p-6 text-sm text-text/75">
+      <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 text-sm text-text/75">
         Nenhuma turma ativa vinculada à sua conta no momento.
       </section>
     );
@@ -167,7 +167,7 @@ function MaterialsContent({ user }: { user: AuthUser }) {
       {feedback && (
         <div
           role="status"
-          className="rounded-xl border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
+          className="rounded-tr-[1.25rem] border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
         >
           {feedback}
         </div>
@@ -176,16 +176,16 @@ function MaterialsContent({ user }: { user: AuthUser }) {
       {errorMessage && (
         <div
           role="alert"
-          className="rounded-xl border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
+          className="rounded-tr-[1.25rem] border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
         >
           {errorMessage}
         </div>
       )}
 
-      <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm">
+      <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
         <label
           htmlFor="materials-course-select"
-          className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+          className="block text-sm font-semibold text-secondary/80"
         >
           Turma
         </label>
@@ -193,7 +193,7 @@ function MaterialsContent({ user }: { user: AuthUser }) {
           id="materials-course-select"
           value={selectedCourseId}
           onChange={(event) => handleSelectCourse(event.target.value)}
-          className="mt-1.5 w-full max-w-md rounded-lg border border-secondary/20 bg-background px-3 py-2.5 text-sm font-semibold text-secondary"
+          className="mt-1.5 w-full max-w-md rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2.5 text-sm font-semibold text-secondary focus:border-secondary"
         >
           {courses.map((course) => (
             <option key={course.id} value={course.id}>
@@ -203,8 +203,8 @@ function MaterialsContent({ user }: { user: AuthUser }) {
         </select>
       </section>
 
-      <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm">
-        <h2 className="font-display text-xl font-bold text-secondary">
+      <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
+        <h2 className="font-display text-xl font-semibold text-text">
           Acervo pedagógico (Projeto-Axioma/aulas)
         </h2>
 
@@ -219,18 +219,18 @@ function MaterialsContent({ user }: { user: AuthUser }) {
               return (
                 <article
                   key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-secondary/15 bg-background p-4"
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4"
                 >
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${catMeta.badgeClass}`}
+                        className={`rounded-tl-[0.6rem] border px-2.5 py-0.5 text-sm font-medium ${catMeta.badgeClass}`}
                       >
                         {catMeta.label}
                       </span>
                       {isStaff && (
                         <span
-                          className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                          className={`rounded-tl-[0.6rem] border px-2.5 py-0.5 text-sm font-medium ${
                             item.is_released
                               ? "border-computacao/40 bg-computacao/15 text-secondary"
                               : "border-dados/45 bg-dados/15 text-secondary"
@@ -242,11 +242,11 @@ function MaterialsContent({ user }: { user: AuthUser }) {
                         </span>
                       )}
                     </div>
-                    <h3 className="mt-1.5 font-display text-base font-bold text-secondary">
+                    <h3 className="mt-1.5 font-display text-base font-semibold text-text">
                       {item.title}
                     </h3>
                     {item.github_path && (
-                      <p className="mt-0.5 font-mono text-[11px] text-text/70">
+                      <p className="mt-0.5 text-sm text-text/70">
                         {item.github_path}
                       </p>
                     )}
@@ -257,23 +257,23 @@ function MaterialsContent({ user }: { user: AuthUser }) {
                       href={item.external_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="rounded-lg bg-secondary px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-primary"
+                      className="font-display rounded-tl-[0.95rem] bg-secondary px-3.5 py-1.5 text-sm font-medium text-white hover:bg-text transition-colors"
                     >
-                      Abrir material →
+                      Abrir material
                     </a>
                     {isStaff && (
                       <>
                         <button
                           type="button"
                           onClick={() => handleToggleRelease(item)}
-                          className="rounded-lg border border-secondary/25 bg-surface px-3 py-1.5 text-xs font-semibold text-secondary hover:border-primary"
+                          className="font-display rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-3 py-1.5 text-sm font-medium text-secondary hover:border-secondary transition-colors"
                         >
                           {item.is_released ? "Ocultar" : "Liberar"}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDelete(item.id)}
-                          className="rounded-lg border border-fisica/35 bg-surface px-3 py-1.5 text-xs font-semibold text-fisica hover:bg-fisica/10"
+                          className="font-display rounded-tr-[0.95rem] border border-fisica/35 bg-surface px-3 py-1.5 text-sm font-medium text-fisica hover:bg-fisica/10 transition-colors"
                         >
                           Excluir
                         </button>
@@ -290,16 +290,16 @@ function MaterialsContent({ user }: { user: AuthUser }) {
       {isStaff && (
         <form
           onSubmit={handleCreateMaterial}
-          className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm"
+          className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6"
         >
-          <h3 className="font-display text-lg font-bold text-secondary">
+          <h3 className="font-display text-lg font-semibold text-text">
             Vincular novo material do acervo
           </h3>
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="mat-title"
-                className="block text-xs font-semibold uppercase text-secondary/80"
+                className="block text-sm font-semibold text-secondary/80"
               >
                 Título
               </label>
@@ -311,14 +311,14 @@ function MaterialsContent({ user }: { user: AuthUser }) {
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 placeholder="Ex.: Lista 02 — Distribuições Discretas"
-                className="mt-1 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2 text-sm focus:border-secondary"
               />
             </div>
 
             <div>
               <label
                 htmlFor="mat-category"
-                className="block text-xs font-semibold uppercase text-secondary/80"
+                className="block text-sm font-semibold text-secondary/80"
               >
                 Categoria
               </label>
@@ -330,7 +330,7 @@ function MaterialsContent({ user }: { user: AuthUser }) {
                   setCategory(nextCat);
                   setIsReleased(nextCat !== "prova" && nextCat !== "gabarito");
                 }}
-                className="mt-1 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2 text-sm focus:border-secondary"
               >
                 {Object.entries(MATERIAL_CATEGORY_META).map(([k, meta]) => (
                   <option key={k} value={k}>
@@ -343,7 +343,7 @@ function MaterialsContent({ user }: { user: AuthUser }) {
             <div>
               <label
                 htmlFor="mat-gh-path"
-                className="block text-xs font-semibold uppercase text-secondary/80"
+                className="block text-sm font-semibold text-secondary/80"
               >
                 Caminho relativo em Projeto-Axioma/aulas
               </label>
@@ -353,14 +353,14 @@ function MaterialsContent({ user }: { user: AuthUser }) {
                 value={githubPath}
                 onChange={(event) => setGithubPath(event.target.value)}
                 placeholder="Ex.: Extensivos/Calculo-com-Probabilidade/Exercicios/lista02.pdf"
-                className="mt-1 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2 text-sm focus:border-secondary"
               />
             </div>
 
             <div>
               <label
                 htmlFor="mat-url"
-                className="block text-xs font-semibold uppercase text-secondary/80"
+                className="block text-sm font-semibold text-secondary/80"
               >
                 URL completa (`https://...`)
               </label>
@@ -370,12 +370,12 @@ function MaterialsContent({ user }: { user: AuthUser }) {
                 required
                 value={externalUrl}
                 onChange={(event) => setExternalUrl(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2 text-sm focus:border-secondary"
               />
             </div>
           </div>
 
-          <label className="mt-4 flex cursor-pointer items-center gap-2 text-xs font-semibold text-secondary">
+          <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm font-semibold text-secondary">
             <input
               type="checkbox"
               checked={isReleased}
@@ -389,7 +389,7 @@ function MaterialsContent({ user }: { user: AuthUser }) {
           <button
             type="submit"
             disabled={submitting}
-            className="mt-4 rounded-lg bg-secondary px-5 py-2 text-xs font-semibold text-white hover:bg-primary disabled:opacity-55"
+            className="font-display mt-4 rounded-tl-[0.95rem] bg-secondary px-5 py-2 text-sm font-medium text-white hover:bg-text disabled:opacity-55 transition-colors"
           >
             {submitting ? "Salvando..." : "Adicionar material"}
           </button>
@@ -403,7 +403,7 @@ export default function MaterialsWorkspace() {
   return (
     <PortalSectionFrame
       allowedRoles={["ALUNO", "MEMBRO", "ADM"]}
-      eyebrow="Bloco 2C · Acervo Pedagógico"
+      friso={3}
       title="Materiais das Turmas"
       subtitle="Notas de aula, listas de exercícios e controle explícito de liberação de provas e gabaritos vinculados a Projeto-Axioma/aulas."
     >

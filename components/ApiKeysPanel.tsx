@@ -41,7 +41,7 @@ function getKeyStatus(item: ApiKeyPublic): {
   }
   return {
     label: "Ativa",
-    toneClass: "border-primary/35 bg-primary/15 text-primary",
+    toneClass: "border-primary/35 bg-primary/15 text-secondary",
   };
 }
 
@@ -173,10 +173,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
   return (
     <div className="space-y-6">
       <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-5 sm:p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-secondary">
-          Integração Segura · axioma-mcp
-        </p>
-        <h2 className="mt-1 font-display text-2xl font-semibold text-text">
+        <h2 className="font-display text-2xl font-semibold text-text">
           Emitir nova chave pessoal de API
         </h2>
         <p className="mt-1 text-sm text-secondary">
@@ -188,7 +185,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
 
         <form onSubmit={handleCreate} className="mt-5 grid gap-4 sm:grid-cols-12 sm:items-end">
           <label className="space-y-1.5 sm:col-span-5">
-            <span className="block text-xs font-semibold text-secondary">
+            <span className="block text-sm font-semibold text-secondary">
               Rótulo de identificação
             </span>
             <input
@@ -204,7 +201,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
           </label>
 
           <label className="space-y-1.5 sm:col-span-4">
-            <span className="block text-xs font-semibold text-secondary">
+            <span className="block text-sm font-semibold text-secondary">
               Escopo de acesso
             </span>
             <select
@@ -223,7 +220,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
           </label>
 
           <label className="space-y-1.5 sm:col-span-3">
-            <span className="block text-xs font-semibold text-secondary">
+            <span className="block text-sm font-semibold text-secondary">
               Validade
             </span>
             <select
@@ -241,12 +238,12 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
 
           <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-12">
             {isSupervisor ? (
-              <p className="text-xs text-secondary">
+              <p className="text-sm text-secondary">
                 No perfil Supervisor, todas as chaves são emitidas em modo somente
                 leitura.
               </p>
             ) : (
-              <p className="text-xs text-secondary">
+              <p className="text-sm text-secondary">
                 Prefira <strong>Somente leitura</strong> quando o agente for
                 usado apenas para consultas e relatórios.
               </p>
@@ -273,7 +270,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
               <p className="text-sm font-semibold text-text">
                 Guarde esta chave agora — ela não será exibida novamente
               </p>
-              <p className="mt-1 text-xs text-secondary">
+              <p className="mt-1 text-sm text-secondary">
                 Por segurança, armazenamos apenas o hash criptográfico. Caso
                 perca este segredo, revogue a chave e emita uma nova.
               </p>
@@ -281,20 +278,20 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
             <button
               type="button"
               onClick={() => setRevealedKey(null)}
-              className="rounded-tr-[0.75rem] border border-secondary/25 bg-surface px-3 py-1 text-xs font-medium text-secondary hover:text-text"
+              className="font-display rounded-tr-[0.75rem] border border-secondary/25 bg-surface px-3 py-1 text-sm font-medium text-secondary hover:text-text transition-colors"
             >
               Ocultar segredo
             </button>
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2 rounded-tr-[1rem] border border-secondary/20 bg-surface p-3">
-            <code className="min-w-0 flex-1 break-all font-mono text-xs font-semibold text-text">
+            <code className="min-w-0 flex-1 break-all font-mono text-sm font-semibold text-text">
               {revealedKey}
             </code>
             <button
               type="button"
               onClick={() => copyText(revealedKey, "key")}
-              className="rounded-tl-[0.75rem] bg-secondary px-3 py-1.5 text-xs font-display font-medium text-white hover:bg-text"
+              className="rounded-tl-[0.75rem] bg-secondary px-3 py-1.5 text-sm font-display font-medium text-white hover:bg-text transition-colors"
             >
               {copiedFlag === "key" ? "Chave copiada" : "Copiar chave"}
             </button>
@@ -302,18 +299,18 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
 
           <div className="mt-4">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-secondary">
+              <p className="text-sm font-semibold text-secondary">
                 Snippet pronto para configurar seu cliente MCP:
               </p>
               <button
                 type="button"
                 onClick={() => copyText(mcpSnippet, "mcp")}
-                className="rounded-tr-[0.75rem] border border-secondary/20 bg-surface px-3 py-1 text-xs font-medium text-secondary hover:text-text"
+                className="font-display rounded-tr-[0.75rem] border border-secondary/20 bg-surface px-3 py-1 text-sm font-medium text-secondary hover:text-text transition-colors"
               >
                 {copiedFlag === "mcp" ? "JSON copiado" : "Copiar JSON MCP"}
               </button>
             </div>
-            <pre className="overflow-x-auto rounded-lg border border-secondary/15 bg-surface p-3 font-mono text-xs text-text">
+            <pre className="overflow-x-auto rounded-tr-[0.95rem] border border-secondary/15 bg-surface p-3 font-mono text-sm text-text">
               {mcpSnippet}
             </pre>
           </div>
@@ -334,7 +331,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                 ? "Todas as chaves da equipe"
                 : "Suas chaves emitidas"}
             </h3>
-            <p className="text-xs text-secondary">
+            <p className="text-sm text-secondary">
               {loading ? "Carregando chaves..." : `${keys.length} chave(s) listada(s)`}
             </p>
           </div>
@@ -344,14 +341,14 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
               <button
                 type="button"
                 onClick={() => setShowAllUsers(false)}
-                className={`rounded-tr-[0.75rem] border px-3 py-1.5 text-xs font-medium ${!showAllUsers ? "border-secondary bg-secondary text-white" : "border-secondary/20 bg-surface text-secondary"}`}
+                className={`font-display rounded-tr-[0.75rem] border px-3 py-1.5 text-sm font-medium transition-colors ${!showAllUsers ? "border-secondary bg-secondary text-white" : "border-secondary/20 bg-surface text-secondary"}`}
               >
                 Minhas chaves
               </button>
               <button
                 type="button"
                 onClick={() => setShowAllUsers(true)}
-                className={`rounded-tr-[0.75rem] border px-3 py-1.5 text-xs font-medium ${showAllUsers ? "border-secondary bg-secondary text-white" : "border-secondary/20 bg-surface text-secondary"}`}
+                className={`font-display rounded-tr-[0.75rem] border px-3 py-1.5 text-sm font-medium transition-colors ${showAllUsers ? "border-secondary bg-secondary text-white" : "border-secondary/20 bg-surface text-secondary"}`}
               >
                 Todas da equipe
               </button>
@@ -362,7 +359,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-secondary/15 bg-surface/70 text-xs font-semibold text-secondary">
+              <tr className="border-b border-secondary/15 bg-surface/70 text-sm font-semibold text-secondary">
                 <th className="px-4 py-3">Rótulo</th>
                 {showAllUsers ? <th className="px-4 py-3">Responsável</th> : null}
                 <th className="px-4 py-3">Prefixo</th>
@@ -390,34 +387,34 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                   <tr key={item.id} className="hover:bg-surface/40">
                     <td className="px-4 py-3">
                       <p className="font-medium text-text">{item.name}</p>
-                      <p className="text-[11px] text-secondary">
+                      <p className="text-sm text-secondary">
                         Criada em {formatDateTimeBr(item.created_at)}
                       </p>
                     </td>
                     {showAllUsers ? (
-                      <td className="px-4 py-3 text-xs">
+                      <td className="px-4 py-3 text-sm">
                         <p className="font-medium text-text">{item.owner_name}</p>
-                        <p className="text-[11px] text-secondary">
+                        <p className="text-sm text-secondary">
                           {item.owner_email} · {ROLE_LABELS[item.owner_role]}
                         </p>
                       </td>
                     ) : null}
-                    <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-text">
+                    <td className="whitespace-nowrap px-4 py-3 font-mono text-sm text-text">
                       {item.key_prefix}…
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-secondary">
+                    <td className="whitespace-nowrap px-4 py-3 text-sm text-secondary">
                       {item.scope === "read_write"
                         ? "Leitura e escrita"
                         : "Somente leitura"}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
                       <span
-                        className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusInfo.toneClass}`}
+                        className={`rounded-tl-[0.6rem] border px-2.5 py-0.5 text-sm font-medium ${statusInfo.toneClass}`}
                       >
                         {statusInfo.label}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-xs tabular-nums text-secondary">
+                    <td className="px-4 py-3 text-sm tabular-nums text-secondary">
                       <p>Uso: {formatDateTimeBr(item.last_used_at)}</p>
                       <p>
                         Expira:{" "}
@@ -432,12 +429,12 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                           type="button"
                           disabled={revokingId === item.id}
                           onClick={() => handleRevoke(item.id)}
-                          className="rounded-tr-[0.75rem] border border-fisica/35 bg-fisica/10 px-3 py-1 text-xs font-semibold text-fisica hover:bg-fisica hover:text-white disabled:opacity-50"
+                          className="font-display rounded-tr-[0.75rem] border border-fisica/35 bg-fisica/10 px-3 py-1 text-sm font-medium text-fisica hover:bg-fisica hover:text-white disabled:opacity-50 transition-colors"
                         >
                           {revokingId === item.id ? "Revogando..." : "Revogar"}
                         </button>
                       ) : (
-                        <span className="text-xs text-secondary">
+                        <span className="text-sm text-secondary">
                           {formatDateTimeBr(item.revoked_at)}
                         </span>
                       )}

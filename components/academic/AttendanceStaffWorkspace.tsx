@@ -298,7 +298,7 @@ function AttendanceStaffContent() {
       {feedback && (
         <div
           role="status"
-          className="rounded-xl border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
+          className="rounded-tr-[1.25rem] border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
         >
           {feedback}
         </div>
@@ -307,7 +307,7 @@ function AttendanceStaffContent() {
       {errorMessage && (
         <div
           role="alert"
-          className="rounded-xl border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
+          className="rounded-tr-[1.25rem] border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
         >
           {errorMessage}
         </div>
@@ -316,12 +316,12 @@ function AttendanceStaffContent() {
       {dropoutAlerts.length > 0 && (
         <section
           role="status"
-          className="rounded-2xl border border-dados bg-dados/20 p-5 text-sm text-secondary"
+          className="rounded-tr-[2rem] border border-dados bg-dados/20 p-5 text-sm text-secondary"
         >
-          <p className="font-display font-bold">
+          <p className="font-display font-semibold">
             Alerta automático de evasão (2 sábados seguidos de falta)
           </p>
-          <ul className="mt-2 space-y-2 text-xs">
+          <ul className="mt-2 space-y-2 text-sm">
             {dropoutAlerts.map((alert) => {
               const created = Boolean(createdAlertTasks[alert.student_user_id]);
               return (
@@ -348,7 +348,7 @@ function AttendanceStaffContent() {
                       type="button"
                       disabled={creatingAlertFor !== null}
                       onClick={() => handleCreateDropoutTask(alert)}
-                      className="rounded-lg border border-secondary/35 bg-surface px-2.5 py-1 text-xs font-semibold text-secondary transition-colors hover:border-secondary disabled:opacity-55"
+                      className="font-display rounded-tr-[0.95rem] border border-secondary/35 bg-surface px-2.5 py-1 text-sm font-medium text-secondary transition-colors hover:border-secondary disabled:opacity-55"
                     >
                       {creatingAlertFor === alert.student_user_id
                         ? "Criando..."
@@ -362,11 +362,11 @@ function AttendanceStaffContent() {
         </section>
       )}
 
-      <section className="grid grid-cols-1 gap-4 rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm lg:grid-cols-12">
+      <section className="grid grid-cols-1 gap-4 rounded-tr-[2rem] border border-secondary/15 bg-background p-6 lg:grid-cols-12">
         <div className="lg:col-span-4">
           <label
             htmlFor="chamada-course"
-            className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+            className="block text-sm font-semibold text-secondary/80"
           >
             Turma
           </label>
@@ -374,7 +374,7 @@ function AttendanceStaffContent() {
             id="chamada-course"
             value={selectedCourseId}
             onChange={(event) => handleCourseChange(event.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2.5 text-sm font-semibold text-secondary"
+            className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2.5 text-sm font-semibold text-secondary focus:border-secondary"
           >
             {courses.map((course) => (
               <option key={course.id} value={course.id}>
@@ -387,7 +387,7 @@ function AttendanceStaffContent() {
         <div className="lg:col-span-4">
           <label
             htmlFor="chamada-session"
-            className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+            className="block text-sm font-semibold text-secondary/80"
           >
             Encontro / Sábado
           </label>
@@ -395,7 +395,7 @@ function AttendanceStaffContent() {
             id="chamada-session"
             value={selectedSessionId}
             onChange={(event) => handleSessionChange(event.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2.5 text-sm text-text"
+            className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2.5 text-sm text-text focus:border-secondary"
           >
             {sessions.length === 0 ? (
               <option value="">Nenhum encontro criado</option>
@@ -417,7 +417,7 @@ function AttendanceStaffContent() {
           <div>
             <label
               htmlFor="new-session-date"
-              className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+              className="block text-sm font-semibold text-secondary/80"
             >
               Nova data
             </label>
@@ -427,13 +427,13 @@ function AttendanceStaffContent() {
               required
               value={newDate}
               onChange={(event) => setNewDate(event.target.value)}
-              className="mt-1.5 rounded-lg border border-secondary/20 bg-background px-2.5 py-2 text-xs text-text"
+              className="mt-1.5 rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-2.5 py-2 text-sm text-text focus:border-secondary"
             />
           </div>
           <div className="min-w-[140px] flex-1">
             <label
               htmlFor="new-session-topic"
-              className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+              className="block text-sm font-semibold text-secondary/80"
             >
               Tema da aula
             </label>
@@ -445,13 +445,13 @@ function AttendanceStaffContent() {
               value={newTopic}
               onChange={(event) => setNewTopic(event.target.value)}
               placeholder="Ex.: Encontro 3"
-              className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-xs text-text"
+              className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2 text-sm text-text focus:border-secondary"
             />
           </div>
           <button
             type="submit"
             disabled={creating}
-            className="rounded-lg bg-secondary px-3.5 py-2 text-xs font-semibold text-white hover:bg-primary disabled:opacity-55"
+            className="font-display rounded-tl-[0.95rem] bg-secondary px-3.5 py-2 text-sm font-medium text-white hover:bg-text disabled:opacity-55 transition-colors"
           >
             {creating ? "Criando..." : "+ Criar aula"}
           </button>
@@ -460,22 +460,22 @@ function AttendanceStaffContent() {
 
       {attendance && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm lg:col-span-7">
+          <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 lg:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-secondary/15 pb-4">
               <div>
-                <p className="font-mono text-xs uppercase tracking-wider text-primary">
-                  Chamada rápida 1-toque · {attendance.session.session_date}
-                </p>
-                <h2 className="mt-1 font-display text-xl font-bold text-secondary">
+                <h2 className="font-display text-xl font-semibold text-text">
                   {attendance.session.topic}
                 </h2>
+                <p className="mt-1 text-sm text-secondary">
+                  Chamada rápida 1-toque · {attendance.session.session_date}
+                </p>
               </div>
 
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={handleMarkAllPresent}
-                  className="rounded-lg border border-secondary/20 bg-background px-3 py-1.5 text-xs font-semibold text-secondary hover:border-primary"
+                  className="font-display rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-1.5 text-sm font-medium text-secondary hover:border-secondary transition-colors"
                 >
                   Marcar todos presentes
                 </button>
@@ -484,7 +484,7 @@ function AttendanceStaffContent() {
                     type="button"
                     disabled={closing}
                     onClick={handleCloseSession}
-                    className="rounded-lg bg-secondary px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-primary disabled:opacity-55"
+                    className="font-display rounded-tl-[0.95rem] bg-secondary px-3.5 py-1.5 text-sm font-medium text-white hover:bg-text disabled:opacity-55 transition-colors"
                   >
                     {closing ? "Encerrando..." : "Encerrar chamada"}
                   </button>
@@ -507,12 +507,12 @@ function AttendanceStaffContent() {
                       <p className="text-sm font-semibold text-secondary">
                         {row.full_name}
                         {row.method === "qr" && (
-                          <span className="ml-2 rounded-full border border-primary/35 bg-primary/15 px-2 py-0.5 font-mono text-[10px] text-secondary">
+                          <span className="ml-2 rounded-tl-[0.6rem] border border-primary/35 bg-primary/15 px-2 py-0.5 text-sm text-secondary">
                             via QR
                           </span>
                         )}
                       </p>
-                      <p className="font-mono text-[11px] text-text/70">
+                      <p className="text-sm text-text/70">
                         Frequência: {row.frequency_pct.toFixed(1)}%
                         {row.dropout_alert ? " · Alerta 2 faltas" : ""}
                       </p>
@@ -529,10 +529,10 @@ function AttendanceStaffContent() {
                             onClick={() =>
                               handleMarkStudent(row.student_user_id, choice)
                             }
-                            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            className={`font-display rounded-tr-[0.95rem] border px-3 py-1.5 text-sm font-medium transition-colors ${
                               activeChoice
                                 ? meta.badgeClass
-                                : "border-secondary/20 bg-background text-secondary hover:border-primary"
+                                : "border-secondary/20 bg-surface text-secondary hover:border-secondary"
                             }`}
                           >
                             {meta.label}
@@ -546,14 +546,14 @@ function AttendanceStaffContent() {
             )}
           </section>
 
-          <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm lg:col-span-5">
-            <p className="font-mono text-xs uppercase tracking-wider text-primary">
-              Modo 2 · Check-in em sala
-            </p>
-            <h2 className="mt-1 font-display text-xl font-bold text-secondary">
+          <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 lg:col-span-5">
+            <h2 className="font-display text-xl font-semibold text-text">
               QR Code rotativo
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-text/75">
+            <p className="mt-1 text-sm text-secondary">
+              Modo 2 · Check-in em sala
+            </p>
+            <p className="mt-1 text-sm leading-relaxed text-text/75">
               Projete este QR na sala. Alunos autenticados escaneiam o código ou
               digitam os 6 caracteres em <code>/painel/presenca</code>.
             </p>
@@ -563,7 +563,7 @@ function AttendanceStaffContent() {
                 type="button"
                 disabled={qrBusy || attendance.session.status !== "aberta"}
                 onClick={handleOpenQr}
-                className="rounded-lg bg-secondary px-4 py-2 text-xs font-semibold text-white hover:bg-primary disabled:opacity-50"
+                className="font-display rounded-tl-[0.95rem] bg-secondary px-4 py-2 text-sm font-medium text-white hover:bg-text disabled:opacity-50 transition-colors"
               >
                 {qrBusy ? "Gerando..." : "Gerar / Rotacionar QR Code"}
               </button>
@@ -572,7 +572,7 @@ function AttendanceStaffContent() {
                   type="button"
                   disabled={qrBusy}
                   onClick={handleCloseQr}
-                  className="rounded-lg border border-fisica/35 bg-background px-3 py-2 text-xs font-semibold text-fisica hover:bg-fisica/10"
+                  className="font-display rounded-tr-[0.95rem] border border-fisica/35 bg-surface px-3 py-2 text-sm font-medium text-fisica hover:bg-fisica/10 transition-colors"
                 >
                   Desativar QR
                 </button>
@@ -580,29 +580,29 @@ function AttendanceStaffContent() {
             </div>
 
             {qrInfo ? (
-              <div className="mt-5 rounded-2xl border border-secondary/15 bg-background p-5 text-center">
+              <div className="mt-5 rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-5 text-center">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={qrInfo.qr_svg_data_uri}
                   alt={`QR Code para chamada ${qrInfo.short_code}`}
-                  className="mx-auto h-44 w-44 rounded-xl border border-secondary/15 bg-surface p-2"
+                  className="mx-auto h-44 w-44 rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-2"
                 />
-                <p className="mt-3 font-mono text-xs uppercase text-secondary/75">
+                <p className="mt-3 text-sm text-secondary/75">
                   Código curto alternativo
                 </p>
                 <p
                   data-testid="qr-short-code"
-                  className="mt-1 font-mono text-2xl font-bold tracking-widest text-secondary"
+                  className="mt-1 font-mono text-3xl font-semibold tracking-[0.2em] text-secondary"
                 >
                   {qrInfo.short_code}
                 </p>
-                <p className="mt-2 font-mono text-[11px] text-text/70">
+                <p className="mt-2 text-sm text-text/70">
                   Expira às{" "}
                   {new Date(qrInfo.expires_at).toLocaleTimeString("pt-BR")}
                 </p>
               </div>
             ) : attendance.session.qr_short_code ? (
-              <div className="mt-5 rounded-xl border border-primary/35 bg-primary/10 p-4 text-xs text-secondary">
+              <div className="mt-5 rounded-tr-[1.25rem] border border-primary/35 bg-primary/10 p-4 text-sm text-secondary">
                 <p>
                   Há um QR ativo com código curto{" "}
                   <strong className="font-mono">
@@ -613,7 +613,7 @@ function AttendanceStaffContent() {
                 </p>
               </div>
             ) : (
-              <p className="mt-5 rounded-xl border border-secondary/10 bg-background p-4 text-xs text-text/70">
+              <p className="mt-5 rounded-tr-[1.25rem] border border-secondary/10 bg-surface p-4 text-sm text-text/70">
                 {attendance.session.status === "aberta"
                   ? "Clique em Gerar QR Code acima quando a aula começar."
                   : "Esta aula já foi encerrada."}
@@ -630,7 +630,7 @@ export default function AttendanceStaffWorkspace() {
   return (
     <PortalSectionFrame
       allowedRoles={["ADM", "MEMBRO"]}
-      eyebrow="Bloco 2C · Chamada Presencial"
+      friso={0}
       title="Chamada Rápida e QR Rotativo"
       subtitle="Combine marcação 1-toque no celular e QR Code rotativo em sala, com alerta automático quando houver 2 sábados seguidos de ausência."
     >
