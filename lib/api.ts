@@ -1684,3 +1684,226 @@ export function getExtensionHoursCsvUrl(params?: {
   const qs = search.toString();
   return `${getApiBaseUrl()}/api/v1/extension-hours/export.csv${qs ? `?${qs}` : ""}`;
 }
+
+export interface DashboardEditionOption {
+  id: string;
+  code: string;
+  title: string;
+  status: string;
+}
+
+export interface DashboardCourseOption {
+  id: string;
+  slug: string;
+  name: string;
+  modality: string;
+}
+
+export interface DashboardKpis {
+  total_applicants: number;
+  total_convoked: number;
+  total_enrolled: number;
+  total_dropouts_explicit: number;
+  eligible_certificate_count: number;
+  dropout_alert_count: number;
+  attendance_rate_pct: number;
+  grade_average: number | null;
+  grade_median: number | null;
+  grade_stddev: number | null;
+  total_extension_hours: number;
+  tasks_open: number;
+  tasks_completed: number;
+  tasks_overdue: number;
+}
+
+export interface GradeBucket {
+  label: string;
+  min_inclusive: number;
+  max_inclusive: number;
+  count: number;
+  pct: number;
+}
+
+export interface GradeDistributionPanel {
+  sample_size: number;
+  mean: number | null;
+  median: number | null;
+  stddev: number | null;
+  u_shape_alert: boolean;
+  buckets: GradeBucket[];
+}
+
+export interface AttendanceSessionPoint {
+  session_date: string;
+  course_id: string;
+  course_slug: string;
+  course_name: string;
+  present_count: number;
+  justified_count: number;
+  absent_count: number;
+  total_records: number;
+  attendance_pct: number;
+}
+
+export interface CourseAttendanceBreakdown {
+  course_id: string;
+  course_slug: string;
+  course_name: string;
+  modality: string;
+  enrolled_count: number;
+  sessions_held: number;
+  attendance_rate_pct: number;
+  eligible_count: number;
+  dropout_alert_count: number;
+}
+
+export interface AttendanceEvolutionPanel {
+  threshold_pct: number;
+  sessions_held: number;
+  eligible_count: number;
+  dropout_alert_count: number;
+  by_session: AttendanceSessionPoint[];
+  by_course: CourseAttendanceBreakdown[];
+}
+
+export interface FunnelStage {
+  key: string;
+  label: string;
+  count: number;
+  pct_of_applicants: number;
+}
+
+export interface DemographicSlice {
+  key: string;
+  label: string;
+  count: number;
+  pct: number;
+}
+
+export interface FunnelAndDemographicsPanel {
+  stages: FunnelStage[];
+  school_type: DemographicSlice[];
+  grade_level: DemographicSlice[];
+  entry_type: DemographicSlice[];
+}
+
+export interface ExtensionMemberHoursItem {
+  member_user_id: string;
+  member_name: string;
+  role: UserRole;
+  is_active: boolean;
+  total_hours: number;
+  logs_count: number;
+}
+
+export interface ExtensionCategoryHoursItem {
+  category: string;
+  label: string;
+  total_hours: number;
+  pct: number;
+  logs_count: number;
+}
+
+export interface ExtensionHoursPanel {
+  total_hours: number;
+  total_logs: number;
+  active_members_count: number;
+  by_member: ExtensionMemberHoursItem[];
+  by_category: ExtensionCategoryHoursItem[];
+}
+
+export interface EditionComparisonItem {
+  edition_id: string;
+  code: string;
+  title: string;
+  status: string;
+  applicants_count: number;
+  enrolled_count: number;
+  eligible_count: number;
+  retention_pct: number;
+  avg_grade: number | null;
+  total_extension_hours: number;
+}
+
+export interface DashboardAnalyticsResponse {
+  edition: DashboardEditionOption;
+  editions: DashboardEditionOption[];
+  courses: DashboardCourseOption[];
+  selected_course_id: string | null;
+  selected_modality: CourseModality | null;
+  kpis: DashboardKpis;
+  grades: GradeDistributionPanel;
+  attendance: AttendanceEvolutionPanel;
+  funnel: FunnelAndDemographicsPanel;
+  extension_hours: ExtensionHoursPanel;
+  editions_comparison: EditionComparisonItem[];
+}
+
+export interface AuditLogPublic {
+  id: string;
+  actor_id: string | null;
+  actor_name: string | null;
+  actor_email: string | null;
+  actor_role: UserRole | null;
+  channel: string;
+  action: string;
+  target: string | null;
+  metadata_json: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface AuditLogsListResponse {
+  items: AuditLogPublic[];
+  total: number;
+  limit: number;
+  offset: number;
+  available_channels: string[];
+  available_actions: string[];
+}
+
+export function getDashboardAnalytics(params?: {
+  edition_id?: string;
+  modality?: CourseModality | "";
+  course_id?: string;
+}): Promise<DashboardAnalyticsResponse> {
+  const search = new URLSearchParams();
+  if (params?.edition_id) search.set("edition_id", params.edition_id);
+  if (params?.modality) search.set("modality", params.modality);
+  if (params?.course_id) search.set("course_id", params.course_id);
+  const qs = search.toString();
+  return apiRequest<DashboardAnalyticsResponse>(
+    `/api/v1/analytics/dashboard${qs ? `?${qs}` : ""}`,
+  );
+}
+
+export function getInstitutionalReportCsvUrl(params?: {
+  edition_id?: string;
+  modality?: CourseModality | "";
+  course_id?: string;
+}): string {
+  const search = new URLSearchParams();
+  if (params?.edition_id) search.set("edition_id", params.edition_id);
+  if (params?.modality) search.set("modality", params.modality);
+  if (params?.course_id) search.set("course_id", params.course_id);
+  const qs = search.toString();
+  return `${getApiBaseUrl()}/api/v1/analytics/report.csv${qs ? `?${qs}` : ""}`;
+}
+
+export function listAdminAuditLogs(params?: {
+  channel?: string;
+  action?: string;
+  actor_id?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<AuditLogsListResponse> {
+  const search = new URLSearchParams();
+  if (params?.channel) search.set("channel", params.channel);
+  if (params?.action) search.set("action", params.action);
+  if (params?.actor_id) search.set("actor_id", params.actor_id);
+  if (typeof params?.limit === "number") search.set("limit", String(params.limit));
+  if (typeof params?.offset === "number") search.set("offset", String(params.offset));
+  const qs = search.toString();
+  return apiRequest<AuditLogsListResponse>(
+    `/api/v1/admin/audit-logs${qs ? `?${qs}` : ""}`,
+  );
+}

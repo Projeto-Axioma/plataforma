@@ -36,12 +36,14 @@ const ROLE_DESCRIPTION: Record<
   ADM: {
     title: "Administração da Plataforma",
     summary:
-      "Gerencia perfis RBAC, contas, processo seletivo, turmas, notas e auditoria do ecossistema.",
+      "Gerencia perfis RBAC, contas, processo seletivo, turmas, notas, indicadores estatísticos e auditoria do ecossistema.",
     nextModules: [
-      "Blocos 2B, 2C e 3A ativos: seleção, matrículas, presença QR, notas, Sheets, tarefas e horas de extensão.",
-      "Próximos passos da Fase 3: dashboard consolidado, auditoria e servidor axioma-mcp.",
+      "Blocos 2B, 2C, 3A e 3B ativos: seleção, matrículas, presença QR, notas, Sheets, tarefas, horas de extensão, dashboard estatístico e auditoria.",
+      "Próximo passo da Fase 3 (Bloco 3C): chaves de API pessoais e servidor axioma-mcp.",
     ],
     actions: [
+      { label: "Dashboard Estatístico", href: "/painel/dashboard" },
+      { label: "Trilha de Auditoria", href: "/painel/auditoria" },
       { label: "Gerenciar Seleção 2027.1", href: "/painel/selecao" },
       { label: "Revisar Matrículas", href: "/painel/matricula" },
       { label: "Turmas e Presença", href: "/painel/turmas" },
@@ -53,12 +55,13 @@ const ROLE_DESCRIPTION: Record<
   SUPERVISOR: {
     title: "Supervisão Acadêmica",
     summary:
-      "Consulta consolidada ao andamento das edições, turmas, frequência e desempenho geral.",
+      "Consulta consolidada ao andamento das edições, turmas, frequência, desempenho geral e indicadores estatísticos.",
     nextModules: [
-      "Blocos 2B e 2C ativos: acompanhamento em leitura das inscrições e turmas 2027.1.",
-      "Fase 3: dashboard consolidado de indicadores e consultas MCP.",
+      "Blocos 2B, 2C, 3A e 3B ativos: acompanhamento em leitura das inscrições, turmas, tarefas e dashboard estatístico.",
+      "Bloco 3C: consultas estruturadas para coordenação e supervisão via axioma-mcp.",
     ],
     actions: [
+      { label: "Dashboard Estatístico", href: "/painel/dashboard" },
       { label: "Acompanhar Seleção 2027.1", href: "/painel/selecao" },
       { label: "Consultar Turmas", href: "/painel/turmas" },
     ],
