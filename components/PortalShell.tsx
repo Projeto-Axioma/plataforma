@@ -95,7 +95,7 @@ const ROLE_DESCRIPTION: Record<
   ALUNO: {
     title: "Área do Aluno",
     summary:
-      "Acompanhamento individual de frequência (régua 75%), boletim detalhado e materiais da turma.",
+      "Acompanhamento individual de frequência, boletim detalhado e materiais da turma.",
     nextModules: [
       "Bloco 2C ativo: check-in por QR aos sábados, notas detalhadas e materiais liberados.",
       "Escolha opcional para exibir ou omitir sua nota média no certificado final.",

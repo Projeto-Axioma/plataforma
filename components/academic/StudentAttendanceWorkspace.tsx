@@ -191,32 +191,19 @@ function StudentAttendanceContent() {
                     {course.course_name}
                   </h2>
                   <p className="mt-1 text-sm text-secondary">
-                    Frequência individual · Régua mínima 75%
+                    Frequência individual
                   </p>
                 </div>
                 <div className="text-right">
                   <p className="font-display text-3xl font-semibold text-secondary">
                     {course.frequency_pct.toFixed(1)}%
                   </p>
-                  <span
-                    className={`mt-1 inline-flex rounded-tl-[0.6rem] border px-3 py-0.5 text-sm font-medium ${
-                      course.eligible_certificate
-                        ? "border-computacao/40 bg-computacao/15 text-secondary"
-                        : "border-fisica/35 bg-fisica/10 text-fisica"
-                    }`}
-                  >
-                    {course.eligible_certificate
-                      ? "Elegível ao certificado"
-                      : "Frequência abaixo de 75%"}
-                  </span>
                 </div>
               </div>
 
               <div className="mt-4 h-2.5 w-full overflow-hidden bg-surface">
                 <div
-                  className={`h-full ${
-                    course.eligible_certificate ? "bg-computacao" : "bg-fisica"
-                  }`}
+                  className="h-full bg-computacao"
                   style={{ width: `${Math.min(100, course.frequency_pct)}%` }}
                 />
               </div>
@@ -280,7 +267,7 @@ export default function StudentAttendanceWorkspace() {
       allowedRoles={["ALUNO"]}
       friso={0}
       title="Check-in por QR Code e Frequência"
-      subtitle="Confirme sua presença aos sábados com o QR Code projetado em sala e acompanhe sua elegibilidade mínima de 75%."
+      subtitle="Confirme sua presença aos sábados com o QR Code projetado em sala e acompanhe sua frequência."
     >
       {() => <StudentAttendanceContent />}
     </PortalSectionFrame>

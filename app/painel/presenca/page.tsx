@@ -6,7 +6,7 @@ import StudentAttendanceWorkspace from "@/components/academic/StudentAttendanceW
 export const metadata: Metadata = {
   title: "Check-in QR e Frequência — Projeto Axioma",
   description:
-    "Registro de presença por QR Code rotativo e acompanhamento da régua de 75%.",
+    "Registro de presença por QR Code rotativo e acompanhamento da frequência.",
 };
 
 export default function PainelPresencaPage() {

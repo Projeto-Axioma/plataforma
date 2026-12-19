@@ -229,7 +229,7 @@ function CoursesContent({ user }: { user: AuthUser }) {
                       <th className="py-3 pr-4">Estudante</th>
                       <th className="py-3 pr-4">Presenças</th>
                       <th className="py-3 pr-4">Frequência</th>
-                      <th className="py-3">Certificado / Alertas</th>
+                      <th className="py-3">Alertas</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-secondary/10">
@@ -252,17 +252,6 @@ function CoursesContent({ user }: { user: AuthUser }) {
                         </td>
                         <td className="py-3">
                           <div className="flex flex-wrap gap-1.5">
-                            <span
-                              className={`rounded-tl-[0.6rem] border px-2.5 py-0.5 text-sm font-medium ${
-                                student.eligible_certificate
-                                  ? "border-computacao/40 bg-computacao/15 text-secondary"
-                                  : "border-fisica/35 bg-fisica/10 text-fisica"
-                              }`}
-                            >
-                              {student.eligible_certificate
-                                ? "Elegível (75%+)"
-                                : "Abaixo de 75%"}
-                            </span>
                             {student.dropout_alert && (
                               <span className="rounded-tl-[0.6rem] border border-dados bg-dados/25 px-2.5 py-0.5 text-sm font-medium text-secondary">
                                 Alerta: 2 faltas seguidas
@@ -385,7 +374,7 @@ export default function CoursesWorkspace() {
       allowedRoles={["ADM", "MEMBRO", "SUPERVISOR"]}
       friso={1}
       title="Gestão de Turmas e Frequência"
-      subtitle="Acompanhe os alunos matriculados, régua de 75%, alertas de evasão e vínculo com a planilha-espelho no Google Sheets."
+      subtitle="Acompanhe os alunos matriculados, a frequência, os alertas de evasão e o vínculo com a planilha-espelho no Google Sheets."
     >
       {(user) => <CoursesContent user={user} />}
     </PortalSectionFrame>

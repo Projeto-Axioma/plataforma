@@ -282,9 +282,9 @@ export default function DashboardWorkspace() {
       allowedRoles={["ADM", "SUPERVISOR"]}
       loadingLabel="Carregando dashboard consolidado..."
       friso={0}
-      title="Dashboard Consolidado"
-      subtitle="Análise em tempo real das notas, frequência aos sábados, funil de seleção, horas de extensão e histórico entre edições — sem exposição de dados pessoais dos alunos."
-      deniedHeading="Apenas coordenação e supervisão acessam o Dashboard Consolidado"
+      title="Dashboard"
+      subtitle="Análise em tempo real das notas, frequência aos sábados, funil de seleção, horas de extensão e histórico entre edições."
+      deniedHeading="Apenas coordenação e supervisão acessam o Dashboard"
     >
       {() => <DashboardContent />}
     </PortalRoleGate>
