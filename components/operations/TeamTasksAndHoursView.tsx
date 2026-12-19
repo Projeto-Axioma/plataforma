@@ -458,8 +458,8 @@ export default function TeamTasksAndHoursView({
     event.preventDefault();
     if (readOnly) return;
     const numericHours = Number(completeHours);
-    if (!Number.isFinite(numericHours) || numericHours <= 0 || numericHours > 24) {
-      setErrorMessage("Informe uma quantidade de horas entre 0,25 e 24.");
+    if (!Number.isFinite(numericHours) || numericHours <= 0) {
+      setErrorMessage("Informe uma quantidade de horas maior que 0.");
       return;
     }
     setErrorMessage(null);
@@ -498,8 +498,8 @@ export default function TeamTasksAndHoursView({
     event.preventDefault();
     if (readOnly) return;
     const numericHours = Number(hourAmount);
-    if (!Number.isFinite(numericHours) || numericHours <= 0 || numericHours > 24) {
-      setErrorMessage("Informe uma quantidade de horas entre 0,25 e 24.");
+    if (!Number.isFinite(numericHours) || numericHours <= 0) {
+      setErrorMessage("Informe uma quantidade de horas maior que 0.");
       return;
     }
     setErrorMessage(null);
@@ -1174,7 +1174,6 @@ export default function TeamTasksAndHoursView({
                     required
                     step="0.25"
                     min="0.25"
-                    max="24"
                     value={hourAmount}
                     onChange={(event) => setHourAmount(event.target.value)}
                     className={inputClass}
@@ -1597,7 +1596,6 @@ function TaskCard({
                     type="number"
                     step="0.25"
                     min="0.25"
-                    max="24"
                     required
                     value={completeHours}
                     onChange={(event) =>

@@ -150,7 +150,7 @@ class ExtensionHourCreateRequest(StrictSchema):
     member_id: UUID | None = None
     task_id: UUID | None = None
     category: ExtensionActivityCategory
-    hours: Decimal = Field(gt=Decimal("0"), le=Decimal("24"), max_digits=5, decimal_places=2)
+    hours: Decimal = Field(gt=Decimal("0"), max_digits=5, decimal_places=2)
     activity_date: date
     notes: str = Field(default="", max_length=1500)
 
