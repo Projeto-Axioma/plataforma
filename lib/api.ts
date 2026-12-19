@@ -1423,3 +1423,264 @@ export function importTeamFormResponses(): Promise<TeamImportResult> {
     method: "POST",
   });
 }
+
+// --- Bloco 3A: Tarefas da Equipe e Horas de Extensão -----------------------------
+
+export type TaskCategory =
+  | "aulas_ementas"
+  | "avaliacoes"
+  | "captacao_divulgacao"
+  | "administrativo_cie"
+  | "tech_plataforma"
+  | "acompanhamento";
+
+export type TaskStatus = "a_fazer" | "em_andamento" | "revisao" | "concluido";
+
+export type TaskPriority = "baixa" | "media" | "alta";
+
+export type ExtensionActivityCategory =
+  | "aula"
+  | "monitoria"
+  | "preparacao"
+  | "reuniao"
+  | "administrativo"
+  | "divulgacao"
+  | "tech"
+  | "acompanhamento";
+
+export interface StaffMemberSummary {
+  id: string;
+  full_name: string;
+  email: string;
+  role: UserRole;
+  is_active: boolean;
+}
+
+export interface TeamTaskPublic {
+  id: string;
+  edition_id: string;
+  edition_code: string;
+  title: string;
+  description: string;
+  category: TaskCategory;
+  status: TaskStatus;
+  priority: TaskPriority;
+  due_date: string | null;
+  external_url: string | null;
+  created_by_id: string | null;
+  created_by_name: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+  assignees: StaffMemberSummary[];
+  logged_hours_total: number;
+}
+
+export interface TeamTasksListResponse {
+  total: number;
+  items: TeamTaskPublic[];
+}
+
+export interface TeamTaskCreateInput {
+  edition_id?: string | null;
+  title: string;
+  description?: string;
+  category: TaskCategory;
+  priority?: TaskPriority;
+  status?: TaskStatus;
+  due_date?: string | null;
+  external_url?: string | null;
+  assignee_ids?: string[];
+}
+
+export interface TeamTaskUpdateInput {
+  title?: string;
+  description?: string;
+  category?: TaskCategory;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  due_date?: string | null;
+  external_url?: string | null;
+  assignee_ids?: string[];
+}
+
+export interface ExtensionHourPublic {
+  id: string;
+  edition_id: string;
+  edition_code: string;
+  member_id: string;
+  member_name: string;
+  member_email: string;
+  member_is_active: boolean;
+  task_id: string | null;
+  task_title: string | null;
+  category: ExtensionActivityCategory;
+  hours: number;
+  activity_date: string;
+  notes: string;
+  recorded_by_id: string | null;
+  created_at: string;
+}
+
+export interface ExtensionHoursListResponse {
+  total: number;
+  total_hours: number;
+  items: ExtensionHourPublic[];
+}
+
+export interface ExtensionHourCreateInput {
+  edition_id?: string | null;
+  member_id?: string | null;
+  task_id?: string | null;
+  category: ExtensionActivityCategory;
+  hours: number;
+  activity_date: string;
+  notes?: string;
+}
+
+export interface MemberHoursSummary {
+  member_id: string;
+  full_name: string;
+  email: string;
+  role: UserRole;
+  is_active: boolean;
+  total_hours: number;
+  entries_count: number;
+  by_category: Record<string, number>;
+}
+
+export interface CategoryHoursSummary {
+  category: ExtensionActivityCategory;
+  total_hours: number;
+  entries_count: number;
+}
+
+export interface ExtensionHoursSummaryResponse {
+  edition_id: string | null;
+  edition_code: string | null;
+  total_hours: number;
+  entries_count: number;
+  by_member: MemberHoursSummary[];
+  by_category: CategoryHoursSummary[];
+}
+
+export function listTaskStaffMembers(): Promise<StaffMemberSummary[]> {
+  return apiRequest<StaffMemberSummary[]>("/api/v1/tasks/members", {
+    cache: "no-store",
+  });
+}
+
+export function listTeamTasks(params?: {
+  edition_id?: string;
+  status?: TaskStatus;
+  category?: TaskCategory;
+  assignee_id?: string;
+  only_mine?: boolean;
+  include_completed?: boolean;
+}): Promise<TeamTasksListResponse> {
+  const search = new URLSearchParams();
+  if (params?.edition_id) search.set("edition_id", params.edition_id);
+  if (params?.status) search.set("status", params.status);
+  if (params?.category) search.set("category", params.category);
+  if (params?.assignee_id) search.set("assignee_id", params.assignee_id);
+  if (params?.only_mine) search.set("only_mine", "true");
+  if (params?.include_completed === false) {
+    search.set("include_completed", "false");
+  }
+  const qs = search.toString();
+  return apiRequest<TeamTasksListResponse>(
+    `/api/v1/tasks${qs ? `?${qs}` : ""}`,
+    { cache: "no-store" },
+  );
+}
+
+export function createTeamTask(
+  input: TeamTaskCreateInput,
+): Promise<TeamTaskPublic> {
+  return apiRequest<TeamTaskPublic>("/api/v1/tasks", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateTeamTask(
+  taskId: string,
+  input: TeamTaskUpdateInput,
+): Promise<TeamTaskPublic> {
+  return apiRequest<TeamTaskPublic>(`/api/v1/tasks/${taskId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteTeamTask(taskId: string): Promise<void> {
+  return apiRequest<void>(`/api/v1/tasks/${taskId}`, {
+    method: "DELETE",
+  });
+}
+
+export function listExtensionHours(params?: {
+  edition_id?: string;
+  member_id?: string;
+  category?: ExtensionActivityCategory;
+  task_id?: string;
+  date_from?: string;
+  date_to?: string;
+}): Promise<ExtensionHoursListResponse> {
+  const search = new URLSearchParams();
+  if (params?.edition_id) search.set("edition_id", params.edition_id);
+  if (params?.member_id) search.set("member_id", params.member_id);
+  if (params?.category) search.set("category", params.category);
+  if (params?.task_id) search.set("task_id", params.task_id);
+  if (params?.date_from) search.set("date_from", params.date_from);
+  if (params?.date_to) search.set("date_to", params.date_to);
+  const qs = search.toString();
+  return apiRequest<ExtensionHoursListResponse>(
+    `/api/v1/extension-hours${qs ? `?${qs}` : ""}`,
+    { cache: "no-store" },
+  );
+}
+
+export function createExtensionHour(
+  input: ExtensionHourCreateInput,
+): Promise<ExtensionHourPublic> {
+  return apiRequest<ExtensionHourPublic>("/api/v1/extension-hours", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteExtensionHour(entryId: string): Promise<void> {
+  return apiRequest<void>(`/api/v1/extension-hours/${entryId}`, {
+    method: "DELETE",
+  });
+}
+
+export function getExtensionHoursSummary(params?: {
+  edition_id?: string;
+  all_editions?: boolean;
+}): Promise<ExtensionHoursSummaryResponse> {
+  const search = new URLSearchParams();
+  if (params?.edition_id) search.set("edition_id", params.edition_id);
+  if (params?.all_editions) search.set("all_editions", "true");
+  const qs = search.toString();
+  return apiRequest<ExtensionHoursSummaryResponse>(
+    `/api/v1/extension-hours/summary${qs ? `?${qs}` : ""}`,
+    { cache: "no-store" },
+  );
+}
+
+export function getExtensionHoursCsvUrl(params?: {
+  edition_id?: string;
+  member_id?: string;
+  category?: ExtensionActivityCategory;
+  all_editions?: boolean;
+}): string {
+  const search = new URLSearchParams();
+  if (params?.edition_id) search.set("edition_id", params.edition_id);
+  if (params?.member_id) search.set("member_id", params.member_id);
+  if (params?.category) search.set("category", params.category);
+  if (params?.all_editions) search.set("all_editions", "true");
+  const qs = search.toString();
+  return `${getApiBaseUrl()}/api/v1/extension-hours/export.csv${qs ? `?${qs}` : ""}`;
+}

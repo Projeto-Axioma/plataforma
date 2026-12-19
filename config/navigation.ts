@@ -170,8 +170,8 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
   tarefas: {
     slug: "tarefas",
     title: "Tarefas da Equipe e Horas de Extensão",
-    phaseLabel: "Fase 3 · Planejado",
-    allowedRoles: ["MEMBRO", "ADM"],
+    phaseLabel: "Bloco 3A · Ativo",
+    allowedRoles: ["MEMBRO", "ADM", "SUPERVISOR"],
     summary:
       "Quadro operacional de prazos da equipe integrado ao registro automático de horas dedicadas para envio à secretaria do IMPA Tech.",
     plannedFeatures: [

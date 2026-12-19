@@ -38,13 +38,14 @@ const ROLE_DESCRIPTION: Record<
     summary:
       "Gerencia perfis RBAC, contas, processo seletivo, turmas, notas e auditoria do ecossistema.",
     nextModules: [
-      "Blocos 2B e 2C ativos: seleção, matrículas, presença híbrida, notas e sync Google Sheets.",
-      "Fase 3: tarefas da equipe com horas de extensão e servidor axioma-mcp.",
+      "Blocos 2B, 2C e 3A ativos: seleção, matrículas, presença QR, notas, Sheets, tarefas e horas de extensão.",
+      "Próximos passos da Fase 3: dashboard consolidado, auditoria e servidor axioma-mcp.",
     ],
     actions: [
       { label: "Gerenciar Seleção 2027.1", href: "/painel/selecao" },
       { label: "Revisar Matrículas", href: "/painel/matricula" },
       { label: "Turmas e Presença", href: "/painel/turmas" },
+      { label: "Tarefas e Horas", href: "/painel/tarefas" },
       { label: "Perfis da Equipe", href: "/painel/equipe" },
       { label: "Lançamento de Notas", href: "/painel/notas" },
     ],
@@ -73,6 +74,7 @@ const ROLE_DESCRIPTION: Record<
     actions: [
       { label: "Abrir Chamada", href: "/painel/chamada" },
       { label: "Lançar Notas & Sheets", href: "/painel/notas" },
+      { label: "Tarefas e Horas", href: "/painel/tarefas" },
       { label: "Gerir Turmas", href: "/painel/turmas" },
       { label: "Revisar Matrículas", href: "/painel/matricula" },
     ],

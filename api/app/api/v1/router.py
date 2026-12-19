@@ -8,6 +8,7 @@ from app.api.v1 import (
     enrollments,
     exams,
     health,
+    operations,
     selection,
     sheets,
     team,
@@ -25,3 +26,5 @@ api_router.include_router(academic.router)
 api_router.include_router(sheets.router)
 api_router.include_router(team.public_router)
 api_router.include_router(team.admin_router)
+api_router.include_router(operations.tasks_router)
+api_router.include_router(operations.hours_router)
