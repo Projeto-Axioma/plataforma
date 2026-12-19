@@ -4,11 +4,13 @@ from app.api.v1 import (
     academic,
     admin,
     analytics,
+    api_keys,
     auth,
     editions,
     enrollments,
     exams,
     health,
+    mcp_read,
     operations,
     selection,
     sheets,
@@ -31,3 +33,5 @@ api_router.include_router(operations.tasks_router)
 api_router.include_router(operations.hours_router)
 api_router.include_router(analytics.analytics_router)
 api_router.include_router(analytics.audit_router)
+api_router.include_router(api_keys.router)
+api_router.include_router(mcp_read.router)

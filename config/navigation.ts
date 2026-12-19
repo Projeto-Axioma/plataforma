@@ -220,13 +220,25 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
   auditoria: {
     slug: "auditoria",
     title: "Auditoria e Chaves MCP",
-    phaseLabel: "Bloco 3B · Ativo",
+    phaseLabel: "Bloco 3C · Ativo",
     allowedRoles: ["ADM"],
     summary:
-      "Trilha de auditoria das operações administrativas na plataforma (com emissão e revogação de chaves axioma-mcp previstas para o Bloco 3C).",
+      "Trilha de auditoria das operações administrativas e gestão completa das chaves pessoais revogáveis para agentes de IA (axioma-mcp).",
     plannedFeatures: [
       "Histórico de eventos registrados em audit_logs (web, MCP e sync com Drive).",
-      "Bloco 3C: emissão, revisão de escopo e revogação imediata de chaves de API.",
+      "Emissão, revisão de escopo e revogação imediata de chaves da equipe.",
+    ],
+  },
+  chaves: {
+    slug: "chaves",
+    title: "Chaves de API e MCP",
+    phaseLabel: "Bloco 3C · Ativo",
+    allowedRoles: ["ADM", "SUPERVISOR", "MEMBRO"],
+    summary:
+      "Geração e revogação de chaves pessoais (axm_...) para conectar agentes de IA ao servidor axioma-mcp com escopo compatível ao seu perfil.",
+    plannedFeatures: [
+      "Emissão em escopo somente leitura ou leitura e escrita (conforme perfil).",
+      "Snippet JSON pronto para Claude Desktop, Claude Code, Antigravity e Codex.",
     ],
   },
 };

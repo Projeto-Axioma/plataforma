@@ -50,9 +50,10 @@ gha-creds-*.json
 /.agents/skills/mcp-builder
 /.agents/skills/postgres-best-practices
 
-# python / fastapi (api/)
+# python / fastapi (api/) & mcp (mcp/)
 api/.venv/
 api/storage/
+mcp/.venv/
 **/__pycache__/
 *.pyc
 .pytest_cache/

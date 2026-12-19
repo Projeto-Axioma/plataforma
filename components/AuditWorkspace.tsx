@@ -1,11 +1,13 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useState } from "react";
+import ApiKeysPanel from "@/components/ApiKeysPanel";
 import PortalRoleGate from "@/components/PortalRoleGate";
 import { ROLE_LABELS } from "@/config/navigation";
 import {
   ApiError,
   type AuditLogsListResponse,
+  type AuthUser,
   listAdminAuditLogs,
 } from "@/lib/api";
 
@@ -66,25 +68,6 @@ function AuditLogsContent() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-tr-[2rem] border border-secondary/15 bg-background p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-medium text-text">
-              Governança e Integração com Agentes
-            </p>
-            <p className="mt-1 text-sm text-secondary">
-              Todos os eventos administrativos via interface web e futuras
-              chamadas via servidor <code className="font-mono">axioma-mcp</code>{" "}
-              (emissão e revogação de chaves previstas para o Bloco 3C) ficam
-              registrados abaixo.
-            </p>
-          </div>
-          <span className="rounded-full border border-secondary/20 bg-surface px-3 py-1 text-xs font-semibold text-secondary">
-            Bloco 3C · Chaves MCP na próxima etapa
-          </span>
-        </div>
-      </div>
-
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -283,17 +266,56 @@ function AuditLogsContent() {
   );
 }
 
+function AuditAndKeysWorkspace({ currentUser }: { currentUser: AuthUser }) {
+  const [activeTab, setActiveTab] = useState<"logs" | "chaves">("logs");
+
+  return (
+    <div className="space-y-6">
+      <div
+        role="tablist"
+        aria-label="Seções de auditoria e chaves MCP"
+        className="flex flex-wrap gap-2 border-b border-secondary/15 pb-4"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "logs"}
+          onClick={() => setActiveTab("logs")}
+          className={`rounded-tr-[0.95rem] border px-4 py-2 text-sm font-display font-medium transition-colors ${activeTab === "logs" ? "border-secondary bg-secondary text-white" : "border-secondary/20 bg-background text-secondary hover:text-text"}`}
+        >
+          Trilha de Auditoria
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "chaves"}
+          onClick={() => setActiveTab("chaves")}
+          className={`rounded-tr-[0.95rem] border px-4 py-2 text-sm font-display font-medium transition-colors ${activeTab === "chaves" ? "border-secondary bg-secondary text-white" : "border-secondary/20 bg-background text-secondary hover:text-text"}`}
+        >
+          Chaves de API e MCP
+        </button>
+      </div>
+
+      {activeTab === "logs" ? (
+        <AuditLogsContent />
+      ) : (
+        <ApiKeysPanel currentUser={currentUser} />
+      )}
+    </div>
+  );
+}
+
 export default function AuditWorkspace() {
   return (
     <PortalRoleGate
       allowedRoles={["ADM"]}
-      loadingLabel="Carregando trilha de auditoria..."
-      eyebrow="Fase 3 · Bloco 3B · Rastreabilidade"
-      title="Auditoria Administrativa"
-      subtitle="Registro cronológico das operações críticas na plataforma (exportações, seleções, notas, chamada, equipe e acessos)."
+      loadingLabel="Carregando auditoria e chaves MCP..."
+      eyebrow="Fase 3 · Blocos 3B e 3C · Rastreabilidade"
+      title="Auditoria e Chaves MCP"
+      subtitle="Registro cronológico das operações críticas na plataforma (web, MCP e sincronização) e gestão das chaves pessoais revogáveis da equipe."
       deniedHeading="Apenas a administração (ADM) acessa a Trilha de Auditoria"
     >
-      {() => <AuditLogsContent />}
+      {(user) => <AuditAndKeysWorkspace currentUser={user} />}
     </PortalRoleGate>
   );
 }

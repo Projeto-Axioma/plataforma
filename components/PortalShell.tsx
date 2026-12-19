@@ -36,14 +36,14 @@ const ROLE_DESCRIPTION: Record<
   ADM: {
     title: "Administração da Plataforma",
     summary:
-      "Gerencia perfis RBAC, contas, processo seletivo, turmas, notas, indicadores estatísticos e auditoria do ecossistema.",
+      "Gerencia perfis RBAC, contas, processo seletivo, turmas, notas, indicadores estatísticos, auditoria e chaves MCP do ecossistema.",
     nextModules: [
-      "Blocos 2B, 2C, 3A e 3B ativos: seleção, matrículas, presença QR, notas, Sheets, tarefas, horas de extensão, dashboard estatístico e auditoria.",
-      "Próximo passo da Fase 3 (Bloco 3C): chaves de API pessoais e servidor axioma-mcp.",
+      "Fase 3 concluída (Blocos 3A, 3B e 3C ativos): tarefas, horas de extensão, dashboard estatístico, auditoria e servidor axioma-mcp.",
+      "Blocos 2B e 2C ativos: seleção, matrículas, presença QR, notas, Sheets e perfis da equipe.",
     ],
     actions: [
       { label: "Dashboard Estatístico", href: "/painel/dashboard" },
-      { label: "Trilha de Auditoria", href: "/painel/auditoria" },
+      { label: "Auditoria e Chaves MCP", href: "/painel/auditoria" },
       { label: "Gerenciar Seleção 2027.1", href: "/painel/selecao" },
       { label: "Revisar Matrículas", href: "/painel/matricula" },
       { label: "Turmas e Presença", href: "/painel/turmas" },
@@ -55,13 +55,14 @@ const ROLE_DESCRIPTION: Record<
   SUPERVISOR: {
     title: "Supervisão Acadêmica",
     summary:
-      "Consulta consolidada ao andamento das edições, turmas, frequência, desempenho geral e indicadores estatísticos.",
+      "Consulta consolidada ao andamento das edições, turmas, frequência, desempenho geral, indicadores estatísticos e integração MCP em leitura.",
     nextModules: [
-      "Blocos 2B, 2C, 3A e 3B ativos: acompanhamento em leitura das inscrições, turmas, tarefas e dashboard estatístico.",
-      "Bloco 3C: consultas estruturadas para coordenação e supervisão via axioma-mcp.",
+      "Fase 3 concluída: dashboard estatístico, acompanhamento de tarefas/horas e chaves de API em modo somente leitura para axioma-mcp.",
+      "Blocos 2B e 2C ativos: acompanhamento em leitura das inscrições e turmas.",
     ],
     actions: [
       { label: "Dashboard Estatístico", href: "/painel/dashboard" },
+      { label: "Chaves de API / MCP", href: "/painel/chaves" },
       { label: "Acompanhar Seleção 2027.1", href: "/painel/selecao" },
       { label: "Consultar Turmas", href: "/painel/turmas" },
     ],
@@ -69,15 +70,16 @@ const ROLE_DESCRIPTION: Record<
   MEMBRO: {
     title: "Equipe e Docentes do Axioma",
     summary:
-      "Operação diária das matrículas, turmas, chamada rápida com QR, notas e materiais.",
+      "Operação diária das matrículas, turmas, chamada rápida com QR, notas, tarefas, horas de extensão e chaves MCP.",
     nextModules: [
-      "Bloco 2C ativo: chamada 1-toque + QR Code rotativo, notas por questão e sync com Sheets.",
-      "Alerta automático de evasão ao identificar 2 sábados seguidos de ausência.",
+      "Fase 3 ativa: quadro de tarefas, registro de horas de extensão e emissão de chaves pessoais para o servidor axioma-mcp.",
+      "Bloco 2C ativo: chamada 1-toque + QR Code rotativo, notas por questão, sync com Sheets e alerta de 2 faltas.",
     ],
     actions: [
       { label: "Abrir Chamada", href: "/painel/chamada" },
       { label: "Lançar Notas & Sheets", href: "/painel/notas" },
       { label: "Tarefas e Horas", href: "/painel/tarefas" },
+      { label: "Chaves de API / MCP", href: "/painel/chaves" },
       { label: "Gerir Turmas", href: "/painel/turmas" },
       { label: "Revisar Matrículas", href: "/painel/matricula" },
     ],

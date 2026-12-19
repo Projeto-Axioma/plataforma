@@ -2,13 +2,14 @@ import logging
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import health
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.db.session import AsyncSessionLocal
+from app.services.audit import reset_audit_channel, restore_audit_channel
 from app.services.seed import ensure_initial_data
 
 logger = logging.getLogger("axioma.app")
@@ -44,6 +45,14 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["*"],
     )
+
+    @application.middleware("http")
+    async def _bind_audit_channel(request: Request, call_next):
+        token = reset_audit_channel("web")
+        try:
+            return await call_next(request)
+        finally:
+            restore_audit_channel(token)
 
     application.include_router(health.router)
     application.include_router(api_router)

@@ -1907,3 +1907,58 @@ export function listAdminAuditLogs(params?: {
     `/api/v1/admin/audit-logs${qs ? `?${qs}` : ""}`,
   );
 }
+
+export type ApiKeyScope = "read_only" | "read_write";
+
+export interface ApiKeyPublic {
+  id: string;
+  user_id: string;
+  owner_name: string;
+  owner_email: string;
+  owner_role: UserRole;
+  name: string;
+  key_prefix: string;
+  scope: ApiKeyScope;
+  is_revoked: boolean;
+  revoked_at: string | null;
+  expires_at: string | null;
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export interface ApiKeyCreateRequest {
+  name: string;
+  scope: ApiKeyScope;
+  expires_in_days: number | null;
+}
+
+export interface ApiKeyCreateResponse {
+  api_key: ApiKeyPublic;
+  plain_key: string;
+}
+
+export interface ApiKeyListResponse {
+  items: ApiKeyPublic[];
+  can_manage_all: boolean;
+}
+
+export function listApiKeys(allUsers = false): Promise<ApiKeyListResponse> {
+  return apiRequest<ApiKeyListResponse>(
+    `/api/v1/api-keys${allUsers ? "?all_users=true" : ""}`,
+  );
+}
+
+export function createApiKey(
+  payload: ApiKeyCreateRequest,
+): Promise<ApiKeyCreateResponse> {
+  return apiRequest<ApiKeyCreateResponse>("/api/v1/api-keys", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function revokeApiKey(keyId: string): Promise<ApiKeyPublic> {
+  return apiRequest<ApiKeyPublic>(`/api/v1/api-keys/${keyId}/revoke`, {
+    method: "POST",
+  });
+}
