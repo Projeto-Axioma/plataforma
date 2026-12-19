@@ -22,7 +22,9 @@ function membrosDo(grupo: TeamGroup, todos: TeamMember[]): TeamMember[] {
   // Ex-membros saem de quem mais participou para quem menos participou.
   return grupo === "ex_membros"
     ? [...membros].sort(
-        (a, b) => (b.participation ?? 0) - (a.participation ?? 0),
+        (a, b) =>
+          (b.participation ?? b.periods?.length ?? 0) -
+          (a.participation ?? a.periods?.length ?? 0),
       )
     : membros;
 }
@@ -105,6 +107,7 @@ function Cartao({
       <div className="relative h-32 w-full shrink-0 overflow-hidden bg-alternative/45 sm:h-36 lg:h-auto lg:min-h-0 lg:flex-1">
         <Retrato
           member={member}
+          fallbackSrc={member.casualPhotoSrc}
           semIniciais={denso}
           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
         />
@@ -216,7 +219,12 @@ function CartaoProfessor({
       className="group flex h-full min-h-14 w-full items-stretch gap-3 overflow-hidden rounded-tr-[1.25rem] bg-background p-1 text-left transition-colors hover:bg-alternative/50"
     >
       <div className="relative aspect-square h-full shrink-0 overflow-hidden rounded-tr-[0.9rem] bg-alternative/45">
-        <Retrato member={member} semIniciais sizes="7rem" />
+        <Retrato
+          member={member}
+          fallbackSrc={member.casualPhotoSrc}
+          semIniciais
+          sizes="7rem"
+        />
       </div>
       <div className="flex min-w-0 flex-col justify-center py-1 pr-1">
         <p className="font-display text-[0.8125rem] font-medium leading-tight text-secondary">
@@ -494,6 +502,7 @@ export default function TeamDirectory({ groups, members }: TeamDirectoryProps) {
   const [indice, setIndice] = useState(0);
   const inicioDoArraste = useRef<number | null>(null);
   const [perfil, setPerfil] = useState<TeamMember | null>(null);
+  if (frentes.length === 0) return null;
   const total = frentes.length;
   const grupo = frentes[indice];
   const ir = (passo: number) =>

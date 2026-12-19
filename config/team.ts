@@ -90,7 +90,7 @@ export const TEAM_GROUPS: TeamGroupMeta[] = [
     number: "05",
     label: "Professores",
     description:
-      "Graduandos que dão aulas no Axioma. Aparece só quando a API tem perfis sem curso definido.",
+      "Graduandos do IMPA Tech que ministram aulas e acompanham as turmas do Projeto Axioma.",
   },
   {
     id: "organizacao",
@@ -153,7 +153,7 @@ export const TEAM_PAGE_GROUPS: TeamGroupMeta[] = [
     number: "05",
     label: "Professores",
     description:
-      "Graduandos que dão aulas no Axioma. Aparece só quando a API tem perfis sem curso definido.",
+      "Graduandos do IMPA Tech que ministram aulas e acompanham as turmas do Projeto Axioma.",
   },
   {
     id: "organizacao",

@@ -10,9 +10,9 @@ export const metadata: Metadata = {
     "Conheça a coordenação, os cofundadores, os docentes e monitores dos cursos, a organização e os ex-membros do Projeto Axioma no IMPA Tech.",
 };
 
-// Os perfis vêm da API; a página é refeita no máximo a cada 10 minutos.
+// Os perfis vêm da API; a página é refeita no máximo a cada 1 minuto (e na hora ao publicar no painel).
 // Mantenha igual a TEAM_REVALIDATE_SECONDS em lib/team.ts.
-export const revalidate = 600;
+export const revalidate = 60;
 
 export default async function EquipePage() {
   const members = await getTeamMembers();

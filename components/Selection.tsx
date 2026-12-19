@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Friso from "@/components/Friso";
 import Peca from "@/components/Peca";
-import { EDITION_CONFIG } from "@/config/edition";
+import { getFallbackPublicEdition, type PublicEditionView } from "@/lib/edition";
 
 const SELECTION_STEPS = [
   {
@@ -34,7 +34,11 @@ const SELECTION_STEPS = [
   },
 ];
 
-export default function Selection() {
+export default function Selection({
+  edition = getFallbackPublicEdition(),
+}: {
+  edition?: PublicEditionView;
+}) {
   return (
     <section id="selecao" className="px-4 pb-16 pt-10 sm:px-6 lg:px-12 lg:pb-24 lg:pt-14">
       <div className="mx-auto grid max-w-pagina grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-12">
@@ -51,17 +55,49 @@ export default function Selection() {
 
           <div className="mt-9 border-t-2 border-secondary pt-6">
             <p className="font-display text-xl font-semibold text-text">
-              {EDITION_CONFIG.registrationBadge}
+              {edition.registrationBadge}
             </p>
             <p className="mt-3 text-[1.0625rem] leading-relaxed text-text">
-              {EDITION_CONFIG.vacanciesDetail}
+              {edition.vacanciesDetail}
             </p>
             <p className="mt-3 text-[1.0625rem] leading-relaxed text-text">
-              {EDITION_CONFIG.scheduleSummary}
+              {edition.scheduleSummary}
             </p>
-            <Link href="/contato" className="botao botao-principal mt-6">
-              Tirar dúvidas por e-mail
-            </Link>
+            {edition.registrationOpen ? (
+              <div className="mt-6 space-y-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link href="/cadastro" className="botao botao-principal">
+                    Criar conta e inscrever-se
+                  </Link>
+                  <Link href="/painel/selecao" className="botao botao-contorno">
+                    Já tenho conta · Ir à seleção
+                  </Link>
+                </div>
+                <p className="text-base text-text">
+                  <Link href="/contato" className="link-texto">
+                    Tirar dúvidas por e-mail
+                  </Link>
+                </p>
+              </div>
+            ) : edition.examOpen ? (
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <Link href="/painel/selecao" className="botao botao-principal">
+                  Acessar prova on-line
+                </Link>
+                <Link href="/contato" className="botao botao-contorno">
+                  Tirar dúvidas por e-mail
+                </Link>
+              </div>
+            ) : (
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <Link href="/contato" className="botao botao-principal">
+                  Tirar dúvidas por e-mail
+                </Link>
+                <Link href="/entrar" className="botao botao-contorno">
+                  Área do candidato
+                </Link>
+              </div>
+            )}
           </div>
         </div>
 

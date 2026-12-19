@@ -1962,3 +1962,16 @@ export function revokeApiKey(keyId: string): Promise<ApiKeyPublic> {
     method: "POST",
   });
 }
+
+export type RevalidatablePublicPath = "/equipe" | "/" | "/selecao";
+
+export async function revalidatePublicPaths(
+  paths: RevalidatablePublicPath[],
+): Promise<void> {
+  await fetch("/api/revalidate", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ paths }),
+  }).catch(() => undefined);
+}

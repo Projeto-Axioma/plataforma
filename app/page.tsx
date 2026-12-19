@@ -4,16 +4,21 @@ import Footer from "@/components/Footer";
 import Hero from "@/components/Hero";
 import HowItWorks from "@/components/HowItWorks";
 import PhotoGallery from "@/components/PhotoGallery";
+import { getActivePublicEdition } from "@/lib/edition";
+
+export const revalidate = 60;
 
 // Sobre, Catálogo, Equipe, Seleção e Contato têm página própria (ver o menu).
-export default function Home() {
+export default async function Home() {
+  const edition = await getActivePublicEdition();
+
   return (
     <>
       <main id="conteudo-principal" className="flex-1 bg-surface text-text">
-        <Hero />
+        <Hero edition={edition} />
         <FeaturedCarousel />
         <HowItWorks />
-        <Eligibility />
+        <Eligibility edition={edition} />
         <PhotoGallery />
       </main>
       <Footer />

@@ -1,8 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import Peca, { type FormaDaPeca } from "@/components/Peca";
-import { EDITION_CONFIG } from "@/config/edition";
 import { MEDIA_SLOTS_BY_ID } from "@/config/media";
+import { getFallbackPublicEdition, type PublicEditionView } from "@/lib/edition";
 
 const HERO_FACTS: Array<{
   destaque: string;
@@ -36,9 +36,13 @@ const HERO_FACTS: Array<{
   },
 ];
 
-export default function Hero() {
+export default function Hero({
+  edition = getFallbackPublicEdition(),
+}: {
+  edition?: PublicEditionView;
+}) {
   const foto = MEDIA_SLOTS_BY_ID.hero;
-  const selo = EDITION_CONFIG.registrationBadge;
+  const selo = edition.registrationBadge;
 
   return (
     <section
@@ -75,7 +79,7 @@ export default function Hero() {
                 Explorar o catálogo
               </Link>
               <Link href="/selecao" className="botao botao-contorno">
-                Como participar
+                {edition.registrationOpen ? "Inscrições abertas" : "Como participar"}
               </Link>
             </div>
           </div>

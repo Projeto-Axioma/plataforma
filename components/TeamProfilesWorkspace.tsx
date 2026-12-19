@@ -95,12 +95,20 @@ export default function TeamProfilesWorkspace() {
   return (
     <div className="mx-auto max-w-pagina px-4 py-12 sm:px-6 lg:px-12 lg:py-14">
       <div className="mb-8 border-b border-secondary/15 pb-6">
-        <Link
-          href="/painel"
-          className="inline-flex items-center gap-2 text-sm font-medium text-secondary transition-colors hover:text-text"
-        >
-          Visão geral ({ROLE_LABELS[user.role]})
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link
+            href="/painel"
+            className="inline-flex items-center gap-2 text-sm font-medium text-secondary transition-colors hover:text-text"
+          >
+            Visão geral ({ROLE_LABELS[user.role]})
+          </Link>
+          <Link
+            href="/equipe"
+            className="text-sm font-medium text-secondary underline decoration-secondary/40 underline-offset-4 transition-colors hover:text-text"
+          >
+            Ver página pública /equipe
+          </Link>
+        </div>
         <p className="mt-4 text-sm font-medium text-secondary">
           Site · Página Equipe
         </p>

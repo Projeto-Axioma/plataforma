@@ -5,7 +5,7 @@ import { getApiBaseUrl, type TeamProfilePublic } from "@/lib/api";
 import type { MediaAccent, TeamGroup, TeamMember } from "@/types";
 
 /** Mesmo valor de `revalidate` em app/equipe/page.tsx. */
-export const TEAM_REVALIDATE_SECONDS = 600;
+export const TEAM_REVALIDATE_SECONDS = 60;
 
 const ACCENT_CYCLE: MediaAccent[] = [
   "primary",
@@ -145,9 +145,10 @@ export async function getTeamMembers(): Promise<TeamMember[]> {
   if (profiles.length === 0) return TEAM_MEMBERS;
 
   const fromApi = profiles.map((profile, index) => profileToMember(profile, index));
-  const groupsFromApi = new Set<TeamGroup>(
-    profiles.map((profile) => profile.section as TeamGroup),
-  );
+  const groupsFromApi = new Set<TeamGroup>([
+    ...profiles.map((profile) => profile.section as TeamGroup),
+    ...fromApi.map((member) => member.group),
+  ]);
   const fromConfig = TEAM_MEMBERS.filter(
     (member) => !member.isPlaceholder && !groupsFromApi.has(member.group),
   );

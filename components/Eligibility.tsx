@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Friso from "@/components/Friso";
 import Peca from "@/components/Peca";
-import { EDITION_CONFIG } from "@/config/edition";
+import { getFallbackPublicEdition, type PublicEditionView } from "@/lib/edition";
 
 const ELIGIBILITY_ITEMS = [
   "Estudantes do 9º ano do Ensino Fundamental ao 3º ano do Ensino Médio.",
@@ -10,7 +10,11 @@ const ELIGIBILITY_ITEMS = [
   "Disponibilidade para participar presencialmente aos sábados no Rio de Janeiro.",
 ];
 
-export default function Eligibility() {
+export default function Eligibility({
+  edition = getFallbackPublicEdition(),
+}: {
+  edition?: PublicEditionView;
+}) {
   return (
     <section id="para-quem" className="px-4 py-14 sm:px-6 lg:px-12 lg:py-20">
       <div className="mx-auto grid max-w-pagina grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-12">
@@ -39,24 +43,31 @@ export default function Eligibility() {
             ))}
           </ul>
 
-          <Link href="/selecao" className="botao botao-contorno mt-9">
-            Ver as etapas da seleção
-          </Link>
+          <div className="mt-9 flex flex-wrap items-center gap-4">
+            {edition.registrationOpen && (
+              <Link href="/cadastro" className="botao botao-principal">
+                Fazer inscrição
+              </Link>
+            )}
+            <Link href="/selecao" className="botao botao-contorno">
+              Ver as etapas da seleção
+            </Link>
+          </div>
         </div>
 
         <div className="lg:col-span-5">
           <div className="painel-escuro p-8 sm:p-10">
             <p className="font-display text-base font-medium text-alternative">
-              {EDITION_CONFIG.editionLabel}. {EDITION_CONFIG.registrationBadge}.
+              {edition.editionLabel}. {edition.registrationBadge}.
             </p>
             <h3 className="mt-4 font-display text-3xl font-semibold leading-tight text-white">
-              {EDITION_CONFIG.vacanciesSummary}
+              {edition.vacanciesSummary}
             </h3>
             <p className="mt-4 text-base leading-relaxed text-white">
-              {EDITION_CONFIG.vacanciesDetail}
+              {edition.vacanciesDetail}
             </p>
             <p className="mt-6 border-t border-white/25 pt-5 text-base text-alternative">
-              {EDITION_CONFIG.scheduleSummary}
+              {edition.scheduleSummary}
             </p>
           </div>
         </div>

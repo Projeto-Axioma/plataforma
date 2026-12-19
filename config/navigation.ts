@@ -52,8 +52,9 @@ export const ROLE_NAV_LINKS: Record<UserRole, NavItem[]> = {
   SUPERVISOR: [
     { label: "Dashboard", href: "/painel/dashboard" },
     { label: "Seleção", href: "/painel/selecao" },
-    { label: "Edições", href: "/painel/edicoes" },
-    { label: "Relatórios", href: "/painel/relatorios" },
+    { label: "Turmas", href: "/painel/turmas" },
+    { label: "Tarefas", href: "/painel/tarefas" },
+    { label: "Chaves MCP", href: "/painel/chaves" },
   ],
   ADM: [
     { label: "Seleção", href: "/painel/selecao" },

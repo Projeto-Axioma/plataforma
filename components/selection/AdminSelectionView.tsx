@@ -7,6 +7,7 @@ import {
   deleteAdminQuestion,
   listAdminApplications,
   listAdminQuestions,
+  revalidatePublicPaths,
   runEditionRanking,
   updateAdminApplication,
   updateAdminEdition,
@@ -124,6 +125,7 @@ export default function AdminSelectionView({
     setErrorMessage(null);
     try {
       await updateAdminEdition(selection.edition.id, { [field]: nextVal });
+      await revalidatePublicPaths(["/", "/selecao"]);
       setFeedback("Configuração da edição atualizada.");
       onEditionUpdated();
     } catch (error) {

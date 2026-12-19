@@ -13,6 +13,7 @@ import {
   getTeamPhotoUrl,
   importTeamFormResponses,
   listAdminTeamProfiles,
+  revalidatePublicPaths,
   setTeamProfileVisibility,
   updateAdminTeamProfile,
   uploadTeamProfilePhoto,
@@ -318,6 +319,7 @@ export default function AdminTeamProfilesView() {
       async () => {
         showDetail(await updateAdminTeamProfile(detail.id, patch));
         await loadList();
+        await revalidatePublicPaths(["/equipe"]);
         setFeedback("Alterações salvas.");
       },
       "Não foi possível salvar as alterações.",
@@ -335,10 +337,11 @@ export default function AdminTeamProfilesView() {
       async () => {
         showDetail(await setTeamProfileVisibility(detail.id, action));
         await loadList();
+        await revalidatePublicPaths(["/equipe"]);
         setFeedback(
           action === "publicar"
-            ? "Perfil publicado. A página Equipe se atualiza em até 10 minutos."
-            : "Perfil ocultado. Ele sai da página Equipe em até 10 minutos.",
+            ? "Perfil publicado. A página pública Equipe já foi atualizada."
+            : "Perfil ocultado da página pública Equipe.",
         );
       },
       "Não foi possível mudar a visibilidade do perfil.",
@@ -358,6 +361,7 @@ export default function AdminTeamProfilesView() {
         setDetail(null);
         setDraft(null);
         await loadList();
+        await revalidatePublicPaths(["/equipe"]);
         setFeedback("Perfil excluído.");
       },
       "Não foi possível excluir o perfil.",
@@ -375,6 +379,7 @@ export default function AdminTeamProfilesView() {
       async () => {
         showDetail(await uploadTeamProfilePhoto(detail.id, kind, file));
         await loadList();
+        await revalidatePublicPaths(["/equipe"]);
         setFeedback("Foto atualizada.");
       },
       "Não foi possível enviar a foto.",
@@ -389,6 +394,7 @@ export default function AdminTeamProfilesView() {
       async () => {
         showDetail(await deleteTeamProfilePhoto(detail.id, kind));
         await loadList();
+        await revalidatePublicPaths(["/equipe"]);
         setFeedback("Foto removida.");
       },
       "Não foi possível remover a foto.",
@@ -411,6 +417,7 @@ export default function AdminTeamProfilesView() {
         const result = await applyTeamSubmission(submission.id);
         showDetail(await getAdminTeamProfile(detail.id));
         await loadList();
+        await revalidatePublicPaths(["/equipe"]);
         const changedLabels = result.changed_fields.map(
           (field) => FIELD_LABELS[field] ?? field,
         );
