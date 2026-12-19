@@ -1,0 +1,462 @@
+import uuid
+from datetime import date, timedelta
+
+from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.security import hash_api_key, hash_password
+from app.models.academic import (
+    Assessment,
+    AssessmentKind,
+    AttendanceMethod,
+    AttendanceRecord,
+    AttendanceStatus,
+    ClassSession,
+    Grade,
+    SessionStatus,
+)
+from app.models.api_key import ApiKey, ApiKeyScope
+from app.models.audit import AuditLog
+from app.models.base import utc_now
+from app.models.edition import Edition
+from app.models.selection import (
+    Application,
+    ApplicationStatus,
+    Course,
+    CourseModality,
+    GradeLevel,
+    SchoolType,
+)
+from app.models.user import AuthProvider, User, UserRole
+
+
+async def _login(client: AsyncClient, role: UserRole) -> dict:
+    resp = await client.post("/api/v1/auth/dev-login", json={"role": role.value})
+    assert resp.status_code == 200, resp.text
+    return resp.json()["user"]
+
+
+async def _create_user(
+    session: AsyncSession,
+    *,
+    email: str,
+    full_name: str,
+    role: UserRole,
+    is_active: bool = True,
+) -> User:
+    user = User(
+        email=email,
+        full_name=full_name,
+        password_hash=hash_password("axioma-test-123"),
+        role=role,
+        auth_provider=AuthProvider.LOCAL
+        if role in (UserRole.PUBLICO, UserRole.ALUNO)
+        else AuthProvider.GOOGLE,
+        is_active=is_active,
+    )
+    session.add(user)
+    await session.flush()
+    return user
+
+
+async def test_api_keys_lifecycle_rbac_and_revocation(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    assert (await client.get("/api/v1/api-keys")).status_code == 401
+
+    for forbidden in (UserRole.PUBLICO, UserRole.ALUNO):
+        await _login(client, forbidden)
+        assert (await client.get("/api/v1/api-keys")).status_code == 403
+        assert (
+            await client.post("/api/v1/api-keys", json={"name": "Minha chave"})
+        ).status_code == 403
+
+    # SUPERVISOR: only read_only allowed; blocked from read_write or all_users
+    await _login(client, UserRole.SUPERVISOR)
+    rw_sup = await client.post(
+        "/api/v1/api-keys",
+        json={"name": "Supervisor RW", "scope": "read_write"},
+    )
+    assert rw_sup.status_code == 403
+    assert (await client.get("/api/v1/api-keys?all_users=true")).status_code == 403
+
+    sup_create = await client.post(
+        "/api/v1/api-keys",
+        json={"name": "  Claude   Supervisão ", "scope": "read_only", "expires_in_days": 30},
+    )
+    assert sup_create.status_code == 201, sup_create.text
+    sup_data = sup_create.json()
+    sup_plain = sup_data["plain_key"]
+    assert sup_plain.startswith("axm_")
+    assert sup_data["api_key"]["name"] == "Claude Supervisão"
+    assert sup_data["api_key"]["key_prefix"] == sup_plain[:12]
+
+    # Key hash is persisted, never plaintext
+    async with db_session_factory() as session:
+        stored = (
+            await session.execute(
+                select(ApiKey).where(ApiKey.id == uuid.UUID(sup_data["api_key"]["id"]))
+            )
+        ).scalar_one()
+        assert stored.key_hash == hash_api_key(sup_plain)
+        assert stored.key_hash != sup_plain
+
+    # MEMBRO: creates read_write key, sees only own keys
+    await _login(client, UserRole.MEMBRO)
+    mem_create = await client.post(
+        "/api/v1/api-keys",
+        json={"name": "Agente Operação", "scope": "read_write", "expires_in_days": 90},
+    )
+    assert mem_create.status_code == 201, mem_create.text
+    mem_key_id = mem_create.json()["api_key"]["id"]
+    mem_plain = mem_create.json()["plain_key"]
+
+    mem_list = await client.get("/api/v1/api-keys")
+    assert mem_list.status_code == 200
+    assert mem_list.json()["can_manage_all"] is False
+    assert [k["id"] for k in mem_list.json()["items"]] == [mem_key_id]
+    assert "plain_key" not in mem_list.json()["items"][0]
+
+    # MEMBRO cannot revoke supervisor's key
+    assert (
+        await client.post(f"/api/v1/api-keys/{sup_data['api_key']['id']}/revoke")
+    ).status_code == 403
+
+    # ADM can list all keys and revoke member's key
+    await _login(client, UserRole.ADM)
+    all_list = await client.get("/api/v1/api-keys?all_users=true")
+    assert all_list.status_code == 200
+    assert all_list.json()["can_manage_all"] is True
+    all_ids = {item["id"] for item in all_list.json()["items"]}
+    assert {sup_data["api_key"]["id"], mem_key_id}.issubset(all_ids)
+
+    rev_resp = await client.post(f"/api/v1/api-keys/{mem_key_id}/revoke")
+    assert rev_resp.status_code == 200
+    assert rev_resp.json()["is_revoked"] is True
+
+    # Revoked key is immediately rejected even without cookies
+    client.cookies.clear()
+    rejected = await client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {mem_plain}"},
+    )
+    assert rejected.status_code == 401
+
+
+async def test_api_key_auth_scopes_pii_allowlist_and_mcp_endpoints(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    adm = await _login(client, UserRole.ADM)
+    adm_id = uuid.UUID(adm["id"])
+
+    student_pii = [
+        ("Estudante Privada Uno", "privada.uno@aluno.example"),
+        ("Estudante Privado Dois", "privado.dois@aluno.example"),
+    ]
+
+    async with db_session_factory() as session:
+        edition = Edition(
+            code="2028.1",
+            title="Edição MCP 2028.1",
+            status="inscricoes_abertas",
+        )
+        session.add(edition)
+        await session.flush()
+
+        course = Course(
+            edition_id=edition.id,
+            slug="mcp-intro-logica",
+            name="Introdução à Lógica MCP",
+            modality=CourseModality.MINICURSO,
+            capacity=25,
+            is_active=True,
+        )
+        session.add(course)
+        await session.flush()
+
+        s1 = await _create_user(
+            session, email=student_pii[0][1], full_name=student_pii[0][0], role=UserRole.ALUNO
+        )
+        s2 = await _create_user(
+            session, email=student_pii[1][1], full_name=student_pii[1][0], role=UserRole.ALUNO
+        )
+        for student in (s1, s2):
+            session.add(
+                Application(
+                    edition_id=edition.id,
+                    user_id=student.id,
+                    modality=CourseModality.MINICURSO,
+                    school_name="Escola Sigilosa",
+                    school_type=SchoolType.PUBLICA,
+                    grade_level=GradeLevel.EM_2,
+                    birth_date=date(2010, 4, 15),
+                    is_returning_student=False,
+                    first_choice_course_id=course.id,
+                    assigned_course_id=course.id,
+                    status=ApplicationStatus.MATRICULADO,
+                )
+            )
+
+        cs1 = ClassSession(
+            course_id=course.id,
+            session_date=date(2028, 3, 4),
+            topic="Encontro 1",
+            status=SessionStatus.ENCERRADA,
+            created_by_id=adm_id,
+        )
+        cs2 = ClassSession(
+            course_id=course.id,
+            session_date=date(2028, 3, 11),
+            topic="Encontro 2",
+            status=SessionStatus.ENCERRADA,
+            created_by_id=adm_id,
+        )
+        session.add_all([cs1, cs2])
+        await session.flush()
+
+        # s1: 2/2 -> eligible; s2: 0/2 -> dropout alert (<75%)
+        session.add_all(
+            [
+                AttendanceRecord(
+                    session_id=cs1.id,
+                    student_user_id=s1.id,
+                    status=AttendanceStatus.PRESENTE,
+                    method=AttendanceMethod.MANUAL,
+                    recorded_by_id=adm_id,
+                ),
+                AttendanceRecord(
+                    session_id=cs2.id,
+                    student_user_id=s1.id,
+                    status=AttendanceStatus.JUSTIFICADA,
+                    method=AttendanceMethod.MANUAL,
+                    recorded_by_id=adm_id,
+                ),
+                AttendanceRecord(
+                    session_id=cs1.id,
+                    student_user_id=s2.id,
+                    status=AttendanceStatus.FALTA,
+                    method=AttendanceMethod.MANUAL,
+                    recorded_by_id=adm_id,
+                ),
+                AttendanceRecord(
+                    session_id=cs2.id,
+                    student_user_id=s2.id,
+                    status=AttendanceStatus.FALTA,
+                    method=AttendanceMethod.MANUAL,
+                    recorded_by_id=adm_id,
+                ),
+            ]
+        )
+
+        asmt = Assessment(
+            course_id=course.id,
+            title="Teste 1",
+            kind=AssessmentKind.TESTE,
+            weight=1.0,
+            max_score=10.0,
+        )
+        session.add(asmt)
+        await session.flush()
+        session.add_all(
+            [
+                Grade(
+                    assessment_id=asmt.id,
+                    student_user_id=s1.id,
+                    score=9.0,
+                    updated_by_id=adm_id,
+                ),
+                Grade(
+                    assessment_id=asmt.id,
+                    student_user_id=s2.id,
+                    score=3.0,
+                    updated_by_id=adm_id,
+                ),
+            ]
+        )
+
+        # Inactive member key and expired key edge cases
+        inactive_user = await _create_user(
+            session,
+            email="inativo@impatech.edu.br",
+            full_name="Inativo MCP",
+            role=UserRole.MEMBRO,
+            is_active=False,
+        )
+        inactive_plain = "axm_inactive_test_token_0001"
+        expired_plain = "axm_expired_test_token_0002"
+        session.add_all(
+            [
+                ApiKey(
+                    user_id=inactive_user.id,
+                    name="Inativo",
+                    key_prefix=inactive_plain[:12],
+                    key_hash=hash_api_key(inactive_plain),
+                    scope=ApiKeyScope.READ_ONLY,
+                    is_revoked=False,
+                ),
+                ApiKey(
+                    user_id=adm_id,
+                    name="Expirada",
+                    key_prefix=expired_plain[:12],
+                    key_hash=hash_api_key(expired_plain),
+                    scope=ApiKeyScope.READ_ONLY,
+                    is_revoked=False,
+                    expires_at=utc_now() - timedelta(minutes=5),
+                ),
+            ]
+        )
+        await session.commit()
+        edition_id = str(edition.id)
+        course_id = str(course.id)
+
+    # Create read_only (SUPERVISOR) and read_write (MEMBRO) keys
+    await _login(client, UserRole.SUPERVISOR)
+    ro_plain = (
+        await client.post("/api/v1/api-keys", json={"name": "Sup RO", "scope": "read_only"})
+    ).json()["plain_key"]
+
+    await _login(client, UserRole.MEMBRO)
+    rw_plain = (
+        await client.post("/api/v1/api-keys", json={"name": "Membro RW", "scope": "read_write"})
+    ).json()["plain_key"]
+
+    client.cookies.clear()
+
+    # Inactive & expired check
+    assert (
+        await client.get("/api/v1/auth/me", headers={"X-API-Key": inactive_plain})
+    ).status_code == 403
+    assert (
+        await client.get("/api/v1/auth/me", headers={"X-API-Key": expired_plain})
+    ).status_code == 401
+
+    # Zero-PII & admin route block via API key (even ADM or read_write)
+    ro_headers = {"Authorization": f"Bearer {ro_plain}"}
+    rw_headers = {"X-API-Key": rw_plain}
+
+    for blocked_path in (
+        "/api/v1/admin/selection/applications",
+        f"/api/v1/academic/courses/{course_id}/roster",
+        f"/api/v1/academic/courses/{course_id}/gradebook",
+        "/api/v1/admin/audit-logs",
+        "/api/v1/api-keys",
+        "/api/v1/extension-hours/export.csv",
+    ):
+        assert (await client.get(blocked_path, headers=rw_headers)).status_code == 403
+
+    # read_only blocks write endpoints
+    assert (
+        await client.post(
+            "/api/v1/tasks",
+            headers=ro_headers,
+            json={"edition_id": edition_id, "title": "Bloqueada RO", "category": "aulas_ementas"},
+        )
+    ).status_code == 403
+    assert (
+        await client.post(
+            "/api/v1/extension-hours",
+            headers=ro_headers,
+            json={
+                "edition_id": edition_id,
+                "category": "aula",
+                "hours": 2,
+                "activity_date": "2028-03-04",
+            },
+        )
+    ).status_code == 403
+
+    # Test all 5 zero-PII /api/v1/mcp/* endpoints via Bearer axm_...
+    courses_resp = await client.get(
+        f"/api/v1/mcp/courses?edition_id={edition_id}", headers=ro_headers
+    )
+    assert courses_resp.status_code == 200, courses_resp.text
+    assert courses_resp.json()["edition_code"] == "2028.1"
+    assert courses_resp.json()["courses"][0]["enrolled_count"] == 2
+
+    att_resp = await client.get(
+        f"/api/v1/mcp/courses/{course_id}/attendance-summary", headers=ro_headers
+    )
+    assert att_resp.status_code == 200, att_resp.text
+    att_json = att_resp.json()
+    assert att_json["attendance_rate_pct"] == 50.0
+    assert att_json["eligible_count"] == 1
+    assert att_json["dropout_alert_count"] == 1
+    assert att_json["alerts"][0]["student_ref"].startswith("ALUNO-")
+
+    grades_resp = await client.get(
+        f"/api/v1/mcp/courses/{course_id}/grades-summary", headers=ro_headers
+    )
+    assert grades_resp.status_code == 200, grades_resp.text
+    assert grades_resp.json()["grades"]["mean"] == 6.0
+    assert grades_resp.json()["assessments"][0]["graded_count"] == 2
+
+    alerts_resp = await client.get(
+        f"/api/v1/mcp/dropout-alerts?edition_id={edition_id}", headers=ro_headers
+    )
+    assert alerts_resp.status_code == 200, alerts_resp.text
+    assert alerts_resp.json()["total_alerts"] == 1
+
+    elig_resp = await client.get(
+        f"/api/v1/mcp/certificate-eligibility?edition_id={edition_id}", headers=ro_headers
+    )
+    assert elig_resp.status_code == 200, elig_resp.text
+    assert elig_resp.json()["eligible_count"] == 1
+    assert elig_resp.json()["pending_count"] == 1
+
+    # Verify zero student PII in all MCP responses
+    for resp in (courses_resp, att_resp, grades_resp, alerts_resp, elig_resp):
+        for s_name, s_email in student_pii:
+            assert s_name not in resp.text
+            assert s_email not in resp.text
+
+    # read_write key writes task + patches task + logs extension hours -> audit channel="mcp"
+    create_task = await client.post(
+        "/api/v1/tasks",
+        headers=rw_headers,
+        json={
+            "edition_id": edition_id,
+            "title": "Revisar faltantes via MCP",
+            "category": "acompanhamento",
+            "priority": "alta",
+        },
+    )
+    assert create_task.status_code == 201, create_task.text
+    task_id = create_task.json()["id"]
+
+    patch_task = await client.patch(
+        f"/api/v1/tasks/{task_id}",
+        headers=rw_headers,
+        json={"status": "em_andamento"},
+    )
+    assert patch_task.status_code == 200
+    assert patch_task.json()["status"] == "em_andamento"
+
+    log_hour = await client.post(
+        "/api/v1/extension-hours",
+        headers=rw_headers,
+        json={
+            "edition_id": edition_id,
+            "task_id": task_id,
+            "category": "acompanhamento",
+            "hours": "1.5",
+            "activity_date": "2028-03-11",
+            "notes": "Contato via agente MCP",
+        },
+    )
+    assert log_hour.status_code == 201, log_hour.text
+
+    async with db_session_factory() as session:
+        mcp_logs = (
+            await session.execute(
+                select(AuditLog)
+                .where(AuditLog.channel == "mcp")
+                .order_by(AuditLog.created_at.asc())
+            )
+        ).scalars().all()
+        actions = {entry.action for entry in mcp_logs}
+        assert {"tarefas.criada", "tarefas.atualizada", "horas_extensao.registrada"}.issubset(
+            actions
+        )

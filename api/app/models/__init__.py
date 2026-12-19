@@ -10,9 +10,19 @@ from app.models.academic import (
     MaterialCategory,
     SessionStatus,
 )
+from app.models.api_key import ApiKey, ApiKeyScope
 from app.models.audit import AuditLog
 from app.models.base import Base
 from app.models.edition import Edition
+from app.models.operations import (
+    ExtensionActivityCategory,
+    ExtensionHourLog,
+    TaskCategory,
+    TaskPriority,
+    TaskStatus,
+    TeamTask,
+    task_assignees,
+)
 from app.models.selection import (
     Application,
     ApplicationStatus,
@@ -39,6 +49,8 @@ from app.models.team import (
 from app.models.user import AuthProvider, PasswordResetToken, User, UserRole
 
 __all__ = [
+    "ApiKey",
+    "ApiKeyScope",
     "Application",
     "ApplicationStatus",
     "Assessment",
@@ -61,18 +73,25 @@ __all__ = [
     "ExamAttempt",
     "ExamAttemptStatus",
     "ExamQuestion",
+    "ExtensionActivityCategory",
+    "ExtensionHourLog",
     "Grade",
     "GradeLevel",
     "MaterialCategory",
     "PasswordResetToken",
     "SchoolType",
     "SessionStatus",
+    "TaskCategory",
+    "TaskPriority",
+    "TaskStatus",
     "TeamPhotoKind",
     "TeamProfile",
     "TeamProfilePhoto",
     "TeamProfileStatus",
     "TeamProfileSubmission",
     "TeamSection",
+    "TeamTask",
     "User",
     "UserRole",
+    "task_assignees",
 ]

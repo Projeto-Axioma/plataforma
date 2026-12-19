@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import PortalSectionFrame from "@/components/academic/PortalSectionFrame";
 import { ATTENDANCE_STATUS_META } from "@/lib/academic-labels";
@@ -8,6 +9,7 @@ import {
   closeClassSession,
   closeSessionQr,
   createClassSession,
+  createTeamTask,
   getSessionAttendance,
   listAcademicCourses,
   listCourseSessions,
@@ -38,6 +40,10 @@ function AttendanceStaffContent() {
   const [creating, setCreating] = useState(false);
   const [closing, setClosing] = useState(false);
   const [qrBusy, setQrBusy] = useState(false);
+  const [creatingAlertFor, setCreatingAlertFor] = useState<string | null>(null);
+  const [createdAlertTasks, setCreatedAlertTasks] = useState<
+    Record<string, true>
+  >({});
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -258,6 +264,35 @@ function AttendanceStaffContent() {
     }
   }
 
+  async function handleCreateDropoutTask(alert: CourseRosterStudent) {
+    setErrorMessage(null);
+    setCreatingAlertFor(alert.student_user_id);
+    const selectedCourse = courses.find(
+      (item) => item.id === selectedCourseId,
+    );
+    try {
+      await createTeamTask({
+        title: `Contato de evasão: ${alert.full_name}`,
+        category: "acompanhamento",
+        priority: "alta",
+        description: `Aluno(a) ${alert.full_name} (${alert.email}) atingiu 2 sábados seguidos de falta em ${selectedCourse?.name ?? "turma"}. Frequência atual: ${alert.frequency_pct.toFixed(1)}%.`,
+      });
+      setCreatedAlertTasks((prev) => ({
+        ...prev,
+        [alert.student_user_id]: true,
+      }));
+      setFeedback(`Tarefa de acompanhamento criada para ${alert.full_name}.`);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError
+          ? error.message
+          : "Não foi possível criar a tarefa de contato.",
+      );
+    } finally {
+      setCreatingAlertFor(null);
+    }
+  }
+
   return (
     <div className="space-y-6">
       {feedback && (
@@ -286,13 +321,43 @@ function AttendanceStaffContent() {
           <p className="font-display font-bold">
             Alerta automático de evasão (2 sábados seguidos de falta)
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">
-            {dropoutAlerts.map((alert) => (
-              <li key={alert.student_user_id}>
-                <strong>{alert.full_name}</strong> ({alert.email}) — frequência
-                atual {alert.frequency_pct.toFixed(1)}%
-              </li>
-            ))}
+          <ul className="mt-2 space-y-2 text-xs">
+            {dropoutAlerts.map((alert) => {
+              const created = Boolean(createdAlertTasks[alert.student_user_id]);
+              return (
+                <li
+                  key={alert.student_user_id}
+                  className="flex flex-wrap items-center justify-between gap-2"
+                >
+                  <span>
+                    <strong>{alert.full_name}</strong> ({alert.email}) —
+                    frequência atual {alert.frequency_pct.toFixed(1)}%
+                  </span>
+                  {created ? (
+                    <span className="inline-flex items-center gap-2 font-semibold text-secondary">
+                      <span>Tarefa criada</span>
+                      <Link
+                        href="/painel/tarefas"
+                        className="underline decoration-secondary/40 underline-offset-2 hover:text-text"
+                      >
+                        Abrir em Tarefas
+                      </Link>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={creatingAlertFor !== null}
+                      onClick={() => handleCreateDropoutTask(alert)}
+                      className="rounded-lg border border-secondary/35 bg-surface px-2.5 py-1 text-xs font-semibold text-secondary transition-colors hover:border-secondary disabled:opacity-55"
+                    >
+                      {creatingAlertFor === alert.student_user_id
+                        ? "Criando..."
+                        : "Criar tarefa de contato"}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

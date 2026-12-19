@@ -3,11 +3,15 @@ from fastapi import APIRouter
 from app.api.v1 import (
     academic,
     admin,
+    analytics,
+    api_keys,
     auth,
     editions,
     enrollments,
     exams,
     health,
+    mcp_read,
+    operations,
     selection,
     sheets,
     team,
@@ -25,3 +29,9 @@ api_router.include_router(academic.router)
 api_router.include_router(sheets.router)
 api_router.include_router(team.public_router)
 api_router.include_router(team.admin_router)
+api_router.include_router(operations.tasks_router)
+api_router.include_router(operations.hours_router)
+api_router.include_router(analytics.analytics_router)
+api_router.include_router(analytics.audit_router)
+api_router.include_router(api_keys.router)
+api_router.include_router(mcp_read.router)

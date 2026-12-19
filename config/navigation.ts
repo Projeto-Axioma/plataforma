@@ -170,8 +170,8 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
   tarefas: {
     slug: "tarefas",
     title: "Tarefas da Equipe e Horas de Extensão",
-    phaseLabel: "Fase 3 · Planejado",
-    allowedRoles: ["MEMBRO", "ADM"],
+    phaseLabel: "Bloco 3A · Ativo",
+    allowedRoles: ["MEMBRO", "ADM", "SUPERVISOR"],
     summary:
       "Quadro operacional de prazos da equipe integrado ao registro automático de horas dedicadas para envio à secretaria do IMPA Tech.",
     plannedFeatures: [
@@ -183,14 +183,14 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
   dashboard: {
     slug: "dashboard",
     title: "Dashboard Consolidado",
-    phaseLabel: "Fase 3 · Planejado",
+    phaseLabel: "Bloco 3B · Ativo",
     allowedRoles: ["SUPERVISOR", "ADM"],
     summary:
-      "Visão consolidada (somente leitura para supervisão) com indicadores de frequência, notas finais, evasão e desempenho por turma.",
+      "Visão consolidada (somente leitura para supervisão) com indicadores de frequência, notas finais, evasão, horas de extensão e comparação entre edições.",
     plannedFeatures: [
       "Indicadores da edição atual em comparação com o histórico das turmas anteriores.",
-      "Resumo de elegibilidade para certificação e alertas de retenção.",
-      "Acesso compatível com consultas estruturadas via axioma-mcp.",
+      "Resumo de elegibilidade para certificação, histograma de notas e alertas de retenção.",
+      "Exportação institucional em CSV sem dados pessoais de alunos.",
     ],
   },
   edicoes: {
@@ -220,13 +220,25 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
   auditoria: {
     slug: "auditoria",
     title: "Auditoria e Chaves MCP",
-    phaseLabel: "Fase 3 · Planejado",
+    phaseLabel: "Bloco 3C · Ativo",
     allowedRoles: ["ADM"],
     summary:
-      "Trilha de auditoria das operações administrativas e gestão de chaves pessoais revogáveis para agentes de IA (axioma-mcp).",
+      "Trilha de auditoria das operações administrativas e gestão completa das chaves pessoais revogáveis para agentes de IA (axioma-mcp).",
     plannedFeatures: [
       "Histórico de eventos registrados em audit_logs (web, MCP e sync com Drive).",
-      "Emissão, revisão de escopo e revogação imediata de chaves de API.",
+      "Emissão, revisão de escopo e revogação imediata de chaves da equipe.",
+    ],
+  },
+  chaves: {
+    slug: "chaves",
+    title: "Chaves de API e MCP",
+    phaseLabel: "Bloco 3C · Ativo",
+    allowedRoles: ["ADM", "SUPERVISOR", "MEMBRO"],
+    summary:
+      "Geração e revogação de chaves pessoais (axm_...) para conectar agentes de IA ao servidor axioma-mcp com escopo compatível ao seu perfil.",
+    plannedFeatures: [
+      "Emissão em escopo somente leitura ou leitura e escrita (conforme perfil).",
+      "Snippet JSON pronto para Claude Desktop, Claude Code, Antigravity e Codex.",
     ],
   },
 };

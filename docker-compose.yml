@@ -75,7 +75,6 @@ services:
       UPLOAD_DIR: /app/storage
     volumes:
       - ./api:/app
-      - axioma_api_venv:/app/.venv
       - axioma_uploads:/app/storage
     depends_on:
       db:
@@ -91,5 +90,4 @@ volumes:
   axioma_pgdata:
   axioma_web_node_modules:
   axioma_web_next:
-  axioma_api_venv:
   axioma_uploads:

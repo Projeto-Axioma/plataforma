@@ -1,7 +1,10 @@
 /api
+/mcp
 docker-compose.yml
 Dockerfile
 render.yaml
 docs/
 planejamento.md
 PLANEJAMENTO.pdf
+TUTORIAL_SITE.pdf
+TUTORIAL_AGENTES_MCP.pdf

@@ -123,3 +123,16 @@ def decode_oauth_exchange_ticket(ticket: str, settings: Settings) -> UUID | None
         return UUID(str(payload["sub"]))
     except ValueError:
         return None
+
+
+API_KEY_PREFIX = "axm_"
+
+
+def hash_api_key(raw_key: str) -> str:
+    return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+
+
+def generate_api_key() -> tuple[str, str, str]:
+    raw_key = f"{API_KEY_PREFIX}{secrets.token_urlsafe(32)}"
+    prefix = raw_key[:12]
+    return raw_key, prefix, hash_api_key(raw_key)
