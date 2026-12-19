@@ -58,7 +58,7 @@ function Retrato({
       // As fotos da API já chegam reduzidas e com cache; só as locais passam pelo Next.
       unoptimized={!src.startsWith("/images/")}
       onError={() => setTentativa((atual) => atual + 1)}
-      className="foto-aproxima object-cover"
+      className="foto-aproxima object-cover object-top"
     />
   ) : (
     <div className="relative flex h-full w-full items-end overflow-hidden p-[clamp(0.6rem,8cqh,1.5rem)] [container-type:size]">
@@ -104,7 +104,7 @@ function Cartao({
       title="Ver perfil"
       className="group flex h-full w-full flex-col overflow-hidden rounded-tr-[1.75rem] bg-background text-left transition-colors hover:bg-alternative/50"
     >
-      <div className="relative h-32 w-full shrink-0 overflow-hidden bg-alternative/45 sm:h-36 lg:h-auto lg:min-h-0 lg:flex-1">
+      <div className="relative aspect-[3/4] w-full shrink-0 overflow-hidden bg-alternative/45">
         <Retrato
           member={member}
           fallbackSrc={member.casualPhotoSrc}
@@ -139,7 +139,6 @@ function Cartao({
 function Grade({
   membros,
   ativo = true,
-  cheio = false,
   onAbrir,
 }: {
   membros: TeamMember[];
@@ -148,38 +147,21 @@ function Grade({
   cheio?: boolean;
   onAbrir: (member: TeamMember) => void;
 }) {
-  const n = membros.length;
-  const nLinhas = n <= 3 ? 1 : Math.max(2, Math.ceil(n / 6));
-  const base = Math.floor(n / nLinhas);
-  const sobra = n % nLinhas;
-  const linhas: TeamMember[][] = [];
-  let pos = 0;
-  for (let l = 0; l < nLinhas; l += 1) {
-    const k = base + (l < sobra ? 1 : 0);
-    linhas.push(membros.slice(pos, pos + k));
-    pos += k;
-  }
+  const denso = membros.length > 8;
   return (
     <div
-      className={`mt-6 flex flex-col gap-3 ${cheio ? "lg:min-h-0 lg:flex-1" : ""}`}
+      className={`mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 ${
+        denso ? "lg:grid-cols-5" : "lg:grid-cols-4"
+      }`}
     >
-      {linhas.map((linha, l) => (
-        <div
-          key={l}
-          className={`grid grid-cols-2 gap-3 sm:grid-cols-3 lg:flex ${
-            cheio ? "lg:min-h-0 lg:flex-1" : "lg:h-56"
-          }`}
-        >
-          {linha.map((member) => (
-            <div key={member.id} className="min-w-0 lg:flex-1">
-              <Cartao
-                member={member}
-                ativo={ativo}
-                denso={nLinhas >= 3}
-                onAbrir={onAbrir}
-              />
-            </div>
-          ))}
+      {membros.map((member) => (
+        <div key={member.id} className="min-w-0">
+          <Cartao
+            member={member}
+            ativo={ativo}
+            denso={denso}
+            onAbrir={onAbrir}
+          />
         </div>
       ))}
     </div>
@@ -373,7 +355,7 @@ function Perfil({
     >
       {member && (
         <div className="grid grid-cols-1 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <div className="relative h-72 bg-alternative/45 md:h-auto md:min-h-[26rem]">
+          <div className="relative aspect-[3/4] w-full bg-alternative/45 md:aspect-[3/4] md:h-full md:min-h-[26rem]">
             <Retrato
               key={member.id}
               member={
@@ -527,7 +509,7 @@ export default function TeamDirectory({ groups, members }: TeamDirectoryProps) {
           aria-label="Equipe do Projeto Axioma, uma frente por vez"
           tabIndex={0}
           onKeyDown={teclado}
-          className="outline-none lg:flex lg:h-[calc(100svh-8.5rem)] lg:min-h-[34rem] lg:flex-col"
+          className="outline-none lg:flex lg:min-h-[34rem] lg:flex-col"
         >
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div>
