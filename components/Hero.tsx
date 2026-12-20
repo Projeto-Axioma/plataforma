@@ -64,19 +64,19 @@ export default function Hero({
             </p>
 
             <h1 className="mt-5 max-w-[13ch] font-display text-[2.75rem] font-semibold leading-[1.04] tracking-tight text-text sm:text-6xl lg:text-[4.25rem]">
-              Matemática universitária para estudantes do ensino médio
+              Matemática universitária para estudantes do 9º ao 3º ano do ensino médio
             </h1>
 
             <p className="mt-7 max-w-xl text-lg leading-relaxed text-text sm:text-xl sm:leading-relaxed">
               O Projeto Axioma oferece aulas gratuitas e presenciais no Rio de
-              Janeiro para jovens com interesse em ciências exatas, e aproxima
+              Janeiro para jovens com interesse em ciências exatas e aproxima
               o raciocínio formal da graduação desde os primeiros anos de
               formação.
             </p>
 
             <div className="mt-9 flex flex-wrap items-center gap-4">
               <Link href="/catalogo" className="botao botao-principal">
-                Explorar o catálogo
+                Conhecer os cursos
               </Link>
               <Link href="/selecao" className="botao botao-contorno">
                 {edition.registrationOpen ? "Inscrições abertas" : "Como participar"}

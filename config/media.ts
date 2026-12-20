@@ -6,7 +6,7 @@ export const MEDIA_SLOTS: MediaSlot[] = [
     slotCode: "HERO_01",
     title: "Aula de Probabilidade no campus do IMPA Tech",
     caption:
-      "Encontros presenciais aos sábados conectam jovens do ensino médio à matemática superior.",
+      "Encontros presenciais aos sábados conectam jovens, do 9º ao 3º ano do ensino médio, à matemática superior.",
     alt: "Professor apresentando conceitos de probabilidade no quadro durante aula presencial do Projeto Axioma no IMPA Tech.",
     src: "/images/galeria/hero-aula-presencial.jpg",
     targetPath: "public/images/galeria/hero-aula-presencial.jpg",
@@ -98,7 +98,7 @@ export const MEDIA_SLOTS: MediaSlot[] = [
     id: "gallery-4",
     slotCode: "GALERIA_04",
     title: "Entrega de certificados de participação",
-    caption: "Celebração dos estudantes concluintes ao fim do semestre.",
+    caption: "Celebração dos estudantes concluintes ao fim do ciclo.",
     alt: "Momento de entrega de certificados aos estudantes participantes do Projeto Axioma.",
     src: "/images/galeria/galeria-04-certificacao.jpg",
     targetPath: "public/images/galeria/galeria-04-certificacao.jpg",

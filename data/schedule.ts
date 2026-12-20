@@ -16,10 +16,10 @@ import type { MinicoursePeriod } from "@/types";
 export const MINICOURSE_PERIODS: MinicoursePeriod[] = [
   {
     id: "2027-1",
-    title: "1º semestre de 2027",
+    title: "Ciclo 2027.1",
     cycleLabel: "Ciclo 2027.1",
     monthsLabel: "março a julho",
-    note: "As datas deste semestre já estão definidas.",
+    note: "As datas deste ciclo já estão definidas.",
     firstSaturday: "2027-03-13",
     saturdays: 19,
     blocks: [
@@ -43,13 +43,13 @@ export const MINICOURSE_PERIODS: MinicoursePeriod[] = [
   },
   {
     id: "2027-2",
-    title: "2º semestre de 2027",
+    title: "Ciclo 2027.2",
     cycleLabel: "Ciclo 2027.2",
     monthsLabel: "agosto a dezembro",
     firstSaturday: "2027-08-14",
     saturdays: 18,
     skippedSaturdays: ["2027-11-20", "2027-11-27", "2027-12-04"],
-    note: "Três sábados entre novembro e dezembro ficam sem aula por causa da OBMEP e do ENEM. Como dependem das datas dessas provas, as datas deste semestre ainda podem mudar.",
+    note: "Três sábados entre novembro e dezembro ficam sem aula por causa da OBMEP e do ENEM. Como dependem das datas dessas provas, as datas deste ciclo ainda podem mudar.",
     blocks: [
       { kind: "abertura", label: "Abertura", start: "2027-08-14", end: "2027-08-14", row: 0 },
       { kind: "minicurso", slug: "introducao-as-provas-matematicas", start: "2027-08-21", end: "2027-08-21", row: 0 },

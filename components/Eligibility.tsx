@@ -4,7 +4,7 @@ import Peca from "@/components/Peca";
 import { getFallbackPublicEdition, type PublicEditionView } from "@/lib/edition";
 
 const ELIGIBILITY_ITEMS = [
-  "Estudantes do 9º ano do Ensino Fundamental ao 3º ano do Ensino Médio.",
+  "Estudantes do 9º ano do ensino fundamental ao 3º ano do ensino médio.",
   "Alunos matriculados em escolas públicas ou privadas.",
   "Interesse e curiosidade por matemática, lógica e ciências exatas.",
   "Disponibilidade para participar presencialmente aos sábados no Rio de Janeiro.",

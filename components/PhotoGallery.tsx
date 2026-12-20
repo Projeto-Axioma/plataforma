@@ -12,7 +12,7 @@ export default function PhotoGallery() {
         </h2>
         <p className="mt-5 max-w-2xl text-lg leading-relaxed text-text">
           Momentos das aulas presenciais, discussões no quadro, apresentações
-          finais e encerramentos de semestre no IMPA Tech.
+          finais e encerramentos de ciclo no IMPA Tech.
         </p>
 
         <div className="mt-12 grid grid-cols-1 gap-x-8 gap-y-10 lg:grid-cols-12">

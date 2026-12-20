@@ -36,7 +36,7 @@ const SLIDES: CarouselSlide[] = [
     eyebrow: "Vivência presencial",
     title: "Sábados de matemática no Porto Maravalley",
     description:
-      "Aulas expositivas e resolução de problemas em grupo conduzem estudantes do ensino médio ao rigor e à criatividade da matemática superior.",
+      "Aulas expositivas e resolução de problemas em grupo conduzem estudantes, do 9º ao 3º ano do ensino médio, ao rigor e à criatividade da matemática superior.",
     mediaSlot: MEDIA_SLOTS_BY_ID["carousel-1"],
     ctaLabel: "Conhecer o projeto",
     ctaHref: "/sobre",
@@ -47,18 +47,18 @@ const SLIDES: CarouselSlide[] = [
     eyebrow: "Estrutura acadêmica",
     title: "Duas frentes complementares de aprendizado",
     description:
-      "O currículo do Axioma combina cursos longos contínuos ao longo do semestre e minicursos temáticos independentes.",
+      "O currículo do Axioma combina cursos longos contínuos ao longo do ciclo e minicursos temáticos independentes.",
     accent: "primary",
     metrics: [
-      { label: "Cursos Longos", value: "3 frentes" },
+      { label: "Cursos longos", value: "3 cursos" },
       { label: "Minicursos temáticos", value: "19 módulos" },
     ],
     highlights: [
       "Cursos longos em Álgebra, Análise e Cálculo com Probabilidade para base estruturada.",
       "Minicursos cobrindo de Provas Matemáticas a Martingais e Planos Projetivos.",
-      "Materiais organizados no repositório Projeto-Axioma/aulas.",
+      "Materiais de apoio para as aulas.",
     ],
-    ctaLabel: "Explorar os 22 temas",
+    ctaLabel: "Ver os 22 cursos",
     ctaHref: "/catalogo",
   },
   {
@@ -69,7 +69,7 @@ const SLIDES: CarouselSlide[] = [
     description:
       "Os sábados acontecem no campus do IMPA Tech no Rio de Janeiro — um ambiente universitário aberto que recebe gratuitamente estudantes de escolas públicas e privadas.",
     mediaSlot: MEDIA_SLOTS_BY_ID["carousel-2"],
-    ctaLabel: "Ver elegibilidade",
+    ctaLabel: "Ver quem pode participar",
     ctaHref: "/#para-quem",
   },
   {
@@ -98,7 +98,7 @@ const SLIDES: CarouselSlide[] = [
   {
     kind: "photo",
     id: "foto-encerramento-ciclo",
-    eyebrow: "Fechamento de semestre",
+    eyebrow: "Fechamento de ciclo",
     title: "Seminários, trocas e conclusão de trilha",
     description:
       "Cada ciclo reúne apresentações dos participantes e consolida o repertório adquirido ao longo das semanas de extensão.",

@@ -27,14 +27,14 @@ export default function EntrarPage() {
           </Link>
 
           <p className="mt-6 text-sm font-medium text-secondary">
-            Área autenticada · {EDITION_CONFIG.editionLabel}
+            Área de acesso · {EDITION_CONFIG.editionLabel}
           </p>
           <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-text sm:text-5xl">
             Acesso à plataforma
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-text sm:text-lg">
             Entre com sua conta para acompanhar o processo seletivo, acessar a
-            área do aluno ou operar as frentes da equipe no IMPA Tech.
+            área do aluno ou gerenciar as atividades da equipe no IMPA Tech.
           </p>
 
           <div className="mt-10">
