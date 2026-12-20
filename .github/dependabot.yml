@@ -24,3 +24,13 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+
+  # Imagens base dos Dockerfiles (node e python, fixadas por digest): o
+  # Dependabot propõe o digest novo da mesma tag. Sem esta entrada, as correções
+  # do sistema base (Alpine, Debian, OpenSSL) não chegariam sozinhas.
+  - package-ecosystem: "docker"
+    directories:
+      - "/"
+      - "/api"
+    schedule:
+      interval: "weekly"

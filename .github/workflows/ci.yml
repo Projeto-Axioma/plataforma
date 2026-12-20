@@ -57,6 +57,16 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Sincronização de fotos do Drive: remoção de EXIF/GPS, limite de 5 MB e
+      # bloqueio de DRIVE_API_BASE fora da máquina. Roda contra um Drive falso local.
+      - name: Script tests (sincronização de fotos)
+        run: npm run test:scripts
+
+      # Proxy da API, CSP, robots e noindex. Com o Node 22 (o do CI), passar só a
+      # pasta (tests/site/) falha; o padrão com glob, entre aspas, funciona.
+      - name: Site tests (proxy, CSP e robots)
+        run: node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/site/*.test.mjs"
+
       - name: Production build
         run: npm run build
 
@@ -117,18 +127,19 @@ jobs:
         run: uv run pytest -q
 
   # Auditoria de dependências conhecidas (achados DEP-01 a DEP-03).
-  # NÃO OBRIGATÓRIO: continue-on-error impede que este job reprove o workflow.
-  # Hoje o npm audit falha por causa do Next.js e do sharp (tarefa T-01); a
-  # auditoria do Python (pip-audit) já passa. Não inclua este job nas
-  # verificações obrigatórias da main enquanto o npm audit não passar. Depois
-  # de atualizar o Next.js, confirme que o job fica verde e só então remova o
-  # continue-on-error (e, se quiser, torne a verificação obrigatória).
+  # Reprova o workflow quando o npm audit (produção, severidade alta ou maior)
+  # ou o pip-audit da API ou do MCP encontra uma vulnerabilidade. Antes, o job
+  # inteiro tinha continue-on-error por causa do Next.js e do sharp (tarefa T-01);
+  # com o Next.js 16.5.3 o npm audit passa (0 vulnerabilidades), então a exceção
+  # saiu (revisão externa, achado 7). Uma vulnerabilidade publicada depois deixa
+  # o job vermelho até a dependência ser atualizada, mesmo em um pull request que
+  # não mexeu em dependências: é o aviso. Tornar o job obrigatório na main é uma
+  # escolha à parte, nas regras da branch no GitHub.
   # Os passos do Python usam !cancelled() para rodar mesmo que o npm audit falhe.
   dependency-audit:
-    name: Auditoria de dependências (não obrigatória)
+    name: Auditoria de dependências
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

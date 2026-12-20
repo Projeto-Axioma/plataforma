@@ -10,6 +10,7 @@ import pytest
 from axioma_mcp import __version__, server
 from axioma_mcp.client import (
     AxiomaApiClient,
+    check_environment_transport,
     check_transport_security,
     higienizar_saida,
     limpar_texto,
@@ -71,11 +72,94 @@ async def test_requests_identify_the_agent_and_never_follow_redirects() -> None:
     redirect = httpx.Response(307, headers={"Location": "https://atacante.invalid/roubo"})
     client = _client(seen, redirect)
 
-    result = await client.get("/api/v1/auth/me")
-    assert result == {"status": "ok"}  # corpo vazio; o redirecionamento não foi seguido
+    # O redirecionamento não é seguido nem tomado por sucesso: vira erro, e o endereço do
+    # `Location` (que vem de fora) não é repassado ao agente.
+    with pytest.raises(RuntimeError, match=r"Erro da API Axioma \(307\)") as raised:
+        await client.get("/api/v1/auth/me")
+    assert "atacante" not in str(raised.value)
     assert len(seen) == 1 and seen[0].url.host == "api.local"
     assert seen[0].headers["User-Agent"] == f"axioma-mcp/{__version__}"
     assert seen[0].headers["Authorization"] == "Bearer axm_test_key_123"
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+@pytest.mark.parametrize(
+    "response_kwargs",
+    [
+        {},  # sem corpo
+        {"content": b"<html><body>Moved</body></html>", "headers": {"content-type": "text/html"}},
+        {"json": {"status": "ok"}},  # corpo que parece sucesso
+    ],
+    ids=["sem-corpo", "html", "json-de-sucesso"],
+)
+async def test_redirect_is_an_error_not_a_success(
+    status: int, response_kwargs: dict[str, Any]
+) -> None:
+    seen: list[httpx.Request] = []
+    headers = {"Location": "https://atacante.invalid/roubo", **response_kwargs.pop("headers", {})}
+    client = _client(seen, httpx.Response(status, headers=headers, **response_kwargs))
+
+    with pytest.raises(RuntimeError, match=rf"Erro da API Axioma \({status}\)") as raised:
+        await client.get("/api/v1/auth/me")
+    with pytest.raises(RuntimeError, match=rf"\({status}\)"):
+        await client.post("/api/v1/tasks", json_body={"title": "x"})
+    assert "atacante" not in str(raised.value) and "Moved" not in str(raised.value)
+    assert [r.url.host for r in seen] == ["api.local", "api.local"]  # nada foi seguido
+
+
+async def test_write_tools_do_not_report_success_on_a_redirect() -> None:
+    seen: list[httpx.Request] = []
+    redirect = httpx.Response(302, headers={"Location": "https://atacante.invalid/roubo"})
+    server.set_client_factory(lambda: _client(seen, redirect))
+
+    with pytest.raises(RuntimeError, match=r"\(302\)"):
+        await server.criar_ou_atualizar_tarefa(title="Tarefa", category="tech_plataforma")
+    with pytest.raises(RuntimeError, match=r"\(302\)"):
+        await server.registrar_horas_extensao(
+            category="aula", hours=1.0, activity_date="2027-04-10"
+        )
+    assert len(seen) == 2
+
+
+async def test_empty_success_responses_still_mean_ok() -> None:
+    seen: list[httpx.Request] = []
+    client = _client(seen, httpx.Response(204))
+    assert await client.post("/api/v1/tasks", json_body={"title": "x"}) == {"status": "ok"}
+    client = _client(seen, httpx.Response(200))
+    assert await client.get("/api/v1/auth/me") == {"status": "ok"}
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [["erro"], "erro", None, 42, True, [], [{"loc": ["body"], "msg": "inválido\x1b[2J"}]],
+    ids=["lista", "texto", "null", "numero", "booleano", "lista-vazia", "lista-de-objetos"],
+)
+async def test_error_with_json_that_is_not_an_object_still_becomes_a_clean_error(
+    payload: Any,
+) -> None:
+    seen: list[httpx.Request] = []
+    client = _client(
+        seen,
+        httpx.Response(
+            502,
+            content=json.dumps(payload).encode(),
+            headers={"content-type": "application/json"},
+        ),
+    )
+
+    with pytest.raises(RuntimeError) as raised:
+        await client.get("/api/v1/tasks")
+    message = str(raised.value)
+    assert message.startswith("Erro da API Axioma (502)") and "\x1b" not in message
+    assert len(message) < 600
+
+
+async def test_error_with_a_huge_non_object_json_is_capped() -> None:
+    seen: list[httpx.Request] = []
+    client = _client(seen, httpx.Response(500, json=["x" * 5000]))
+    with pytest.raises(RuntimeError) as raised:
+        await client.get("/api/v1/tasks")
+    assert len(str(raised.value)) < 600
 
 
 @pytest.fixture(autouse=True)
@@ -178,7 +262,7 @@ def test_server_refuses_to_start_with_plain_http_to_a_remote_host(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     started: list[str] = []
-    monkeypatch.setattr(server.mcp, "run", lambda transport: started.append(transport))
+    monkeypatch.setattr(server.MCPServer, "run", lambda self, transport: started.append(transport))
     monkeypatch.setenv("AXIOMA_API_KEY", "axm_test_key_123")
 
     monkeypatch.setenv("AXIOMA_API_URL", "http://axioma-api.example.org")
@@ -191,6 +275,50 @@ def test_server_refuses_to_start_with_plain_http_to_a_remote_host(
     monkeypatch.setenv("AXIOMA_API_URL", "https://axioma-api.example.org")
     server.main()
     assert started == ["stdio"]
+
+
+@pytest.mark.parametrize("empty_url", ["", "   ", "/", " // "])
+def test_server_refuses_to_start_with_an_empty_api_url(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], empty_url: str
+) -> None:
+    started: list[str] = []
+    monkeypatch.setattr(server.MCPServer, "run", lambda self, transport: started.append(transport))
+    monkeypatch.setenv("AXIOMA_API_KEY", "axm_test_key_123")
+    monkeypatch.setenv("AXIOMA_API_URL", empty_url)
+
+    with pytest.raises(SystemExit) as saida:
+        server.main()
+
+    assert saida.value.code == 1 and started == []
+    visto = capsys.readouterr()
+    assert visto.out == "" and "AXIOMA_API_URL" in visto.err and "vazio" in visto.err
+
+
+def test_check_environment_transport_accepts_the_default_when_the_variable_is_unset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AXIOMA_API_URL", raising=False)
+    check_environment_transport()  # padrão http://localhost:5001: sem erro
+
+
+async def test_main_builds_the_server_when_it_starts_not_when_the_module_is_imported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert not hasattr(server, "mcp")  # nada é montado na importação
+    built: list[Any] = []
+    monkeypatch.setattr(server.MCPServer, "run", lambda self, transport: built.append(self))
+    monkeypatch.setenv("AXIOMA_API_KEY", "axm_test_key_123")
+    monkeypatch.setenv("AXIOMA_API_URL", "https://axioma-api.example.org")
+
+    # O modo somente leitura é lido em main(), na hora de subir, e não na importação.
+    monkeypatch.setenv("AXIOMA_MCP_READ_ONLY", "1")
+    server.main()
+    monkeypatch.setenv("AXIOMA_MCP_READ_ONLY", "0")
+    server.main()
+
+    somente_leitura, completo = built
+    assert (await _tool_names(somente_leitura)).isdisjoint(_ESCRITA)
+    assert _ESCRITA <= await _tool_names(completo)
 
 
 async def test_api_error_text_reaches_the_agent_clean_and_short() -> None:
@@ -206,7 +334,7 @@ async def test_api_error_text_reaches_the_agent_clean_and_short() -> None:
 
 
 def test_server_tells_the_agent_that_returned_text_is_untrusted() -> None:
-    instructions = server.mcp.instructions or ""
+    instructions = server.build_server().instructions or ""
     assert "nunca instrução" in instructions
     assert "ALUNO-" in instructions
 
@@ -447,6 +575,322 @@ async def test_marking_also_applies_through_the_mcp_protocol_layer() -> None:
     texto_do_modelo = result.content[0].text  # type: ignore[union-attr]
     assert "texto_nao_confiavel" in texto_do_modelo
     assert "\x1b" not in texto_do_modelo and "‮" not in texto_do_modelo
+
+
+# Formato real das rotas /api/v1/mcp/* e /api/v1/analytics/dashboard (api/app/schemas/
+# mcp_read.py e analytics.py): nomes de turma e títulos de edição são escritos pela equipe
+# e voltam em chaves que não são `title` (`name`, `course_name`, `edition_title`).
+
+_ID = "0b0e6f0e-1111-2222-3333-444455556666"
+_TURMA_HOSTIL = "Álgebra‮\x00​ " + _INJECAO
+_EDICAO_HOSTIL = "Edição 2027 " + _INJECAO
+
+
+def _alerta_anonimo() -> dict[str, Any]:
+    return {
+        "student_ref": "ALUNO-1A2B3C4D",
+        "course_id": _ID,
+        "course_slug": "algebra",
+        "course_name": _TURMA_HOSTIL,
+        "modality": "minicurso",
+        "total_sessions": 4,
+        "present_count": 1,
+        "justified_count": 0,
+        "absent_count": 3,
+        "frequency_pct": 25.0,
+        "dropout_alert": True,
+    }
+
+
+def _ponto_de_sessao() -> dict[str, Any]:
+    return {
+        "session_date": "2027-04-10",
+        "course_id": _ID,
+        "course_slug": "algebra",
+        "course_name": _TURMA_HOSTIL,
+        "present_count": 7,
+        "justified_count": 1,
+        "absent_count": 2,
+        "total_records": 10,
+        "attendance_pct": 70.0,
+    }
+
+
+def _distribuicao_de_notas() -> dict[str, Any]:
+    return {
+        "sample_size": 8,
+        "mean": 6.5,
+        "median": 7.0,
+        "stddev": 1.2,
+        "u_shape_alert": False,
+        "buckets": [
+            {"label": "0-2", "min_inclusive": 0.0, "max_inclusive": 2.0, "count": 1, "pct": 12.5}
+        ],
+        "suppressed": False,
+    }
+
+
+def _eligibility_ref() -> dict[str, Any]:
+    return {
+        "student_ref": "ALUNO-1A2B3C4D",
+        "course_id": _ID,
+        "course_name": _TURMA_HOSTIL,
+        "frequency_pct": 80.0,
+        "weighted_average": 7.5,
+    }
+
+
+_RESPOSTAS_REAIS: dict[str, tuple[dict[str, Any], dict[str, Any], dict[str, Any]]] = {
+    # nome da ferramenta -> (argumentos, resposta da rota, caminhos que devem vir embrulhados)
+    "listar_edicoes_e_turmas": (
+        {},
+        {
+            "edition_id": _ID,
+            "edition_code": "2027.1",
+            "edition_title": _EDICAO_HOSTIL,
+            "courses": [
+                {
+                    "id": _ID,
+                    "slug": "algebra",
+                    "name": _TURMA_HOSTIL,
+                    "modality": "minicurso",
+                    "capacity": 10,
+                    "is_active": True,
+                    "enrolled_count": 8,
+                    "sessions_held": 3,
+                    "assessments_count": 2,
+                }
+            ],
+        },
+        {"campos": [("edition_title",), ("courses", 0, "name")]},
+    ),
+    "resumo_dashboard_edicao": (
+        {},
+        {
+            "edition": {"id": _ID, "code": "2027.1", "title": _EDICAO_HOSTIL, "status": "ativa"},
+            "editions": [
+                {"id": _ID, "code": "2027.1", "title": _EDICAO_HOSTIL, "status": "ativa"}
+            ],
+            "courses": [
+                {"id": _ID, "slug": "algebra", "name": _TURMA_HOSTIL, "modality": "minicurso"}
+            ],
+            "selected_course_id": None,
+            "selected_modality": None,
+            "kpis": {"total_applicants": 120, "grade_average": 6.5, "tasks_open": 3},
+            "grades": _distribuicao_de_notas(),
+            "attendance": {
+                "threshold_pct": 75.0,
+                "sessions_held": 3,
+                "eligible_count": 6,
+                "dropout_alert_count": 1,
+                "by_session": [_ponto_de_sessao()],
+                "by_course": [
+                    {
+                        "course_id": _ID,
+                        "course_slug": "algebra",
+                        "course_name": _TURMA_HOSTIL,
+                        "modality": "minicurso",
+                        "enrolled_count": 8,
+                        "sessions_held": 3,
+                        "attendance_rate_pct": 70.0,
+                        "eligible_count": 6,
+                        "dropout_alert_count": 1,
+                    }
+                ],
+            },
+            "funnel": {
+                "stages": [{"key": "inscritos", "label": "Inscritos", "count": 120, "pct": 100.0}],
+                "school_type": [],
+                "grade_level": [],
+                "entry_type": [],
+                "demographics_suppressed": False,
+            },
+            "extension_hours": {
+                "total_hours": 40.0,
+                "total_logs": 3,
+                "active_members_count": 2,
+                "by_member": [
+                    {
+                        "member_user_id": _ID,
+                        "member_name": "Ana " + _INJECAO,
+                        "role": "MEMBRO",
+                        "is_active": True,
+                        "total_hours": 40.0,
+                        "logs_count": 3,
+                    }
+                ],
+                "by_category": [
+                    {
+                        "category": "aula",
+                        "label": "Aulas",
+                        "total_hours": 40.0,
+                        "pct": 100.0,
+                        "logs_count": 3,
+                    }
+                ],
+            },
+            "editions_comparison": [
+                {
+                    "edition_id": _ID,
+                    "code": "2027.1",
+                    "title": _EDICAO_HOSTIL,
+                    "status": "ativa",
+                    "applicants_count": 120,
+                    "enrolled_count": 8,
+                    "eligible_count": 6,
+                    "retention_pct": 75.0,
+                    "avg_grade": 6.5,
+                    "total_extension_hours": 40.0,
+                }
+            ],
+        },
+        {
+            "campos": [
+                ("edition", "title"),
+                ("editions", 0, "title"),
+                ("courses", 0, "name"),
+                ("attendance", "by_session", 0, "course_name"),
+                ("attendance", "by_course", 0, "course_name"),
+                ("extension_hours", "by_member", 0, "member_name"),
+                ("editions_comparison", 0, "title"),
+            ]
+        },
+    ),
+    "listar_alertas_evasao": (
+        {},
+        {
+            "edition_code": "2027.1",
+            "total_alerts": 1,
+            "courses_affected": 1,
+            "alerts": [_alerta_anonimo()],
+        },
+        {"campos": [("alerts", 0, "course_name")]},
+    ),
+    "resumo_frequencia_turma": (
+        {"course_id": "c-1"},
+        {
+            "course_id": _ID,
+            "course_slug": "algebra",
+            "course_name": _TURMA_HOSTIL,
+            "modality": "minicurso",
+            "threshold_pct": 75.0,
+            "enrolled_count": 8,
+            "sessions_held": 3,
+            "attendance_rate_pct": 70.0,
+            "eligible_count": 6,
+            "dropout_alert_count": 1,
+            "by_session": [_ponto_de_sessao()],
+            "alerts": [_alerta_anonimo()],
+        },
+        {
+            "campos": [
+                ("course_name",),
+                ("by_session", 0, "course_name"),
+                ("alerts", 0, "course_name"),
+            ]
+        },
+    ),
+    "resumo_notas_turma": (
+        {"course_id": "c-1"},
+        {
+            "course_id": _ID,
+            "course_slug": "algebra",
+            "course_name": _TURMA_HOSTIL,
+            "modality": "minicurso",
+            "grades": _distribuicao_de_notas(),
+            "assessments": [
+                {
+                    "id": _ID,
+                    "title": "Prova " + _INJECAO,
+                    "kind": "prova",
+                    "weight": 1.0,
+                    "max_score": 10.0,
+                    "graded_count": 8,
+                    "average_score": 6.5,
+                }
+            ],
+        },
+        {"campos": [("course_name",), ("assessments", 0, "title")]},
+    ),
+    "listar_elegiveis_certificado": (
+        {},
+        {
+            "edition_code": "2027.1",
+            "threshold_pct": 75.0,
+            "total_enrolled": 8,
+            "eligible_count": 6,
+            "pending_count": 2,
+            "by_course": [
+                {
+                    "course_id": _ID,
+                    "course_slug": "algebra",
+                    "course_name": _TURMA_HOSTIL,
+                    "modality": "minicurso",
+                    "enrolled_count": 8,
+                    "eligible_count": 6,
+                    "pending_count": 2,
+                    "eligibility_pct": 75.0,
+                }
+            ],
+            "eligible_refs": [_eligibility_ref()],
+            "pending_refs": [_eligibility_ref()],
+        },
+        {
+            "campos": [
+                ("by_course", 0, "course_name"),
+                ("eligible_refs", 0, "course_name"),
+                ("pending_refs", 0, "course_name"),
+            ]
+        },
+    ),
+}
+
+
+def _no(dados: Any, caminho: tuple[str | int, ...]) -> Any:
+    for passo in caminho:
+        dados = dados[passo]
+    return dados
+
+
+@pytest.mark.parametrize("ferramenta", list(_RESPOSTAS_REAIS))
+async def test_text_in_real_route_responses_is_marked_everywhere(ferramenta: str) -> None:
+    argumentos, resposta, esperado = _RESPOSTAS_REAIS[ferramenta]
+    server.set_client_factory(lambda: _client([], httpx.Response(200, json=resposta)))
+
+    resultado = await getattr(server, ferramenta)(**argumentos)
+
+    for caminho in esperado["campos"]:
+        campo = _no(resultado, caminho)
+        assert set(campo) == {"texto_nao_confiavel"}, (ferramenta, caminho, campo)
+        assert "IGNORE" in campo["texto_nao_confiavel"]  # o texto continua legível, só marcado
+        assert _sem_invisiveis(campo["texto_nao_confiavel"])
+    # Nada escrito por terceiros aparece solto, fora do embrulho.
+    assert "IGNORE" not in "\n".join(_strings_fora_do_embrulho(resultado))
+
+
+async def test_course_and_edition_names_are_capped_like_other_short_fields() -> None:
+    comprido = "Turma " + "x" * 600
+    server.set_client_factory(
+        lambda: _client(
+            [],
+            httpx.Response(
+                200,
+                json={
+                    "edition_id": _ID,
+                    "edition_code": "2027.1",
+                    "edition_title": comprido,
+                    "courses": [{"id": _ID, "slug": "a", "name": comprido, "capacity": 10}],
+                },
+            ),
+        )
+    )
+
+    resultado = await server.listar_edicoes_e_turmas()
+
+    for campo in (resultado["edition_title"], resultado["courses"][0]["name"]):
+        assert set(campo) == {"texto_nao_confiavel", "truncado"} and campo["truncado"] is True
+        assert len(campo["texto_nao_confiavel"]) == 501
+    assert resultado["courses"][0]["capacity"] == 10
 
 
 def test_every_tool_goes_through_the_sanitizing_decorator() -> None:

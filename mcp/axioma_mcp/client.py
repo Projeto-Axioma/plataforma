@@ -110,11 +110,17 @@ def check_environment_transport() -> None:
     """Confere `AXIOMA_API_URL` do ambiente. O servidor usa isto ao iniciar, para a pessoa
     ver o erro de configuração na hora e não só na primeira ferramenta que o agente chamar."""
     base_url = os.environ.get("AXIOMA_API_URL", "http://localhost:5001").strip().rstrip("/")
-    if base_url:
-        check_transport_security(
-            base_url,
-            allow_insecure_http=env_flag(ENV_ALLOW_INSECURE_HTTP, unknown_means=False),
+    if not base_url:
+        # Variável definida, mas vazia (ou só espaços ou "/"): antes o servidor subia e só
+        # falhava na primeira ferramenta chamada.
+        raise RuntimeError(
+            "AXIOMA_API_URL está vazio: informe a URL da API (por exemplo, "
+            "https://api.exemplo.org) ou remova a variável para usar http://localhost:5001."
         )
+    check_transport_security(
+        base_url,
+        allow_insecure_http=env_flag(ENV_ALLOW_INSECURE_HTTP, unknown_means=False),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -131,10 +137,16 @@ LIMITE_CAMPO_CURTO = 500
 #: máximo aceito pela API: 4.000 e 1.500).
 LIMITE_CAMPO_LONGO = 4000
 
-#: Campos de uma linha só, escritos por integrantes da equipe.
+#: Campos de uma linha só, escritos por integrantes da equipe. `edition_title` (título da
+#: edição em `listar_edicoes_e_turmas`; no dashboard a mesma informação vem em `title`),
+#: `name` (nome da turma) e `course_name` (nome da turma nos resumos) saem de cadastros
+#: feitos pela equipe, como os demais.
 CAMPOS_TEXTO_CURTO = frozenset(
     {
         "title",
+        "edition_title",
+        "name",
+        "course_name",
         "external_url",
         "full_name",
         "created_by_name",
@@ -302,12 +314,27 @@ class AxiomaApiClient:
             detail: str
             try:
                 payload = response.json()
-                detail = str(payload.get("detail") or payload)
             except ValueError:
                 detail = response.text or response.reason_phrase
+            else:
+                # O corpo de erro costuma ser {"detail": ...}, mas um proxy ou um erro da
+                # plataforma pode devolver uma lista, um texto ou null.
+                if isinstance(payload, dict):
+                    detail = str(payload.get("detail") or payload)
+                else:
+                    detail = str(payload) if payload else response.reason_phrase
             # A mensagem volta ao agente: sem caracteres de controle e com tamanho limitado.
             detail = limpar_texto(detail)[:LIMITE_CAMPO_CURTO]
             raise RuntimeError(f"Erro da API Axioma ({response.status_code}): {detail}")
+
+        if not 200 <= response.status_code < 300:
+            # Redirecionamento (3xx) não é seguido: a operação não foi feita, e dizer
+            # "ok" faria o agente achar que uma escrita deu certo. O `Location` e o corpo
+            # vêm de fora e ficam de fora da mensagem.
+            raise RuntimeError(
+                f"Erro da API Axioma ({response.status_code}): resposta inesperada "
+                "(redirecionamento não é seguido). Confira AXIOMA_API_URL."
+            )
 
         if response.status_code == 204 or not response.content:
             return {"status": "ok"}
