@@ -12,10 +12,10 @@
 ## Como funciona
 
 - Totalmente gratuito para todos os selecionados. O transporte até o campus fica por conta do estudante.
-- Presencial, aos sábados, durante o semestre letivo.
+- Presencial, aos sábados, ao longo de cada ciclo. Cada ciclo dura um semestre letivo (o Ciclo 2027.1 vai de março a julho e o 2027.2, de agosto a dezembro).
 - Dois formatos:
   - **Minicursos:** cursos curtos e independentes, de introdução a um tema (previsão de 25 vagas).
-  - **Cursos longos:** um semestre inteiro de um tema, com mais rigor e demonstrações (previsão de 10 vagas por curso). O candidato indica 1ª e 2ª opção.
+  - **Cursos longos:** um ciclo inteiro de um tema, com mais rigor e demonstrações (previsão de 10 vagas por curso). O candidato indica 1ª e 2ª opção.
 - Os alunos têm uma área on-line com materiais, notas e frequência.
 - Também há vagas adicionais de reingresso para ex-alunos.
 
