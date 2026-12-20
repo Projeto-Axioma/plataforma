@@ -1,30 +1,42 @@
 import logging
 from datetime import timedelta
 from urllib.parse import urlencode
-from uuid import UUID
 
 import httpx
+import jwt
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
     AppSettings,
     CurrentUser,
     DbSession,
     extract_bearer_or_cookie_token,
+    resolve_session_user,
 )
+from app.core.client_info import get_client_ip
 from app.core.config import Settings
+from app.core.rate_limit import (
+    login_failure_limiter,
+    password_reset_limiter,
+    register_limiter,
+)
 from app.core.security import (
+    OAUTH_STATE_TTL_SECONDS,
     create_access_token,
     create_oauth_exchange_ticket,
     create_oauth_state,
-    decode_access_token,
     decode_oauth_exchange_ticket,
     ensure_utc,
+    generate_oauth_browser_binding,
     generate_reset_token,
     hash_password,
     hash_reset_token,
+    oauth_browser_binding_matches,
+    used_oauth_tickets,
     verify_oauth_state,
     verify_password,
 )
@@ -44,6 +56,7 @@ from app.schemas.auth import (
     UserPublic,
 )
 from app.services.audit import record_audit
+from app.services.incident import get_session_epoch
 from app.services.seed import DEV_SEED_ACCOUNTS, seed_dev_users
 
 logger = logging.getLogger("axioma.auth")
@@ -53,6 +66,23 @@ router = APIRouter(prefix="/auth", tags=["autenticação"])
 _GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
 _GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
 _GOOGLE_USERINFO_ENDPOINT = "https://openidconnect.googleapis.com/v1/userinfo"
+
+# Cookie que amarra o login pelo Google ao navegador que o iniciou (AUT-03). É gravado
+# em `/google/start` e conferido na troca do ticket, que acontece no mesmo domínio do
+# site (pelo proxy `/api/backend`). O callback pode estar no domínio da API, onde esse
+# cookie não chega; por isso a conferência obrigatória é a da troca.
+OAUTH_BINDING_COOKIE_NAME = "axioma_oauth_binding"
+
+# Limite de tentativas de registro (AUT-02). Por par (e-mail, IP), sempre ligado. Por IP,
+# só as respostas "e-mail já cadastrado" contam (é o sinal de quem testa uma lista de
+# e-mails), e só quando `TRUSTED_PROXY_HOPS` está configurado: sem ele, todos os
+# visitantes aparecem com o IP do proxy e o limite travaria o registro de todo mundo.
+# Com o proxy configurado, há também um teto de tentativas por IP (qualquer resultado),
+# que impede criar contas descartáveis em massa com e-mails inéditos. Os contadores
+# ficam em `register_limiter`, separados dos bloqueios de login.
+REGISTER_MAX_ATTEMPTS_PER_EMAIL_IP = 5
+REGISTER_MAX_CONFLICTS_PER_IP = 10
+REGISTER_MAX_ATTEMPTS_PER_IP = 30
 
 
 def _set_session_cookie(response: Response, token: str, settings: Settings) -> None:
@@ -67,12 +97,83 @@ def _set_session_cookie(response: Response, token: str, settings: Settings) -> N
     )
 
 
+async def _issue_session(
+    response: Response,
+    user: User,
+    db: AsyncSession,
+    settings: Settings,
+) -> None:
+    """Emite o JWT já com a versão de sessão do usuário e a época global vigentes."""
+    token = create_access_token(
+        user.id,
+        user.role,
+        settings,
+        session_version=user.session_version,
+        session_epoch=await get_session_epoch(db),
+    )
+    _set_session_cookie(response, token, settings)
+
+
+# Hash Argon2 de uma senha descartável: quando o e-mail não existe, a verificação é
+# feita contra ele para que a resposta leve o mesmo tempo de um e-mail cadastrado.
+_DUMMY_PASSWORD_HASH = hash_password("axioma-senha-inexistente-para-tempo-constante")
+
+
+def _too_many_attempts(retry_after_seconds: int) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail="Muitas tentativas. Aguarde alguns minutos e tente novamente.",
+        headers={"Retry-After": str(max(1, retry_after_seconds))},
+    )
+
+
 def _clear_session_cookie(response: Response, settings: Settings) -> None:
     response.delete_cookie(
         key=settings.cookie_name,
         path="/",
         secure=settings.effective_cookie_secure,
         samesite=settings.effective_cookie_samesite,
+    )
+
+
+def _hosted_domain_from_id_token(id_token: object) -> str:
+    """Lê `hd` do ID token que o endpoint de token do Google devolve (AUT-03).
+
+    A documentação do Google põe `hd` no ID token e manda conferi-lo ali; o `userinfo`
+    não o promete (não consta em `claims_supported`). O ID token vem direto do Google,
+    por TLS, em resposta à troca do `code` com o segredo do cliente, por isso a assinatura
+    não precisa ser conferida de novo. Token ausente ou malformado devolve texto vazio.
+    """
+    if not isinstance(id_token, str) or not id_token:
+        return ""
+    try:
+        claims = jwt.decode(id_token, options={"verify_signature": False})
+    except jwt.PyJWTError:
+        return ""
+    return str(claims.get("hd") or "").strip().lower()
+
+
+def _set_oauth_binding_cookie(response: Response, raw_value: str, settings: Settings) -> None:
+    # `SameSite=Lax` fixo: o cookie precisa acompanhar a navegação de volta do Google e
+    # da API (redirecionamentos GET de outro site), o que `Strict` impediria.
+    response.set_cookie(
+        key=OAUTH_BINDING_COOKIE_NAME,
+        value=raw_value,
+        httponly=True,
+        path="/",
+        max_age=OAUTH_STATE_TTL_SECONDS,
+        secure=settings.effective_cookie_secure,
+        samesite="lax",
+    )
+
+
+def _clear_oauth_binding_cookie(response: Response, settings: Settings) -> None:
+    response.delete_cookie(
+        key=OAUTH_BINDING_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=settings.effective_cookie_secure,
+        samesite="lax",
     )
 
 
@@ -101,12 +202,13 @@ def _resolve_oauth_role(email: str, settings: Settings) -> UserRole | None:
     return None
 
 
-@router.get("/config", response_model=AuthConfigResponse)
+@router.get("/config", response_model=AuthConfigResponse, response_model_exclude_none=True)
 async def get_auth_config(settings: AppSettings) -> AuthConfigResponse:
     return AuthConfigResponse(
         google_oauth_enabled=settings.google_oauth_enabled,
         dev_auth_bypass=settings.dev_bypass_enabled,
         institutional_domain=settings.institutional_email_domain,
+        public_api_url=settings.public_api_url,
     )
 
 
@@ -117,6 +219,7 @@ async def get_auth_config(settings: AppSettings) -> AuthConfigResponse:
 )
 async def register(
     payload: RegisterRequest,
+    request: Request,
     response: Response,
     db: DbSession,
     settings: AppSettings,
@@ -130,12 +233,51 @@ async def register(
             ),
         )
 
-    existing = await db.execute(select(User).where(User.email == payload.email))
-    if existing.scalar_one_or_none() is not None:
-        raise HTTPException(
+    client_ip = get_client_ip(request, settings)
+    window_seconds = settings.login_failure_window_minutes * 60
+    ip_limit_enabled = settings.trusted_proxy_hops > 0
+    conflict_key = f"register-conflict-ip:{client_ip}"
+    if ip_limit_enabled:
+        conflict_state = register_limiter.peek(
+            conflict_key,
+            limit=REGISTER_MAX_CONFLICTS_PER_IP,
+            window_seconds=window_seconds,
+        )
+        if not conflict_state.allowed:
+            raise _too_many_attempts(conflict_state.retry_after_seconds)
+        ip_state = register_limiter.hit(
+            f"register-ip:{client_ip}",
+            limit=REGISTER_MAX_ATTEMPTS_PER_IP,
+            window_seconds=window_seconds,
+        )
+        if not ip_state.allowed:
+            raise _too_many_attempts(ip_state.retry_after_seconds)
+    pair_state = register_limiter.hit(
+        f"register:{payload.email}:{client_ip}",
+        limit=REGISTER_MAX_ATTEMPTS_PER_EMAIL_IP,
+        window_seconds=window_seconds,
+    )
+    if not pair_state.allowed:
+        raise _too_many_attempts(pair_state.retry_after_seconds)
+
+    # O 409 abaixo confirma que o e-mail tem conta (AUT-04). Ele fica até existir o envio
+    # de e-mail de confirmação (T-21), quando o registro passará a responder sempre
+    # "enviamos uma mensagem". Até lá, o limite acima só reduz a velocidade da varredura.
+    def email_taken() -> HTTPException:
+        if ip_limit_enabled:
+            register_limiter.hit(
+                conflict_key,
+                limit=REGISTER_MAX_CONFLICTS_PER_IP,
+                window_seconds=window_seconds,
+            )
+        return HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Já existe uma conta cadastrada com este e-mail.",
         )
+
+    existing = await db.execute(select(User).where(User.email == payload.email))
+    if existing.scalar_one_or_none() is not None:
+        raise email_taken()
 
     user = User(
         email=payload.email,
@@ -146,26 +288,30 @@ async def register(
         is_active=True,
     )
     db.add(user)
-    await db.flush()
-
-    await record_audit(
-        db,
-        actor_id=user.id,
-        action="auth.register",
-        target=str(user.id),
-        metadata={"role": user.role.value},
-    )
-    await db.commit()
+    try:
+        await db.flush()
+        await record_audit(
+            db,
+            actor_id=user.id,
+            action="auth.register",
+            target=str(user.id),
+            metadata={"role": user.role.value},
+        )
+        await db.commit()
+    except IntegrityError:
+        # Dois cadastros simultâneos do mesmo e-mail: o segundo esbarra no UNIQUE.
+        await db.rollback()
+        raise email_taken() from None
     await db.refresh(user)
 
-    token = create_access_token(user.id, user.role, settings)
-    _set_session_cookie(response, token, settings)
+    await _issue_session(response, user, db, settings)
     return AuthSessionResponse(user=UserPublic.model_validate(user))
 
 
 @router.post("/login", response_model=AuthSessionResponse)
 async def login(
     payload: LoginRequest,
+    request: Request,
     response: Response,
     db: DbSession,
     settings: AppSettings,
@@ -179,10 +325,37 @@ async def login(
             ),
         )
 
+    # Limite de tentativas: por par (e-mail, IP) e, se configurado, por IP.
+    client_ip = get_client_ip(request, settings)
+    window_seconds = settings.login_failure_window_minutes * 60
+    pair_key = f"login:{payload.email}:{client_ip}"
+    ip_key = f"login-ip:{client_ip}"
+    for limiter_key, limit in (
+        (pair_key, settings.login_max_failures),
+        (ip_key, settings.login_ip_max_failures),
+    ):
+        state = login_failure_limiter.peek(
+            limiter_key, limit=limit, window_seconds=window_seconds
+        )
+        if not state.allowed:
+            raise _too_many_attempts(state.retry_after_seconds)
+
     result = await db.execute(select(User).where(User.email == payload.email))
     user = result.scalar_one_or_none()
 
-    if user is None or user.password_hash is None:
+    # A senha é sempre verificada (contra um hash descartável se a conta não existir
+    # ou não tiver senha), e o estado da conta só é revelado a quem acertou a senha.
+    password_hash = (
+        user.password_hash if user is not None and user.password_hash else _DUMMY_PASSWORD_HASH
+    )
+    password_ok = verify_password(payload.password, password_hash)
+    if user is None or user.password_hash is None or not password_ok:
+        login_failure_limiter.hit(
+            pair_key, limit=settings.login_max_failures, window_seconds=window_seconds
+        )
+        login_failure_limiter.hit(
+            ip_key, limit=settings.login_ip_max_failures, window_seconds=window_seconds
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="E-mail ou senha inválidos.",
@@ -194,11 +367,7 @@ async def login(
             detail="Conta desativada.",
         )
 
-    if not verify_password(payload.password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="E-mail ou senha inválidos.",
-        )
+    login_failure_limiter.reset(pair_key)
 
     await record_audit(
         db,
@@ -209,8 +378,7 @@ async def login(
     )
     await db.commit()
 
-    token = create_access_token(user.id, user.role, settings)
-    _set_session_cookie(response, token, settings)
+    await _issue_session(response, user, db, settings)
     return AuthSessionResponse(user=UserPublic.model_validate(user))
 
 
@@ -221,6 +389,34 @@ async def logout(
 ) -> MessageResponse:
     _clear_session_cookie(response, settings)
     return MessageResponse(message="Sessão encerrada com sucesso.")
+
+
+@router.post("/logout-all", response_model=MessageResponse)
+async def logout_all_devices(
+    response: Response,
+    current_user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+) -> MessageResponse:
+    """Encerra todas as sessões do usuário, em qualquer aparelho (AUT-06).
+
+    Incrementa `session_version`: todo JWT emitido antes deixa de valer na requisição
+    seguinte. As chaves de API não são afetadas (têm revogação própria).
+    """
+    await db.execute(
+        update(User)
+        .where(User.id == current_user.id)
+        .values(session_version=User.session_version + 1)
+    )
+    await record_audit(
+        db,
+        actor_id=current_user.id,
+        action="auth.logout_all",
+        target=str(current_user.id),
+    )
+    await db.commit()
+    _clear_session_cookie(response, settings)
+    return MessageResponse(message="Sessões encerradas em todos os aparelhos.")
 
 
 @router.get("/me", response_model=AuthSessionResponse)
@@ -238,18 +434,8 @@ async def session_status(
     if not token:
         return SessionStatusResponse(authenticated=False, user=None)
 
-    payload = decode_access_token(token, settings)
-    if not payload:
-        return SessionStatusResponse(authenticated=False, user=None)
-
-    try:
-        user_id = UUID(str(payload["sub"]))
-    except ValueError:
-        return SessionStatusResponse(authenticated=False, user=None)
-
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if user is None or not user.is_active:
+    user, _status_code, _detail = await resolve_session_user(db, token, settings)
+    if user is None:
         return SessionStatusResponse(authenticated=False, user=None)
 
     return SessionStatusResponse(
@@ -261,6 +447,7 @@ async def session_status(
 @router.post("/password-reset/request", response_model=PasswordResetRequestResponse)
 async def request_password_reset(
     payload: PasswordResetRequest,
+    request: Request,
     db: DbSession,
     settings: AppSettings,
 ) -> PasswordResetRequestResponse:
@@ -272,6 +459,14 @@ async def request_password_reset(
                 "são autenticadas pelo Google e não usam recuperação de senha local."
             ),
         )
+
+    reset_state = password_reset_limiter.hit(
+        f"reset:{payload.email}:{get_client_ip(request, settings)}",
+        limit=settings.password_reset_max_requests,
+        window_seconds=settings.login_failure_window_minutes * 60,
+    )
+    if not reset_state.allowed:
+        raise _too_many_attempts(reset_state.retry_after_seconds)
 
     result = await db.execute(select(User).where(User.email == payload.email))
     user = result.scalar_one_or_none()
@@ -345,6 +540,8 @@ async def confirm_password_reset(
         )
 
     user.password_hash = hash_password(payload.new_password)
+    # Trocar a senha encerra as sessões já abertas (por exemplo, a de quem a roubou).
+    user.session_version = user.session_version + 1
     reset_entry.used_at = now
     await record_audit(
         db,
@@ -388,8 +585,7 @@ async def dev_login(
     )
     await db.commit()
 
-    token = create_access_token(user.id, user.role, settings)
-    _set_session_cookie(response, token, settings)
+    await _issue_session(response, user, db, settings)
     return AuthSessionResponse(user=UserPublic.model_validate(user))
 
 
@@ -404,7 +600,8 @@ async def google_oauth_start(request: Request, settings: AppSettings) -> Redirec
     redirect_uri = settings.google_oauth_redirect_uri or str(
         request.url_for("google_oauth_callback")
     )
-    state = create_oauth_state(settings)
+    binding_value, binding_hash = generate_oauth_browser_binding()
+    state = create_oauth_state(settings, browser_binding_hash=binding_hash)
     params = urlencode(
         {
             "client_id": settings.google_oauth_client_id,
@@ -416,7 +613,12 @@ async def google_oauth_start(request: Request, settings: AppSettings) -> Redirec
             "hd": settings.institutional_email_domain,
         }
     )
-    return RedirectResponse(url=f"{_GOOGLE_AUTH_ENDPOINT}?{params}")
+    redirect = RedirectResponse(
+        url=f"{_GOOGLE_AUTH_ENDPOINT}?{params}",
+        headers={"Cache-Control": "no-store"},
+    )
+    _set_oauth_binding_cookie(redirect, binding_value, settings)
+    return redirect
 
 
 @router.get("/google/callback", name="google_oauth_callback")
@@ -432,7 +634,16 @@ async def google_oauth_callback(
     if not settings.google_oauth_enabled or not code or not state:
         return RedirectResponse(url=f"{base_frontend}/entrar?erro=oauth_indisponivel")
 
-    if not verify_oauth_state(state, settings):
+    binding_hash = verify_oauth_state(state, settings)
+    if binding_hash is None:
+        return RedirectResponse(url=f"{base_frontend}/entrar?erro=oauth_estado_invalido")
+    # Quando o callback roda no mesmo domínio em que o login começou, o cookie chega
+    # aqui e já é conferido. Quando roda no domínio da API, ele não chega, e a conferência
+    # obrigatória fica para a troca do ticket.
+    callback_binding = request.cookies.get(OAUTH_BINDING_COOKIE_NAME)
+    if callback_binding is not None and not oauth_browser_binding_matches(
+        callback_binding, binding_hash
+    ):
         return RedirectResponse(url=f"{base_frontend}/entrar?erro=oauth_estado_invalido")
 
     redirect_uri = settings.google_oauth_redirect_uri or str(
@@ -452,7 +663,8 @@ async def google_oauth_callback(
                 },
             )
             token_resp.raise_for_status()
-            access_token = token_resp.json().get("access_token")
+            token_payload = token_resp.json()
+            access_token = token_payload.get("access_token")
             if not access_token:
                 return RedirectResponse(url=f"{base_frontend}/entrar?erro=oauth_token_invalido")
 
@@ -462,6 +674,7 @@ async def google_oauth_callback(
             )
             userinfo_resp.raise_for_status()
             userinfo = userinfo_resp.json()
+            id_token_hosted_domain = _hosted_domain_from_id_token(token_payload.get("id_token"))
     except httpx.HTTPError:
         return RedirectResponse(url=f"{base_frontend}/entrar?erro=oauth_falha_comunicacao")
 
@@ -470,8 +683,18 @@ async def google_oauth_callback(
     google_sub = str(userinfo.get("sub", "")).strip()
     full_name = str(userinfo.get("name") or email.split("@")[0]).strip()
 
-    expected_suffix = f"@{settings.institutional_email_domain.lower()}"
-    if not email_verified or not google_sub or not email.endswith(expected_suffix):
+    # `hd` só vem em contas do Google Workspace do domínio. Uma conta Google pessoal
+    # criada com um endereço @domínio tem `email_verified`, mas não tem `hd` (AUT-03).
+    expected_domain = settings.institutional_email_domain.strip().lower()
+    hosted_domain = id_token_hosted_domain or str(userinfo.get("hd") or "").strip().lower()
+    expected_suffix = f"@{expected_domain}"
+    if (
+        not email_verified
+        or not google_sub
+        or not expected_domain
+        or not email.endswith(expected_suffix)
+        or hosted_domain != expected_domain
+    ):
         return RedirectResponse(url=f"{base_frontend}/entrar?erro=dominio_nao_autorizado")
 
     configured_role = _resolve_oauth_role(email, settings)
@@ -484,6 +707,7 @@ async def google_oauth_callback(
     if user is not None:
         if not user.is_active:
             return RedirectResponse(url=f"{base_frontend}/entrar?erro=conta_inativa")
+        previous_role = user.role
         if user.role in {UserRole.PUBLICO, UserRole.ALUNO}:
             if configured_role is None:
                 return RedirectResponse(url=f"{base_frontend}/entrar?erro=nao_autorizado")
@@ -493,6 +717,10 @@ async def google_oauth_callback(
             and _ROLE_PRECEDENCE[configured_role] > _ROLE_PRECEDENCE[user.role]
         ):
             user.role = configured_role
+        if user.role != previous_role:
+            # O perfil mudou: uma sessão aberta antes (com o perfil antigo) não pode
+            # passar a valer com o perfil novo. Só a sessão deste login continua.
+            user.session_version = user.session_version + 1
         user.google_sub = google_sub
         user.auth_provider = AuthProvider.GOOGLE
         user.password_hash = None
@@ -522,7 +750,7 @@ async def google_oauth_callback(
     )
     await db.commit()
 
-    ticket = create_oauth_exchange_ticket(user.id, settings)
+    ticket = create_oauth_exchange_ticket(user.id, settings, browser_binding_hash=binding_hash)
     exchange_query = urlencode({"ticket": ticket})
     return RedirectResponse(
         url=f"{base_frontend}/api/backend/api/v1/auth/google/exchange?{exchange_query}",
@@ -533,20 +761,30 @@ async def google_oauth_callback(
 
 @router.get("/google/exchange")
 async def google_oauth_exchange(
+    request: Request,
     db: DbSession,
     settings: AppSettings,
     ticket: str | None = None,
 ) -> RedirectResponse:
     base_frontend = settings.frontend_url.rstrip("/")
-    user_id = decode_oauth_exchange_ticket(ticket, settings) if ticket else None
-    if user_id is None:
+    decoded = decode_oauth_exchange_ticket(ticket, settings) if ticket else None
+    # O ticket só vale no navegador que iniciou o login (cookie de vínculo) e uma única
+    # vez (`jti`). A ordem importa: um ticket apresentado por outro navegador é recusado
+    # sem ser gasto.
+    if (
+        decoded is None
+        or not oauth_browser_binding_matches(
+            request.cookies.get(OAUTH_BINDING_COOKIE_NAME), decoded.browser_binding_hash
+        )
+        or not used_oauth_tickets.consume(decoded.jti, expires_at=decoded.expires_at)
+    ):
         return RedirectResponse(
             url=f"{base_frontend}/entrar?erro=oauth_estado_invalido",
             status_code=status.HTTP_302_FOUND,
             headers={"Cache-Control": "no-store"},
         )
 
-    result = await db.execute(select(User).where(User.id == user_id))
+    result = await db.execute(select(User).where(User.id == decoded.user_id))
     user = result.scalar_one_or_none()
     if user is None or not user.is_active:
         return RedirectResponse(
@@ -555,11 +793,11 @@ async def google_oauth_exchange(
             headers={"Cache-Control": "no-store"},
         )
 
-    session_jwt = create_access_token(user.id, user.role, settings)
     redirect = RedirectResponse(
         url=f"{base_frontend}/painel",
         status_code=status.HTTP_302_FOUND,
         headers={"Cache-Control": "no-store"},
     )
-    _set_session_cookie(redirect, session_jwt, settings)
+    await _issue_session(redirect, user, db, settings)
+    _clear_oauth_binding_cookie(redirect, settings)
     return redirect

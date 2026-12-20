@@ -8,7 +8,7 @@ axioma-mcp, quando existir, deve chamar estas mesmas rotas.
 import asyncio
 from collections.abc import AsyncGenerator
 from dataclasses import asdict
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID
 
 import httpx
@@ -69,6 +69,7 @@ from app.services.team_profiles import (
     clean_multiline,
     clean_text,
     fold,
+    scrub_profile_audit,
     set_photo,
     unique_slug,
 )
@@ -81,7 +82,10 @@ AdmUser = Annotated[User, Depends(require_roles(UserRole.ADM))]
 # A versão vai no caminho: foto nova, URL nova, sem variações por query string.
 PUBLIC_PHOTO_PATH = "/api/v1/equipe/fotos/{photo_id}/{version}"
 ADMIN_PHOTO_PATH = "/api/v1/admin/equipe/fotos/{photo_id}?v={version}"
-_AUDIT_TEXT_LIMIT = 600
+# Foto pública: um dia de cache e revalidação por ETag. Depois de ocultar ou excluir um
+# perfil, quem já baixou a foto pode continuar vendo-a por até 24 horas, não mais um ano.
+PUBLIC_PHOTO_CACHE_CONTROL = "public, max-age=86400"
+ADMIN_PHOTO_CACHE_CONTROL = "private, no-store"
 
 
 async def get_team_form_source(settings: AppSettings) -> AsyncGenerator[TeamFormSource]:
@@ -195,6 +199,21 @@ def _admin_detail(profile: TeamProfile) -> TeamProfileAdminDetail:
     )
 
 
+def _etag_matches(header: str | None, etag: str) -> bool:
+    """If-None-Match da RFC 9110: lista separada por vírgulas, "*" e ETag fraco (W/)."""
+    if not header:
+        return False
+    for candidate in header.split(","):
+        candidate = candidate.strip()
+        if candidate == "*":
+            return True
+        if candidate.startswith("W/"):
+            candidate = candidate[2:]
+        if candidate == etag:
+            return True
+    return False
+
+
 def _photo_response(photo: TeamProfilePhoto, request: Request, cache_control: str) -> Response:
     etag = f'"{photo.sha256}"'
     headers = {
@@ -202,7 +221,7 @@ def _photo_response(photo: TeamProfilePhoto, request: Request, cache_control: st
         "Cache-Control": cache_control,
         "X-Content-Type-Options": "nosniff",
     }
-    if request.headers.get("if-none-match") == etag:
+    if _etag_matches(request.headers.get("if-none-match"), etag):
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
     return Response(content=photo.data, media_type=photo.content_type, headers=headers)
 
@@ -223,16 +242,6 @@ async def _load_profile(db: AsyncSession, profile_id: UUID) -> TeamProfile:
             status_code=status.HTTP_404_NOT_FOUND, detail="Perfil não encontrado."
         )
     return profile
-
-
-def _audit_value(value: Any) -> Any:
-    if isinstance(value, TeamSection | TeamProfileStatus):
-        return value.value
-    if isinstance(value, str):
-        return value[:_AUDIT_TEXT_LIMIT]
-    if isinstance(value, list):
-        return list(value)
-    return value
 
 
 def _mark_reviewed(profile: TeamProfile, admin: User | UUID) -> None:
@@ -273,7 +282,7 @@ async def get_published_photo(
     photo = result.scalar_one_or_none()
     if photo is None or photo.sha256[:12] != version:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Foto não encontrada.")
-    return _photo_response(photo, request, "public, max-age=31536000, immutable")
+    return _photo_response(photo, request, PUBLIC_PHOTO_CACHE_CONTROL)
 
 
 # --- Rotas de ADM ------------------------------------------------------------------
@@ -488,7 +497,7 @@ async def get_photo_for_review(
     photo = await db.get(TeamProfilePhoto, photo_id)
     if photo is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Foto não encontrada.")
-    return _photo_response(photo, request, "private, no-store")
+    return _photo_response(photo, request, ADMIN_PHOTO_CACHE_CONTROL)
 
 
 @admin_router.get("/{profile_id}", response_model=TeamProfileAdminDetail)
@@ -504,7 +513,7 @@ async def update_profile(
     admin: AdmUser,
 ) -> TeamProfileAdminDetail:
     profile = await _load_profile(db, profile_id)
-    changes: dict[str, dict[str, Any]] = {}
+    changed_fields: list[str] = []
     for field, value in payload.model_dump(exclude_unset=True).items():
         if value is None and field != "portfolio_url":
             continue
@@ -521,20 +530,22 @@ async def update_profile(
         old = getattr(profile, field)
         if old != value:
             setattr(profile, field, value)
-            changes[field] = {"de": _audit_value(old), "para": _audit_value(value)}
+            changed_fields.append(field)
 
     if not profile.display_name:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="O nome não pode ficar vazio."
         )
-    if changes:
+    if changed_fields:
         _mark_reviewed(profile, admin)
+        # Só os nomes dos campos: texto antigo e novo são dado pessoal e não devem
+        # ficar na auditoria (PRV-02).
         await record_audit(
             db,
             actor_id=admin.id,
             action="equipe.perfil_editado",
             target=str(profile.id),
-            metadata={"alteracoes": changes},
+            metadata={"campos": sorted(changed_fields)},
         )
         await db.commit()
     return _admin_detail(await _load_profile(db, profile.id))
@@ -592,15 +603,16 @@ async def hide_profile(profile_id: UUID, db: DbSession, admin: AdmUser) -> TeamP
 @admin_router.delete("/{profile_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_profile(profile_id: UUID, db: DbSession, admin: AdmUser) -> Response:
     profile = await _load_profile(db, profile_id)
-    slug = profile.slug
     await db.delete(profile)
-    # A auditoria guarda só o slug: o pedido de retirada apaga textos, fotos e envios.
+    # O pedido de retirada apaga textos, fotos e envios, e também o que a auditoria
+    # guardou do perfil (slug, seção, campos). Ficam quem excluiu, quando e o
+    # identificador, que sozinho não diz quem era a pessoa.
+    await scrub_profile_audit(db, profile_id)
     await record_audit(
         db,
         actor_id=admin.id,
         action="equipe.perfil_excluido",
         target=str(profile_id),
-        metadata={"slug": slug},
     )
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -5,7 +5,7 @@ import ResetPasswordForm from "@/components/ResetPasswordForm";
 
 export const metadata: Metadata = {
   title: "Recuperar senha — Projeto Axioma",
-  description: "Solicite um token e redefina sua senha de acesso ao Projeto Axioma.",
+  description: "Peça um código de recuperação e crie uma nova senha no Projeto Axioma.",
 };
 
 export default function RecuperarSenhaPage() {
@@ -30,7 +30,7 @@ export default function RecuperarSenhaPage() {
             Recuperar senha
           </h1>
           <p className="mt-3 text-base leading-relaxed text-text">
-            Solicite o token de recuperação vinculado ao seu e-mail e defina uma
+            Peça o código de recuperação para o seu e-mail e crie uma
             nova senha para continuar usando a plataforma.
           </p>
 

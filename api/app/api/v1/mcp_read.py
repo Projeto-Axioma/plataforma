@@ -1,4 +1,3 @@
-import hashlib
 import statistics
 from collections import defaultdict
 from typing import Annotated
@@ -8,8 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import DbSession, require_roles
-from app.api.v1.analytics import _build_grade_distribution, _round_pct
+from app.api.deps import AppSettings, DbSession, require_roles
+from app.api.v1.analytics import _build_grade_distribution, _round_pct, student_pseudonym
 from app.models.academic import (
     Assessment,
     AttendanceRecord,
@@ -26,7 +25,7 @@ from app.models.selection import (
     CourseModality,
 )
 from app.models.user import User, UserRole
-from app.schemas.analytics import AttendanceSessionPoint
+from app.schemas.analytics import MIN_GROUP_SIZE, AttendanceSessionPoint
 from app.schemas.mcp_read import (
     McpAnonymizedAttendanceAlert,
     McpAssessmentSummaryItem,
@@ -49,11 +48,6 @@ McpReaders = Annotated[
     User,
     Depends(require_roles(UserRole.ADM, UserRole.SUPERVISOR, UserRole.MEMBRO)),
 ]
-
-
-def _student_ref(course_id: UUID, student_user_id: UUID) -> str:
-    digest = hashlib.sha256(f"{course_id}:{student_user_id}".encode()).hexdigest()
-    return f"ALUNO-{digest[:8].upper()}"
 
 
 async def _resolve_target_edition(db: AsyncSession, edition_id: UUID | None) -> Edition:
@@ -202,6 +196,7 @@ async def list_mcp_courses(
 async def get_mcp_course_attendance_summary(
     course_id: UUID,
     db: DbSession,
+    settings: AppSettings,
     _reader: McpReaders,
 ) -> McpCourseAttendanceSummaryResponse:
     course = await _get_course_or_404(db, course_id)
@@ -230,7 +225,7 @@ async def get_mcp_course_attendance_summary(
         if summary.dropout_alert:
             alerts.append(
                 McpAnonymizedAttendanceAlert(
-                    student_ref=_student_ref(course.id, app.user_id),
+                    student_ref=student_pseudonym(settings, course.id, app.user_id),
                     course_id=course.id,
                     course_slug=course.slug,
                     course_name=course.name,
@@ -341,7 +336,10 @@ async def get_mcp_course_grades_summary(
             weight=float(asmt.weight),
             max_score=float(asmt.max_score),
             graded_count=len(scores := scores_by_assessment.get(asmt.id, [])),
-            average_score=round(statistics.fmean(scores), 2) if scores else None,
+            # Com menos de MIN_GROUP_SIZE notas a média seria a nota de um ou poucos alunos.
+            average_score=(
+                round(statistics.fmean(scores), 2) if len(scores) >= MIN_GROUP_SIZE else None
+            ),
         )
         for asmt in assessments
     ]
@@ -359,6 +357,7 @@ async def get_mcp_course_grades_summary(
 @router.get("/dropout-alerts", response_model=McpDropoutAlertsResponse)
 async def list_mcp_dropout_alerts(
     db: DbSession,
+    settings: AppSettings,
     _reader: McpReaders,
     edition_id: Annotated[UUID | None, Query()] = None,
     course_id: Annotated[UUID | None, Query()] = None,
@@ -397,7 +396,7 @@ async def list_mcp_dropout_alerts(
                 affected_course_ids.add(course.id)
                 alerts.append(
                     McpAnonymizedAttendanceAlert(
-                        student_ref=_student_ref(course.id, app.user_id),
+                        student_ref=student_pseudonym(settings, course.id, app.user_id),
                         course_id=course.id,
                         course_slug=course.slug,
                         course_name=course.name,
@@ -423,6 +422,7 @@ async def list_mcp_dropout_alerts(
 @router.get("/certificate-eligibility", response_model=McpCertificateEligibilityResponse)
 async def list_mcp_certificate_eligibility(
     db: DbSession,
+    settings: AppSettings,
     _reader: McpReaders,
     edition_id: Annotated[UUID | None, Query()] = None,
     course_id: Annotated[UUID | None, Query()] = None,
@@ -486,6 +486,19 @@ async def list_mcp_certificate_eligibility(
         c_eligible = 0
         c_pending = 0
 
+        averages = {
+            app.user_id: compute_weighted_average(
+                assessments,
+                grades_by_course_student.get((course.id, app.user_id), {}),
+            )
+            for app in enrolled_apps
+        }
+        # Com menos de MIN_GROUP_SIZE alunos com nota, a média individual identificaria a
+        # nota de uma pessoa: o mesmo corte das rotas de resumo de notas e do dashboard.
+        publish_averages = (
+            sum(1 for value in averages.values() if value is not None) >= MIN_GROUP_SIZE
+        )
+
         for app in enrolled_apps:
             s_recs = {
                 s.id: rec
@@ -493,12 +506,9 @@ async def list_mcp_certificate_eligibility(
                 if (rec := recs_by_student_session.get((app.user_id, s.id))) is not None
             }
             att = compute_student_attendance_summary(sessions, s_recs)
-            avg = compute_weighted_average(
-                assessments,
-                grades_by_course_student.get((course.id, app.user_id), {}),
-            )
+            avg = averages[app.user_id] if publish_averages else None
             item = McpEligibilityRefItem(
-                student_ref=_student_ref(course.id, app.user_id),
+                student_ref=student_pseudonym(settings, course.id, app.user_id),
                 course_id=course.id,
                 course_name=course.name,
                 frequency_pct=att.frequency_pct,

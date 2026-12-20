@@ -27,20 +27,21 @@ export default function EntrarPage() {
           </Link>
 
           <p className="mt-6 text-sm font-medium text-secondary">
-            Área autenticada · {EDITION_CONFIG.editionLabel}
+            Área de acesso · {EDITION_CONFIG.editionLabel}
           </p>
           <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-text sm:text-5xl">
             Acesso à plataforma
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-text sm:text-lg">
             Entre com sua conta para acompanhar o processo seletivo, acessar a
-            área do aluno ou operar as frentes da equipe no IMPA Tech.
+            área do aluno ou gerenciar as atividades da equipe no IMPA Tech.
           </p>
 
           <div className="mt-10">
             <Suspense
               fallback={
-                <div className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 text-sm text-secondary">
+                // Reserva a altura do painel que vai entrar, para o rodapé não saltar.
+                <div className="min-h-[48rem] rounded-tr-[2rem] border border-secondary/15 bg-background p-6 text-sm text-secondary md:min-h-[27.5rem]">
                   Carregando opções de acesso...
                 </div>
               }

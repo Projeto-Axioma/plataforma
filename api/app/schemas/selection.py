@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import EmailStr, Field, field_validator, model_validator
 
+from app.core.security import ensure_utc
 from app.models.selection import (
     ApplicationStatus,
     CourseModality,
@@ -18,6 +19,11 @@ from app.schemas.admin import EditionPublic
 from app.schemas.common import StrictORMResponse, StrictSchema
 
 REQUIRED_OPTION_KEYS = ("A", "B", "C", "D", "E")
+
+# Regulamento do Projeto Axioma: idade mínima na data da inscrição (seção 1).
+MIN_APPLICANT_AGE = 12
+MAX_APPLICANT_AGE = 35
+REGULATION_VERSION = "2027/1 (v1.1)"
 
 
 def _clean_optional_str(value: object) -> object:
@@ -49,8 +55,26 @@ class CoursePublic(StrictORMResponse):
     is_active: bool
 
 
+class SelectionEditionPublic(EditionPublic):
+    """Edição vista pelas telas de seleção: acrescenta a janela da prova e o resultado."""
+
+    exam_starts_at: datetime | None = None
+    exam_ends_at: datetime | None = None
+    results_published: bool = False
+    # Haverá prova em cada modalidade (seção 3.3)? Nulo enquanto as inscrições estão
+    # abertas; a decisão é gravada pelo servidor quando o ADM as encerra.
+    minicurso_exam_required: bool | None = None
+    extensivo_exam_required: bool | None = None
+
+    @field_validator("exam_starts_at", "exam_ends_at")
+    @classmethod
+    def as_utc(cls, value: datetime | None) -> datetime | None:
+        # O SQLite devolve sem fuso; a API responde sempre em UTC explícito.
+        return ensure_utc(value) if value is not None else None
+
+
 class SelectionCurrentResponse(StrictSchema):
-    edition: EditionPublic
+    edition: SelectionEditionPublic
     courses: list[CoursePublic]
     published_questions_count: int
     total_exam_points: float
@@ -61,6 +85,8 @@ class ApplicationCreateRequest(StrictSchema):
     is_returning_student: bool = False
     first_choice_course_id: UUID | None = None
     second_choice_course_id: UUID | None = None
+    # Cursos longos: deseja cursar a 1ª e a 2ª opção ao mesmo tempo (seção 3.2).
+    wants_both_courses: bool = False
     school_name: str = Field(min_length=2, max_length=180)
     school_type: SchoolType
     grade_level: GradeLevel
@@ -68,6 +94,10 @@ class ApplicationCreateRequest(StrictSchema):
     guardian_name: str | None = Field(default=None, max_length=180)
     guardian_email: EmailStr | None = None
     previous_edition_note: str | None = Field(default=None, max_length=240)
+    # "Li e concordo com o Regulamento e a Chamada": obrigatória para todos.
+    accepts_regulation: bool = False
+    # Menor de 18 anos: o responsável legal está ciente e de acordo com a inscrição.
+    guardian_consent: bool = False
 
     @field_validator("school_name", mode="before")
     @classmethod
@@ -85,19 +115,35 @@ class ApplicationCreateRequest(StrictSchema):
         cleaned = _clean_optional_str(value)
         return cleaned.lower() if isinstance(cleaned, str) else cleaned
 
-    @model_validator(mode="after")
-    def validate_business_rules(self) -> "ApplicationCreateRequest":
+    def age_today(self) -> int:
         today = date.today()
-        if self.birth_date > today:
-            raise ValueError("Data de nascimento não pode estar no futuro.")
-
-        age = (
+        return (
             today.year
             - self.birth_date.year
             - ((today.month, today.day) < (self.birth_date.month, self.birth_date.day))
         )
-        if age < 10 or age > 35:
+
+    def is_minor(self) -> bool:
+        return self.age_today() < 18
+
+    @model_validator(mode="after")
+    def validate_business_rules(self) -> "ApplicationCreateRequest":
+        if self.birth_date > date.today():
+            raise ValueError("Data de nascimento não pode estar no futuro.")
+
+        age = self.age_today()
+        if age < MIN_APPLICANT_AGE:
+            raise ValueError(
+                f"A idade mínima para a inscrição é de {MIN_APPLICANT_AGE} anos "
+                "na data da inscrição."
+            )
+        if age > MAX_APPLICANT_AGE:
             raise ValueError("Informe uma data de nascimento compatível com o projeto.")
+
+        if not self.accepts_regulation:
+            raise ValueError(
+                "Para se inscrever, declare que leu e concorda com o Regulamento e a Chamada."
+            )
 
         if age < 18:
             if not self.guardian_name or len(self.guardian_name) < 2:
@@ -108,6 +154,16 @@ class ApplicationCreateRequest(StrictSchema):
                 raise ValueError(
                     "Candidatos menores de 18 anos devem informar o e-mail do responsável."
                 )
+            if not self.guardian_consent:
+                raise ValueError(
+                    "Candidatos menores de 18 anos devem declarar que o responsável legal "
+                    "está ciente e de acordo com a inscrição."
+                )
+
+        if self.wants_both_courses and self.modality != CourseModality.EXTENSIVO:
+            raise ValueError(
+                "A opção de cursar dois cursos simultaneamente vale só para os cursos longos."
+            )
 
         if self.modality == CourseModality.EXTENSIVO:
             if self.first_choice_course_id is None or self.second_choice_course_id is None:
@@ -123,6 +179,13 @@ class ApplicationCreateRequest(StrictSchema):
 
 
 class ApplicationResponse(StrictORMResponse):
+    """Inscrição vista pelo próprio candidato.
+
+    `exam_score` e `ranking_position` vêm nulos até o ADM publicar o resultado da edição.
+    A anotação interna da equipe (`admin_notes`) nunca vem aqui: só na resposta
+    administrativa.
+    """
+
     id: UUID
     edition_id: UUID
     user_id: UUID
@@ -131,9 +194,12 @@ class ApplicationResponse(StrictORMResponse):
     first_choice_course_id: UUID | None
     second_choice_course_id: UUID | None
     assigned_course_id: UUID | None
+    wants_both_courses: bool = False
+    assigned_second_course_id: UUID | None = None
     first_choice_name: str | None = None
     second_choice_name: str | None = None
     assigned_course_name: str | None = None
+    assigned_second_course_name: str | None = None
     school_name: str
     school_type: SchoolType
     grade_level: GradeLevel
@@ -144,7 +210,8 @@ class ApplicationResponse(StrictORMResponse):
     status: ApplicationStatus
     exam_score: float | None
     ranking_position: int | None
-    admin_notes: str | None
+    regulation_accepted_at: datetime | None = None
+    guardian_consent_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -154,6 +221,10 @@ class ApplicationMeResponse(StrictSchema):
 
 
 class AdminApplicationItemResponse(ApplicationResponse):
+    admin_notes: str | None = None
+    # Reingresso: True com matrícula encontrada em outra edição, False sem ela
+    # ("não verificado": a equipe confere), None quando não é reingresso.
+    returning_verified: bool | None = None
     user_name: str
     user_email: EmailStr
     user_role: UserRole
@@ -166,16 +237,97 @@ class AdminApplicationsListResponse(StrictSchema):
     items: list[AdminApplicationItemResponse] = Field(default_factory=list)
 
 
+class SupervisorApplicationItemResponse(StrictSchema):
+    """Inscrição vista por quem não é ADM (Regulamento, seção 10).
+
+    Sem dados pessoais (data de nascimento, escola, responsável, e-mail), sem anotações
+    internas e sem informação de documentos: isso fica só com a coordenação (ADM).
+    """
+
+    id: UUID
+    edition_id: UUID
+    modality: CourseModality
+    is_returning_student: bool
+    returning_verified: bool | None = None
+    wants_both_courses: bool = False
+    first_choice_course_id: UUID | None
+    second_choice_course_id: UUID | None
+    assigned_course_id: UUID | None
+    assigned_second_course_id: UUID | None = None
+    first_choice_name: str | None = None
+    second_choice_name: str | None = None
+    assigned_course_name: str | None = None
+    assigned_second_course_name: str | None = None
+    grade_level: GradeLevel
+    status: ApplicationStatus
+    exam_score: float | None
+    ranking_position: int | None
+    user_name: str
+    user_role: UserRole
+    created_at: datetime
+    updated_at: datetime
+
+
+class SupervisorApplicationsListResponse(StrictSchema):
+    total: int
+    items: list[SupervisorApplicationItemResponse] = Field(default_factory=list)
+
+
 class AdminEditionUpdateRequest(StrictSchema):
     status: str | None = Field(default=None, min_length=2, max_length=32)
     registration_open: bool | None = None
     exam_open: bool | None = None
     exam_duration_minutes: int | None = Field(default=None, ge=10, le=360)
+    # Para apagar um limite da janela, envie o campo com `null`.
+    exam_starts_at: datetime | None = None
+    exam_ends_at: datetime | None = None
+
+    @field_validator("exam_starts_at", "exam_ends_at")
+    @classmethod
+    def require_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.utcoffset() is None:
+            raise ValueError(
+                "Informe data e hora com fuso horário (por exemplo, 2027-03-10T14:00:00-03:00)."
+            )
+        return value
+
+
+class CourseDemandResponse(StrictSchema):
+    course_id: UUID
+    slug: str
+    name: str
+    capacity: int
+    # Pedidos que o curso teria de atender sem prova: 1ª opção de todos e 2ª opção de
+    # quem pediu para cursar as duas.
+    demand: int
+
+
+class ModalityExamRequirementResponse(StrictSchema):
+    modality: CourseModality
+    applicants: int
+    vacancies: int
+    # Com as inscrições de agora, haveria prova?
+    exam_required_now: bool
+    # Decisão gravada ao encerrar as inscrições (nula enquanto estão abertas).
+    exam_required: bool | None
+    has_attempts: bool
+    courses: list[CourseDemandResponse] = Field(default_factory=list)
+
+
+class ExamRequirementResponse(StrictSchema):
+    registration_open: bool
+    modalities: list[ModalityExamRequirementResponse]
+
+
+class ResultsPublicationRequest(StrictSchema):
+    published: bool = True
 
 
 class AdminApplicationUpdateRequest(StrictSchema):
     status: ApplicationStatus | None = None
     assigned_course_id: UUID | None = None
+    # Segundo curso longo (dupla matrícula). Para retirar, envie o campo com `null`.
+    assigned_second_course_id: UUID | None = None
     admin_notes: str | None = Field(default=None, max_length=500)
 
     @field_validator("admin_notes", mode="before")
@@ -185,15 +337,28 @@ class AdminApplicationUpdateRequest(StrictSchema):
 
 
 class RankingRunRequest(StrictSchema):
-    include_ties_at_cutoff: bool = True
+    """Sem opções: o empate é decidido por sorteio e ninguém é convocado acima das vagas.
+
+    A antiga opção `include_ties_at_cutoff` foi removida de propósito (Regulamento,
+    seção 3.3); enviá-la é recusado, para nenhum cliente achar que ela ainda vale.
+    """
 
 
 class RankingRunResponse(StrictSchema):
     convocados_minicurso: int
     convocados_extensivo: int
     lista_espera: int
-    ties_included: int
     course_allocations: dict[str, int]
+    # Semente do sorteio de desempate de cada modalidade classificada.
+    tiebreak_seeds: dict[str, str] = Field(default_factory=dict)
+    # Convocados e matriculados mantidos na vaga ao reexecutar a classificação.
+    seat_holders_kept: int = 0
+    # Candidatos convocados nas duas opções de curso longo nesta execução.
+    double_course_allocations: int = 0
+    # Houve prova em cada modalidade (sem prova, todos são convocados diretamente).
+    exam_required: dict[str, bool] = Field(default_factory=dict)
+    # Tentativas que estavam "em andamento" e foram corrigidas antes de ranquear.
+    attempts_finalized: int = 0
 
 
 class CandidateExamQuestionResponse(StrictORMResponse):
@@ -222,7 +387,8 @@ class ExamQuestionCreateRequest(StrictSchema):
     options_json: dict[str, str]
     correct_option: Literal["A", "B", "C", "D", "E"]
     points: float = Field(default=1.0, gt=0.0, le=100.0)
-    is_published: bool = True
+    # Padrão seguro: a questão nasce como rascunho e só entra na prova quando publicada.
+    is_published: bool = False
 
     @field_validator("statement", mode="before")
     @classmethod
@@ -264,6 +430,8 @@ class ExamAnswerPublic(StrictORMResponse):
 
 
 class ExamAttemptPublic(StrictORMResponse):
+    """Tentativa vista pelo candidato; `score` vem nulo até o resultado ser publicado."""
+
     id: UUID
     application_id: UUID
     edition_id: UUID
@@ -280,6 +448,7 @@ class ExamAttemptStateResponse(StrictSchema):
     answers: list[ExamAnswerPublic] = Field(default_factory=list)
     max_score: float = 0.0
     remaining_seconds: int = 0
+    results_published: bool = False
 
 
 class SaveExamAnswerRequest(StrictSchema):

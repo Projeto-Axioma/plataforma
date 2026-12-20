@@ -7,11 +7,12 @@
     "build": "next build",
     "start": "next start -p 5000",
     "lint": "eslint",
-    "sync:fotos": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sync-drive-photos.ts"
+    "sync:fotos": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sync-drive-photos.ts",
+    "test:scripts": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/sync-drive-photos.test.ts"
   },
   "dependencies": {
     "framer-motion": "^12.38.0",
-    "next": "16.2.3",
+    "next": "16.5.3",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
@@ -21,7 +22,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.2.3",
+    "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

@@ -66,6 +66,11 @@ FORM_QUESTIONS: dict[str, str] = {
 }
 OPTIONAL_QUESTIONS = {"portfolio", "foto_livre"}
 
+# Cada resposta nova gera até duas fotos baixadas do Drive e tratadas, tudo dentro de uma
+# requisição. O que passar do teto fica para a importação seguinte: as respostas não
+# guardadas continuam no formulário e entram na próxima vez, da mais antiga para a mais nova.
+MAX_NEW_RESPONSES_PER_IMPORT = 50
+
 GOOGLE_SCOPES = [
     "https://www.googleapis.com/auth/forms.body.readonly",
     "https://www.googleapis.com/auth/forms.responses.readonly",
@@ -99,6 +104,8 @@ class FormResponse:
 class FormSnapshot:
     question_titles: list[str]
     responses: list[FormResponse]
+    # Título da pergunta -> opções de resposta, nas perguntas de múltipla escolha.
+    question_options: dict[str, list[str]] = field(default_factory=dict)
 
 
 class TeamFormSource(Protocol):
@@ -115,6 +122,9 @@ class ImportSummary:
     pending_updates: int = 0
     skipped_duplicates: int = 0
     skipped_without_consent: int = 0
+    # Respostas novas que o teto por importação deixou para a próxima vez. Por enquanto só
+    # a auditoria mostra este número: o esquema da resposta da rota ainda não o expõe.
+    deferred_responses: int = 0
     photo_errors: list[str] = field(default_factory=list)
 
 
@@ -138,9 +148,45 @@ def _parse_time(value: str) -> datetime:
     return datetime.fromisoformat(trimmed.replace("Z", "+00:00"))
 
 
-def _has_consent(texts: list[str]) -> bool:
+def _is_negative_option(option: str) -> bool:
+    return fold(option).startswith("nao")
+
+
+def resolve_consent_option(snapshot: FormSnapshot) -> str:
+    """Devolve o texto da única opção afirmativa da pergunta de autorização do formulário.
+
+    O texto vem do próprio formulário, então não há texto fixo no código para ficar
+    desatualizado. Se a pergunta não mostra as opções ou tem mais de uma afirmativa
+    (por exemplo, "Autorizo tudo" e "Autorizo só o nome"), a importação para: aceitar
+    qualquer uma como autorização completa seria adivinhar.
+    """
+    wanted = fold(FORM_QUESTIONS["autorizacao"])
+    options = next(
+        (opts for title, opts in snapshot.question_options.items() if fold(title) == wanted),
+        [],
+    )
+    affirmative = [
+        option for option in options if option.strip() and not _is_negative_option(option)
+    ]
+    if len(affirmative) != 1:
+        title = FORM_QUESTIONS["autorizacao"]
+        raise TeamFormError(
+            f'A pergunta "{title}" precisa ser de múltipla escolha e ter uma única opção '
+            f'afirmativa (que não comece com "Não"); encontrei {len(affirmative)}. '
+            "Ajuste o formulário e importe de novo."
+        )
+    return affirmative[0]
+
+
+def _has_consent(texts: list[str], consent_option: str) -> bool:
+    """Autorização só vale se a pessoa marcou exatamente a opção afirmativa e mais nada.
+
+    Texto livre ("Outro"), variações como "Autorizo só o nome" e a marcação de
+    "Autorizo" junto com "Não autorizo" não valem. A comparação ignora só maiúsculas,
+    acentos e espaços repetidos.
+    """
     cleaned = [fold(text) for text in texts if text.strip()]
-    return bool(cleaned) and any(not text.startswith("nao") for text in cleaned)
+    return cleaned == [fold(consent_option)]
 
 
 class GoogleFormsSource:
@@ -295,10 +341,19 @@ class GoogleFormsSource:
             form = await self._get_json(client, f"{self.FORMS_API}/{safe_form_id}")
             try:
                 titles_by_id: dict[str, str] = {}
+                options_by_title: dict[str, list[str]] = {}
                 for item in form.get("items", []):
                     question = item.get("questionItem", {}).get("question")
                     if question and question.get("questionId"):
-                        titles_by_id[question["questionId"]] = item.get("title", "")
+                        title = item.get("title", "")
+                        titles_by_id[question["questionId"]] = title
+                        choice = question.get("choiceQuestion")
+                        if choice:
+                            options_by_title[title] = [
+                                str(option["value"])
+                                for option in choice.get("options", [])
+                                if option.get("value")
+                            ]
 
                 responses: list[FormResponse] = []
                 page_token: str | None = None
@@ -317,7 +372,11 @@ class GoogleFormsSource:
                 raise
             except (AttributeError, KeyError, TypeError, ValueError) as exc:
                 raise TeamFormError("Resposta inesperada do Google Forms.") from exc
-        return FormSnapshot(question_titles=list(titles_by_id.values()), responses=responses)
+        return FormSnapshot(
+            question_titles=list(titles_by_id.values()),
+            responses=responses,
+            question_options=options_by_title,
+        )
 
     async def download_file(self, file_id: str) -> bytes:
         safe_file_id = _safe_google_id(file_id, "ID do arquivo")
@@ -358,7 +417,9 @@ def missing_questions(question_titles: Sequence[str]) -> list[str]:
     ]
 
 
-def normalize_answers(response: FormResponse) -> tuple[dict[str, Any], dict[str, str | None]]:
+def normalize_answers(
+    response: FormResponse, consent_option: str
+) -> tuple[dict[str, Any], dict[str, str | None]]:
     """Converte uma resposta em campos do perfil e devolve também os IDs das fotos."""
     by_title = {fold(title): answer for title, answer in response.answers.items()}
 
@@ -382,7 +443,7 @@ def normalize_answers(response: FormResponse) -> tuple[dict[str, Any], dict[str,
         "bio_atual": clean_multiline(first_text("bio_atual"), MAX_BIO),
         "portfolio": normalize_url(raw_portfolio),
         "portfolio_informado": raw_portfolio or None,
-        "autorizacao": _has_consent(answer("autorizacao").texts),
+        "autorizacao": _has_consent(answer("autorizacao").texts, consent_option),
     }
     photos = {
         "institucional": next(iter(answer("foto_institucional").file_ids), None),
@@ -444,13 +505,16 @@ async def import_form_responses(
     source: TeamFormSource,
     *,
     actor_id: UUID | None,
+    max_new_responses: int | None = None,
 ) -> ImportSummary:
+    limit = MAX_NEW_RESPONSES_PER_IMPORT if max_new_responses is None else max_new_responses
     snapshot = await source.fetch_snapshot()
     missing = missing_questions(snapshot.question_titles)
     if missing:
         raise TeamFormError(
             "O formulário não tem estas perguntas (o título mudou?): " + "; ".join(missing)
         )
+    consent_option = resolve_consent_option(snapshot)
 
     existing_sub_rows = await db.execute(
         select(TeamProfileSubmission.response_id, TeamProfileSubmission.submitted_at)
@@ -479,9 +543,13 @@ async def import_form_responses(
         if key in seen_keys:
             summary.skipped_duplicates += 1
             continue
+        if summary.new_submissions >= limit:
+            # Não guarda nada: a resposta continua no formulário para a próxima importação.
+            summary.deferred_responses += 1
+            continue
         seen_keys.add(key)
 
-        answers, photo_ids = normalize_answers(response)
+        answers, photo_ids = normalize_answers(response, consent_option)
         if not answers["autorizacao"] or not answers["nome"]:
             # Sem autorização nada é guardado.
             summary.skipped_without_consent += 1
@@ -596,6 +664,7 @@ async def import_form_responses(
             "atualizacoes_pendentes": summary.pending_updates,
             "ignoradas_repetidas": summary.skipped_duplicates,
             "ignoradas_sem_autorizacao": summary.skipped_without_consent,
+            "adiadas_pelo_limite": summary.deferred_responses,
             "fotos_com_erro": len(summary.photo_errors),
         },
     )

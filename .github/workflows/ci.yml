@@ -13,18 +13,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  secret-scan:
+    name: Segredos (chaves axm_ e padrões comuns)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout (histórico completo)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # Só biblioteca padrão do Python: nada é instalado neste job. Se a variável
+      # AXIOMA_API_URL existir (Settings > Secrets and variables > Actions > Variables),
+      # cada chave axm_ encontrada é revogada na hora pela rota /api-keys/report-leak.
+      - name: Varredura de segredos
+        env:
+          AXIOMA_API_URL: ${{ vars.AXIOMA_API_URL }}
+        run: python3 scripts/scan_segredos.py --historico --revogar-em "$AXIOMA_API_URL"
+
   web-check:
     name: Web (Typecheck, Lint & Build)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -38,6 +57,16 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Sincronização de fotos do Drive: remoção de EXIF/GPS, limite de 5 MB e
+      # bloqueio de DRIVE_API_BASE fora da máquina. Roda contra um Drive falso local.
+      - name: Script tests (sincronização de fotos)
+        run: npm run test:scripts
+
+      # Proxy da API, CSP, robots e noindex. Com o Node 22 (o do CI), passar só a
+      # pasta (tests/site/) falha; o padrão com glob, entre aspas, funciona.
+      - name: Site tests (proxy, CSP e robots)
+        run: node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/site/*.test.mjs"
+
       - name: Production build
         run: npm run build
 
@@ -50,12 +79,12 @@ jobs:
         working-directory: api
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: "api/uv.lock"
@@ -78,12 +107,12 @@ jobs:
         working-directory: mcp
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: "mcp/uv.lock"
@@ -96,3 +125,51 @@ jobs:
 
       - name: Run tests
         run: uv run pytest -q
+
+  # Auditoria de dependências conhecidas (achados DEP-01 a DEP-03).
+  # Reprova o workflow quando o npm audit (produção, severidade alta ou maior)
+  # ou o pip-audit da API ou do MCP encontra uma vulnerabilidade. Antes, o job
+  # inteiro tinha continue-on-error por causa do Next.js e do sharp (tarefa T-01);
+  # com o Next.js 16.5.3 o npm audit passa (0 vulnerabilidades), então a exceção
+  # saiu (revisão externa, achado 7). Uma vulnerabilidade publicada depois deixa
+  # o job vermelho até a dependência ser atualizada, mesmo em um pull request que
+  # não mexeu em dependências: é o aviso. Tornar o job obrigatório na main é uma
+  # escolha à parte, nas regras da branch no GitHub.
+  # Os passos do Python usam !cancelled() para rodar mesmo que o npm audit falhe.
+  dependency-audit:
+    name: Auditoria de dependências
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Só o package-lock.json é lido: nada de npm ci nem de scripts de instalação.
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: npm audit (dependências de produção, severidade alta ou maior)
+        run: npm audit --omit=dev --audit-level=high
+
+      # Exporta o uv.lock para requisitos com versão exata e consulta o PyPI.
+      # pip-audit em versão exata, pelo mesmo motivo das actions e da CLI da Vercel.
+      - name: pip-audit da API
+        if: ${{ !cancelled() }}
+        run: |
+          uv export --frozen --no-dev --no-emit-project --no-hashes --directory api --output-file "$RUNNER_TEMP/requirements-api.txt"
+          uvx pip-audit@2.10.1 --requirement "$RUNNER_TEMP/requirements-api.txt" --no-deps --disable-pip
+
+      - name: pip-audit do MCP
+        if: ${{ !cancelled() }}
+        run: |
+          uv export --frozen --no-dev --no-emit-project --no-hashes --directory mcp --output-file "$RUNNER_TEMP/requirements-mcp.txt"
+          uvx pip-audit@2.10.1 --requirement "$RUNNER_TEMP/requirements-mcp.txt" --no-deps --disable-pip

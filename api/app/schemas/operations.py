@@ -5,7 +5,14 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+)
 
 from app.models.operations import (
     ExtensionActivityCategory,
@@ -18,6 +25,9 @@ from app.schemas.common import StrictSchema
 from app.services.team_profiles import normalize_url
 
 _SPREADSHEET_URL_RE = re.compile(r"/spreadsheets/d/([a-zA-Z0-9-_]+)")
+# Identificador de planilha do Google: só letras, números, hífen e sublinhado. Ele entra no
+# caminho das chamadas à API do Google, então nada além disso pode passar.
+SPREADSHEET_ID_RE = re.compile(r"[A-Za-z0-9_-]{20,100}")
 
 
 def _clean_opt_str(value: object) -> object:
@@ -43,10 +53,27 @@ def _clean_title(value: str) -> str:
     return cleaned
 
 
-class StaffMemberSummary(BaseModel):
+class _OmitsEmptyEmail(BaseModel):
+    """Tira do JSON os campos de e-mail que vierem vazios.
+
+    No canal MCP (chave de API) as respostas não levam e-mail de integrante: a rota deixa o
+    campo como `None` e ele some da resposta, em vez de aparecer como `null`. Pelo site o
+    e-mail sempre vem preenchido e a resposta não muda.
+    """
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_email(self, handler: SerializerFunctionWrapHandler):
+        data = handler(self)
+        for key in ("email", "member_email"):
+            if key in data and data[key] is None:
+                del data[key]
+        return data
+
+
+class StaffMemberSummary(_OmitsEmptyEmail):
     id: UUID
     full_name: str
-    email: str
+    email: str | None = None
     role: UserRole
     is_active: bool
 
@@ -121,13 +148,13 @@ class TeamTaskUpdateRequest(StrictSchema):
         return _check_external_url(value)
 
 
-class ExtensionHourPublic(BaseModel):
+class ExtensionHourPublic(_OmitsEmptyEmail):
     id: UUID
     edition_id: UUID
     edition_code: str
     member_id: UUID
     member_name: str
-    member_email: str
+    member_email: str | None = None
     member_is_active: bool
     task_id: UUID | None
     task_title: str | None
@@ -155,10 +182,10 @@ class ExtensionHourCreateRequest(StrictSchema):
     notes: str = Field(default="", max_length=1500)
 
 
-class MemberHoursSummary(BaseModel):
+class MemberHoursSummary(_OmitsEmptyEmail):
     member_id: UUID
     full_name: str
-    email: str
+    email: str | None = None
     role: UserRole
     is_active: bool
     total_hours: float
@@ -200,6 +227,16 @@ class ExtensionHoursSheetsConfigRequest(StrictSchema):
         if match:
             return match.group(1)
         return cleaned
+
+    @field_validator("spreadsheet_id")
+    @classmethod
+    def validate_spreadsheet_id(cls, value: str | None) -> str | None:
+        if value is not None and SPREADSHEET_ID_RE.fullmatch(value) is None:
+            raise ValueError(
+                "Identificador de planilha inválido. Cole o endereço completo da planilha "
+                "do Google ou só o código dela (20 a 100 letras, números, hífen ou sublinhado)."
+            )
+        return value
 
 
 class ExtensionHoursSheetsStatusResponse(StrictSchema):

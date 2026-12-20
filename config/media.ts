@@ -6,7 +6,7 @@ export const MEDIA_SLOTS: MediaSlot[] = [
     slotCode: "HERO_01",
     title: "Aula de Probabilidade no campus do IMPA Tech",
     caption:
-      "Encontros presenciais aos sábados conectam jovens do ensino médio à matemática superior.",
+      "Encontros presenciais aos sábados conectam jovens, do 8º ano do fundamental ao 3º ano do médio, à matemática superior.",
     alt: "Professor apresentando conceitos de probabilidade no quadro durante aula presencial do Projeto Axioma no IMPA Tech.",
     src: "/images/galeria/hero-aula-presencial.jpg",
     targetPath: "public/images/galeria/hero-aula-presencial.jpg",
@@ -67,7 +67,7 @@ export const MEDIA_SLOTS: MediaSlot[] = [
     title: "Turma reunida após apresentações finais",
     caption: "Registro coletivo ao término das atividades em sala.",
     alt: "Estudantes e docentes reunidos após as apresentações finais de turma do Projeto Axioma.",
-    src: "/images/galeria/galeria-01-turma.jpg",
+    src: null, // Retirada em 20/12/2026: estudantes identificáveis; volta quando houver autorização de imagem válida.
     targetPath: "public/images/galeria/galeria-01-turma.jpg",
     driveFolder: "Fotos_Site/",
     accent: "primary",
@@ -98,9 +98,9 @@ export const MEDIA_SLOTS: MediaSlot[] = [
     id: "gallery-4",
     slotCode: "GALERIA_04",
     title: "Entrega de certificados de participação",
-    caption: "Celebração dos estudantes concluintes ao fim do semestre.",
+    caption: "Celebração dos estudantes concluintes ao fim do ciclo.",
     alt: "Momento de entrega de certificados aos estudantes participantes do Projeto Axioma.",
-    src: "/images/galeria/galeria-04-certificacao.jpg",
+    src: null, // Retirada em 20/12/2026: estudantes identificáveis; volta quando houver autorização de imagem válida.
     targetPath: "public/images/galeria/galeria-04-certificacao.jpg",
     driveFolder: "Fotos_Site/",
     accent: "fisica",

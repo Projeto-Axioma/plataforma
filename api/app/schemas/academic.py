@@ -15,7 +15,22 @@ from app.models.academic import (
 from app.models.selection import CourseModality
 from app.schemas.common import StrictORMResponse, StrictSchema
 
-_SPREADSHEET_URL_RE = re.compile(r"/spreadsheets/d/([a-zA-Z0-9-_]+)")
+_SPREADSHEET_URL_RE = re.compile(r"/spreadsheets/d/([A-Za-z0-9_-]+)")
+# Identificador de planilha do Google: só letras, números, "_" e "-". Qualquer outro
+# caractere (como "/", "?" ou "#") mudaria o caminho da chamada à API do Google.
+SPREADSHEET_ID_RE = re.compile(r"[A-Za-z0-9_-]{20,100}")
+
+# Tetos de tamanho das listas e do texto de entrada (INJ-03).
+MAX_ATTENDANCE_RECORDS = 500
+MAX_GRADE_ITEMS = 500
+MAX_GRADE_IMPORT_CHANGES = 2000
+MAX_QUESTION_SCORES = 40
+MAX_QUESTION_KEY_LENGTH = 32
+MAX_CSV_CONTENT_CHARS = 1_000_000
+
+
+def is_valid_spreadsheet_id(value: str | None) -> bool:
+    return bool(value) and SPREADSHEET_ID_RE.fullmatch(value or "") is not None
 
 
 def _clean_opt_str(value: object) -> object:
@@ -43,10 +58,11 @@ class AcademicCourseSummary(StrictSchema):
     name: str
     modality: CourseModality
     capacity: int
-    github_path: str | None
-    sheets_spreadsheet_id: str | None
-    sheets_tab_name: str | None
-    last_synced_at: datetime | None
+    # Campos de uso interno da equipe: a resposta para o aluno os omite por completo.
+    github_path: str | None = None
+    sheets_spreadsheet_id: str | None = None
+    sheets_tab_name: str | None = None
+    last_synced_at: datetime | None = None
     enrolled_count: int
     sessions_count: int
     assessments_count: int
@@ -93,6 +109,18 @@ class CourseConfigUpdateRequest(StrictSchema):
             return match.group(1)
         return cleaned
 
+    @field_validator("sheets_spreadsheet_id")
+    @classmethod
+    def check_spreadsheet_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not is_valid_spreadsheet_id(value):
+            raise ValueError(
+                "ID da planilha inválido. Use de 20 a 100 letras, números, '-' ou '_', "
+                "ou cole o link completo da planilha do Google Sheets."
+            )
+        return value
+
 
 class ClassSessionPublic(StrictORMResponse):
     id: UUID
@@ -116,13 +144,23 @@ class ClassSessionCreateRequest(StrictSchema):
 
 
 class QRSessionOpenRequest(StrictSchema):
-    ttl_minutes: int = Field(default=20, ge=2, le=240)
+    # Validade do QR da aula a partir desta abertura ou renovação. Valores acima de 5
+    # minutos ainda são aceitos (clientes antigos mandam 20), mas o servidor os reduz a
+    # 5 minutos: a tela da equipe renova o código a cada 30 segundos.
+    ttl_minutes: int = Field(default=5, ge=1, le=240)
+    # A renovação automática da tela da equipe manda `true`: ela só prorroga um QR que a
+    # equipe abriu e ainda não desativou. Depois de "Desativar QR" (ou numa aula sem QR) a
+    # resposta é 409 em vez de reabrir o QR. Abrir manualmente continua sendo `false`.
+    renew: bool = False
 
 
 class QRSessionResponse(StrictSchema):
     session_id: UUID
     short_code: str
     expires_at: datetime
+    # Segundos até `expires_at` segundo o relógio do servidor: a tela da equipe conta o
+    # vencimento a partir daqui, sem comparar `expires_at` com o relógio do computador.
+    remaining_seconds: int = Field(default=0, ge=0)
     checkin_url: str
     qr_svg_data_uri: str
 
@@ -156,7 +194,7 @@ class AttendanceBulkItem(StrictSchema):
 
 
 class AttendanceBulkUpdateRequest(StrictSchema):
-    records: list[AttendanceBulkItem] = Field(min_length=1)
+    records: list[AttendanceBulkItem] = Field(min_length=1, max_length=MAX_ATTENDANCE_RECORDS)
 
 
 class SessionCloseResponse(StrictSchema):
@@ -293,7 +331,9 @@ class CourseGradebookResponse(StrictSchema):
 class GradeUpsertItem(StrictSchema):
     student_user_id: UUID
     score: float | None = None
-    question_scores_json: dict[str, float] = Field(default_factory=dict)
+    question_scores_json: dict[str, float] = Field(
+        default_factory=dict, max_length=MAX_QUESTION_SCORES
+    )
     feedback: str | None = Field(default=None, max_length=400)
 
     @field_validator("feedback", mode="before")
@@ -301,9 +341,22 @@ class GradeUpsertItem(StrictSchema):
     def clean_feedback(cls, value: object) -> object:
         return _clean_opt_str(value)
 
+    # `NaN` e `Infinity` não são barrados aqui de propósito: o erro de validação do FastAPI
+    # devolveria o valor recebido e o JSON da resposta falharia (500). `resolve_grade_score`
+    # recusa valores não finitos com 400 e mensagem em português.
+    @field_validator("question_scores_json")
+    @classmethod
+    def check_question_keys(cls, value: dict[str, float]) -> dict[str, float]:
+        for key in value:
+            if not key or len(key) > MAX_QUESTION_KEY_LENGTH:
+                raise ValueError(
+                    f"O nome de cada questão deve ter de 1 a {MAX_QUESTION_KEY_LENGTH} caracteres."
+                )
+        return value
+
 
 class GradeBulkUpdateRequest(StrictSchema):
-    grades: list[GradeUpsertItem] = Field(min_length=1)
+    grades: list[GradeUpsertItem] = Field(min_length=1, max_length=MAX_GRADE_ITEMS)
 
 
 class StudentAssessmentGradeItem(StrictSchema):
@@ -421,7 +474,7 @@ class SheetsPushResponse(StrictSchema):
 
 class SheetsPullPreviewRequest(StrictSchema):
     source: Literal["google_sheets", "csv"]
-    csv_content: str | None = None
+    csv_content: str | None = Field(default=None, max_length=MAX_CSV_CONTENT_CHARS)
 
     @model_validator(mode="after")
     def require_csv_when_source_csv(self) -> "SheetsPullPreviewRequest":
@@ -449,11 +502,16 @@ class SheetsPullPreviewResponse(StrictSchema):
 class GradeImportApplyItem(StrictSchema):
     student_user_id: UUID
     assessment_id: UUID
-    new_score: float = Field(ge=0.0, le=100.0)
+    # Sem `ge`/`le` aqui: o erro de validação com `NaN` quebraria a resposta (500). O intervalo
+    # (0 até a nota máxima da avaliação) e valores não finitos são conferidos em
+    # `apply_grades_import_diff`, com 400 e mensagem em português.
+    new_score: float
 
 
 class SheetsPullApplyRequest(StrictSchema):
-    changes: list[GradeImportApplyItem] = Field(min_length=1)
+    changes: list[GradeImportApplyItem] = Field(
+        min_length=1, max_length=MAX_GRADE_IMPORT_CHANGES
+    )
 
 
 class SheetsPullApplyResponse(StrictSchema):

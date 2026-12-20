@@ -2,14 +2,17 @@
 
 import {
   AnimatePresence,
+  LazyMotion,
   MotionConfig,
-  motion,
+  domAnimation,
   useReducedMotion,
 } from "framer-motion";
+import * as m from "framer-motion/m";
 import Link from "next/link";
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
@@ -36,7 +39,7 @@ const SLIDES: CarouselSlide[] = [
     eyebrow: "Vivência presencial",
     title: "Sábados de matemática no Porto Maravalley",
     description:
-      "Aulas expositivas e resolução de problemas em grupo conduzem estudantes do ensino médio ao rigor e à criatividade da matemática superior.",
+      "Aulas expositivas e resolução de problemas em grupo conduzem estudantes, do 8º ano do fundamental ao 3º ano do médio, ao rigor e à criatividade da matemática superior.",
     mediaSlot: MEDIA_SLOTS_BY_ID["carousel-1"],
     ctaLabel: "Conhecer o projeto",
     ctaHref: "/sobre",
@@ -47,18 +50,18 @@ const SLIDES: CarouselSlide[] = [
     eyebrow: "Estrutura acadêmica",
     title: "Duas frentes complementares de aprendizado",
     description:
-      "O currículo do Axioma combina cursos longos contínuos ao longo do semestre e minicursos temáticos independentes.",
+      "O currículo do Axioma combina cursos longos contínuos ao longo do ciclo e minicursos temáticos independentes.",
     accent: "primary",
     metrics: [
-      { label: "Cursos Longos", value: "3 frentes" },
+      { label: "Cursos longos", value: "3 cursos" },
       { label: "Minicursos temáticos", value: "19 módulos" },
     ],
     highlights: [
-      "Cursos longos em Álgebra, Análise e Cálculo com Probabilidade para base estruturada.",
+      "Cursos longos de Álgebra, de Análise e de Probabilidade e Cálculo para base estruturada.",
       "Minicursos cobrindo de Provas Matemáticas a Martingais e Planos Projetivos.",
-      "Materiais organizados no repositório Projeto-Axioma/aulas.",
+      "Materiais de apoio para as aulas.",
     ],
-    ctaLabel: "Explorar os 22 temas",
+    ctaLabel: "Ver os 22 cursos",
     ctaHref: "/catalogo",
   },
   {
@@ -69,7 +72,7 @@ const SLIDES: CarouselSlide[] = [
     description:
       "Os sábados acontecem no campus do IMPA Tech no Rio de Janeiro — um ambiente universitário aberto que recebe gratuitamente estudantes de escolas públicas e privadas.",
     mediaSlot: MEDIA_SLOTS_BY_ID["carousel-2"],
-    ctaLabel: "Ver elegibilidade",
+    ctaLabel: "Ver quem pode participar",
     ctaHref: "/#para-quem",
   },
   {
@@ -98,7 +101,7 @@ const SLIDES: CarouselSlide[] = [
   {
     kind: "photo",
     id: "foto-encerramento-ciclo",
-    eyebrow: "Fechamento de semestre",
+    eyebrow: "Fechamento de ciclo",
     title: "Seminários, trocas e conclusão de trilha",
     description:
       "Cada ciclo reúne apresentações dos participantes e consolida o repertório adquirido ao longo das semanas de extensão.",
@@ -109,6 +112,11 @@ const SLIDES: CarouselSlide[] = [
 ];
 
 const semAssinatura = () => () => {};
+
+function assinarVisibilidadeDaAba(avisar: () => void) {
+  document.addEventListener("visibilitychange", avisar);
+  return () => document.removeEventListener("visibilitychange", avisar);
+}
 
 /** Conteúdo de um slide; usado no slide visível e nas cópias que fixam a altura. */
 function conteudoDoSlide(slide: CarouselSlide) {
@@ -220,6 +228,28 @@ export default function FeaturedCarousel() {
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
 
+  // A troca automática só roda com a seção na tela e a aba à vista. Ao voltar,
+  // o efeito abaixo recria o intervalo e os 6,5 s contam do zero.
+  const secaoRef = useRef<HTMLElement>(null);
+  const [naTela, setNaTela] = useState(
+    () => typeof IntersectionObserver === "undefined",
+  );
+  const abaVisivel = useSyncExternalStore(
+    assinarVisibilidadeDaAba,
+    () => document.visibilityState === "visible",
+    () => true,
+  );
+
+  useEffect(() => {
+    const secao = secaoRef.current;
+    if (!secao || typeof IntersectionObserver === "undefined") return;
+    const observador = new IntersectionObserver(([entrada]) =>
+      setNaTela(entrada.isIntersecting),
+    );
+    observador.observe(secao);
+    return () => observador.disconnect();
+  }, []);
+
   const totalSlides = SLIDES.length;
 
   const goToPrevious = useCallback(() => {
@@ -231,7 +261,12 @@ export default function FeaturedCarousel() {
   }, [totalSlides]);
 
   const shouldAutoRotate =
-    !isPaused && !isHovered && !isFocused && !prefersReducedMotion;
+    !isPaused &&
+    !isHovered &&
+    !isFocused &&
+    !prefersReducedMotion &&
+    naTela &&
+    abaVisivel;
 
   useEffect(() => {
     if (!shouldAutoRotate) return;
@@ -257,6 +292,7 @@ export default function FeaturedCarousel() {
 
   return (
     <section
+      ref={secaoRef}
       id="destaques"
       aria-roledescription="carrossel"
       aria-label="Destaques do Projeto Axioma"
@@ -363,9 +399,11 @@ export default function FeaturedCarousel() {
               </div>
             ))}
             <div className="[grid-area:1/1]">
+              {/* Só o necessário do framer (animação e saída), carregado junto. */}
+              <LazyMotion features={domAnimation} strict>
               <MotionConfig reducedMotion="user">
                 <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
+                  <m.div
                     key={currentSlide.id}
                     initial={{ opacity: 0, x: 18 }}
                     animate={{
@@ -380,9 +418,10 @@ export default function FeaturedCarousel() {
                     }}
                   >
                     {conteudoDoSlide(currentSlide)}
-                  </motion.div>
+                  </m.div>
                 </AnimatePresence>
               </MotionConfig>
+              </LazyMotion>
             </div>
           </div>
 

@@ -10,7 +10,7 @@ from app.models.academic import (
     MaterialCategory,
     SessionStatus,
 )
-from app.models.api_key import ApiKey, ApiKeyScope
+from app.models.api_key import ApiKey, ApiKeyScope, ApiKeyUsage
 from app.models.audit import AuditLog
 from app.models.base import Base
 from app.models.edition import Edition
@@ -23,6 +23,7 @@ from app.models.operations import (
     TeamTask,
     task_assignees,
 )
+from app.models.security import SecurityState
 from app.models.selection import (
     Application,
     ApplicationStatus,
@@ -51,6 +52,7 @@ from app.models.user import AuthProvider, PasswordResetToken, User, UserRole
 __all__ = [
     "ApiKey",
     "ApiKeyScope",
+    "ApiKeyUsage",
     "Application",
     "ApplicationStatus",
     "Assessment",
@@ -80,6 +82,7 @@ __all__ = [
     "MaterialCategory",
     "PasswordResetToken",
     "SchoolType",
+    "SecurityState",
     "SessionStatus",
     "TaskCategory",
     "TaskPriority",

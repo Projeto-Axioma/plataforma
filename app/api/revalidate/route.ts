@@ -12,6 +12,17 @@ function resolveServerApiOrigin(): string {
 }
 
 export async function POST(request: NextRequest) {
+  // Defesa contra CSRF além do SameSite do cookie: navegadores informam de onde a
+  // requisição partiu, e só o próprio site pode chamar esta rota. Clientes que não
+  // são navegadores não enviam o cabeçalho e seguem dependendo da sessão de ADM.
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (fetchSite && fetchSite !== "same-origin") {
+    return NextResponse.json(
+      { detail: "Origem não permitida." },
+      { status: 403 },
+    );
+  }
+
   const cookie = request.headers.get("cookie");
   if (!cookie) {
     return NextResponse.json(

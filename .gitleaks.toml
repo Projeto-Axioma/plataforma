@@ -1,0 +1,33 @@
+# Regras do gitleaks para a Plataforma Axioma (uso local e, se desejado, no CI).
+#
+#   gitleaks git --config .gitleaks.toml      # histórico inteiro
+#   gitleaks dir --config .gitleaks.toml .    # arquivos atuais
+#
+# O CI já roda scripts/scan_segredos.py, que não depende de instalar nada e confere a
+# soma de verificação das chaves axm_. Este arquivo serve a quem usa o gitleaks na
+# própria máquina (por exemplo, em um hook de pre-commit).
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "axioma-api-key"
+description = "Chave pessoal de API/MCP da Plataforma Axioma (axm_ + 36 base62 + 6 de CRC32)"
+regex = '''\baxm_[0-9A-Za-z]{42}\b'''
+keywords = ["axm_"]
+
+[[rules]]
+id = "axioma-api-key-legada"
+description = "Chave pessoal de API/MCP da Plataforma Axioma no formato antigo (token_urlsafe)"
+regex = '''axm_[0-9A-Za-z_\-]{43}'''
+keywords = ["axm_"]
+entropy = 3.5
+
+[allowlist]
+description = "Valores fictícios de teste e de documentação"
+regexes = [
+  '''axm_test_key_123''',
+  '''axm_sua_chave_aqui''',
+  '''axm_(inactive|expired)_test_token_000[12]''',
+  '''axm_chave_de_teste_[01]''',
+]

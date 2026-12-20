@@ -43,7 +43,6 @@ export const ROLE_NAV_LINKS: Record<UserRole, NavItem[]> = {
     { label: "Materiais", href: "/painel/materiais" },
   ],
   MEMBRO: [
-    { label: "Matrículas", href: "/painel/matricula" },
     { label: "Turmas", href: "/painel/turmas" },
     { label: "Chamada", href: "/painel/chamada" },
     { label: "Notas", href: "/painel/notas" },
@@ -84,7 +83,7 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
     slug: "matricula",
     title: "Convocação e Matrícula",
     phaseLabel: "Bloco 2B · Ativo",
-    allowedRoles: ["PUBLICO", "ALUNO", "MEMBRO", "ADM"],
+    allowedRoles: ["PUBLICO", "ALUNO", "ADM"],
     summary:
       "Confirmação de vaga após aprovação, envio dos documentos exigidos e validação dos termos de autorização para ativação da conta de aluno.",
     plannedFeatures: [
@@ -111,11 +110,10 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
     phaseLabel: "Bloco 2C · Ativo",
     allowedRoles: ["ALUNO", "ADM"],
     summary:
-      "Registro rápido de presença aos sábados por QR Code rotativo e acompanhamento da régua mínima de 75% para certificação.",
+      "Registro rápido de presença aos sábados por QR Code rotativo e acompanhamento da frequência.",
     plannedFeatures: [
       "Leitura de QR Code temporário projetado em sala durante a janela da aula.",
       "Histórico individual de encontros presentes, faltas e justificativas.",
-      "Indicador contínuo de elegibilidade ao certificado (mínimo 75%).",
     ],
   },
   notas: {
@@ -151,7 +149,7 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
     summary:
       "Visualização das turmas do semestre, lista de alunos matriculados, frequência, alertas de evasão e vínculo com Google Sheets.",
     plannedFeatures: [
-      "Lista de alunos matriculados e acompanhamento da régua de 75%.",
+      "Lista de alunos matriculados e acompanhamento da frequência.",
       "Vínculo com planilha-espelho no Drive e conteúdo pedagógico no GitHub.",
     ],
   },
@@ -183,7 +181,7 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
   },
   dashboard: {
     slug: "dashboard",
-    title: "Dashboard Consolidado",
+    title: "Dashboard",
     phaseLabel: "Bloco 3B · Ativo",
     allowedRoles: ["SUPERVISOR", "ADM"],
     summary:

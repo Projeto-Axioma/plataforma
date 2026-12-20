@@ -1,9 +1,11 @@
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import utc_now
+from app.models.edition import Edition
 from app.models.selection import (
     Application,
     ExamAnswer,
@@ -11,6 +13,7 @@ from app.models.selection import (
     ExamAttemptStatus,
     ExamQuestion,
 )
+from app.services.selection_helpers import attempt_deadline
 
 
 async def grade_attempt(
@@ -85,3 +88,40 @@ async def regrade_edition_attempts(db: AsyncSession, edition_id: UUID) -> int:
     for attempt in attempts:
         await grade_attempt(db, attempt, mark_submitted=False)
     return len(attempts)
+
+
+async def finalize_pending_attempts(
+    db: AsyncSession,
+    edition: Edition,
+    *,
+    now: datetime | None = None,
+    include_unexpired: bool = False,
+) -> int:
+    """Corrige as tentativas "em andamento" que já não podem continuar.
+
+    Entra quem passou do prazo (cronômetro ou fim da janela) e, com a prova fechada ou
+    `include_unexpired`, todas as tentativas em andamento da edição. As respostas salvas
+    contam como enviadas, como a tela da prova promete. Não faz commit.
+    """
+    current = now or utc_now()
+    # Trava as tentativas (sempre na mesma ordem, contra impasse) antes de ler as
+    # respostas: uma resposta sendo salva termina antes, e a nota já a inclui.
+    attempts_res = await db.execute(
+        select(ExamAttempt)
+        .where(
+            ExamAttempt.edition_id == edition.id,
+            ExamAttempt.status == ExamAttemptStatus.EM_ANDAMENTO,
+        )
+        .order_by(ExamAttempt.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    finalize_all = include_unexpired or not edition.exam_open
+    finalized = 0
+    for attempt in attempts_res.scalars().all():
+        if attempt.status != ExamAttemptStatus.EM_ANDAMENTO:
+            continue
+        if finalize_all or current >= attempt_deadline(attempt.expires_at, edition):
+            await grade_attempt(db, attempt)
+            finalized += 1
+    return finalized

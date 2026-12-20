@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import PasswordInput from "@/components/PasswordInput";
 import {
   ApiError,
   devLoginAsRole,
@@ -18,7 +19,7 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
     "O login Google institucional não está disponível neste momento.",
   oauth_estado_invalido:
     "Sessão de login expirada. Tente entrar novamente pelo Google.",
-  oauth_token_invalido: "Não foi possível validar o token retornado pelo Google.",
+  oauth_token_invalido: "Não foi possível confirmar seu acesso pelo Google. Tente novamente.",
   oauth_falha_comunicacao:
     "Falha temporária na comunicação com o Google. Tente novamente.",
   dominio_nao_autorizado:
@@ -35,6 +36,13 @@ const DEV_ROLE_BUTTONS: Array<{ role: UserRole; label: string }> = [
   { role: "ALUNO", label: "Aluno" },
   { role: "PUBLICO", label: "Público" },
 ];
+
+/**
+ * Dicas técnicas (Docker, FastAPI, variáveis de ambiente) só para quem
+ * desenvolve. `process.env.NODE_ENV` é substituído no build do cliente, então
+ * em produção a condição vira falsa e essas dicas não chegam ao navegador.
+ */
+const MOSTRAR_DICAS_DEV = process.env.NODE_ENV !== "production";
 
 export default function AuthLoginPanel() {
   const router = useRouter();
@@ -53,8 +61,9 @@ export default function AuthLoginPanel() {
 
   const oauthErrorCode = searchParams.get("erro");
   const oauthErrorMessage = oauthErrorCode
-    ? (OAUTH_ERROR_MESSAGES[oauthErrorCode] ??
-      "Não foi possível concluir a autenticação.")
+    ? (Object.hasOwn(OAUTH_ERROR_MESSAGES, oauthErrorCode)
+      ? OAUTH_ERROR_MESSAGES[oauthErrorCode]
+      : "Não foi possível concluir a autenticação.")
     : null;
 
   useEffect(() => {
@@ -139,13 +148,20 @@ export default function AuthLoginPanel() {
           role="status"
           className="rounded-tr-[2rem] border border-dados/45 bg-dados/12 px-5 py-4 text-sm text-secondary"
         >
-          <p className="font-semibold">API offline neste endereço</p>
+          <p className="font-semibold">Sistema temporariamente indisponível</p>
           <p className="mt-1 text-text">
-            Em ambiente local, execute{" "}
-            <code className="text-sm">docker compose up --build</code>{" "}
-            para subir o banco PostgreSQL e o servidor FastAPI na porta{" "}
-            <code className="text-sm">5001</code>.
+            Não foi possível conectar ao servidor agora. Tente novamente em
+            instantes.
           </p>
+          {MOSTRAR_DICAS_DEV && (
+            <p className="mt-1 text-text">
+              Dica de desenvolvimento: API offline neste endereço. Em ambiente
+              local, execute{" "}
+              <code className="text-sm">docker compose up --build</code>{" "}
+              para subir o banco PostgreSQL e o servidor FastAPI na porta{" "}
+              <code className="text-sm">5001</code>.
+            </p>
+          )}
         </div>
       )}
 
@@ -194,13 +210,21 @@ export default function AuthLoginPanel() {
                   aria-disabled="true"
                   className="w-full cursor-not-allowed rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-4 py-2.5 text-sm font-semibold text-secondary/60"
                 >
-                  Google OAuth aguardando credenciais
+                  Login institucional indisponível no momento
                 </button>
                 <p className="text-sm text-secondary">
-                  Defina <code className="">GOOGLE_OAUTH_CLIENT_ID</code>{" "}
-                  e <code className="">GOOGLE_OAUTH_CLIENT_SECRET</code>{" "}
-                  no ambiente da API para habilitar o botão acima.
+                  O acesso institucional está temporariamente indisponível.
+                  Tente novamente mais tarde.
                 </p>
+                {MOSTRAR_DICAS_DEV && (
+                  <p className="text-sm text-secondary">
+                    Dica de desenvolvimento: Google OAuth aguardando
+                    credenciais. Defina{" "}
+                    <code className="">GOOGLE_OAUTH_CLIENT_ID</code> e{" "}
+                    <code className="">GOOGLE_OAUTH_CLIENT_SECRET</code> no
+                    ambiente da API para habilitar o botão acima.
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -233,13 +257,17 @@ export default function AuthLoginPanel() {
                 </label>
                 <input
                   id="login-email"
+                  name="email"
                   type="email"
                   required
-                  autoComplete="email"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="next"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                   placeholder="voce@exemplo.org"
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-base text-text placeholder:text-secondary/45 focus:border-secondary"
                 />
                 {isInstitutionalEmail && (
                   <div
@@ -272,15 +300,15 @@ export default function AuthLoginPanel() {
                 >
                   Senha
                 </label>
-                <input
+                <PasswordInput
                   id="login-password"
-                  type="password"
+                  name="password"
                   required
                   autoComplete="current-password"
+                  enterKeyHint="done"
                   value={password}
-                  onChange={(event) => setPassword(event.target.value)}
+                  onChange={setPassword}
                   placeholder="Sua senha"
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
                 />
               </div>
 

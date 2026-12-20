@@ -1,8 +1,10 @@
+import io
 from datetime import timedelta
 from pathlib import Path
 from uuid import UUID
 
 from httpx import AsyncClient
+from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,12 +23,16 @@ from app.models.selection import (
 from app.models.user import UserRole
 
 VALID_PDF = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"
-VALID_PNG = (
-    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
-    b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc`\x00\x00"
-    b"\x00\x02\x00\x01H\xaf\xa4q\x00\x00\x00\x00IEND\xaeB`\x82"
-)
-VALID_JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
+
+
+def _image_bytes(image_format: str) -> bytes:
+    output = io.BytesIO()
+    Image.new("RGB", (4, 4), (30, 90, 160)).save(output, format=image_format)
+    return output.getvalue()
+
+
+VALID_PNG = _image_bytes("PNG")
+VALID_JPEG = _image_bytes("JPEG")
 
 
 async def _register_candidate(
@@ -57,6 +63,15 @@ async def _dev_login(client: AsyncClient, role: UserRole) -> None:
     assert resp.status_code == 200, resp.text
 
 
+async def _set_exam_open(db_session: AsyncSession, is_open: bool) -> None:
+    """A prova nasce fechada no seed; os testes do fluxo a abrem direto no banco."""
+    edition = (
+        await db_session.execute(select(Edition).where(Edition.code == "2027.1"))
+    ).scalar_one()
+    edition.exam_open = is_open
+    await db_session.commit()
+
+
 async def test_application_validation_choices_minor_guardian_and_reingresso(
     client: AsyncClient,
 ) -> None:
@@ -82,6 +97,8 @@ async def test_application_validation_choices_minor_guardian_and_reingresso(
             "school_type": "publica",
             "grade_level": "2_em",
             "birth_date": "2006-05-10",
+            "accepts_regulation": True,
+            "guardian_consent": True,
         },
     )
     assert dup_choices.status_code == 422
@@ -98,6 +115,8 @@ async def test_application_validation_choices_minor_guardian_and_reingresso(
             "school_type": "publica",
             "grade_level": "1_em",
             "birth_date": "2012-03-15",
+            "accepts_regulation": True,
+            "guardian_consent": True,
         },
     )
     assert minor_missing_guardian.status_code == 422
@@ -114,6 +133,8 @@ async def test_application_validation_choices_minor_guardian_and_reingresso(
             "school_type": "publica",
             "grade_level": "1_em",
             "birth_date": "2012-03-15",
+            "accepts_regulation": True,
+            "guardian_consent": True,
             "guardian_name": "Responsável Fictício",
             "guardian_email": "responsavel@exemplo.org",
             "previous_edition_note": "Concluiu 2026.2 em Álgebra",
@@ -131,7 +152,9 @@ async def test_application_validation_choices_minor_guardian_and_reingresso(
 
 async def test_exam_flow_no_answer_leak_resume_save_submit_and_annulment_regrade(
     client: AsyncClient,
+    db_session: AsyncSession,
 ) -> None:
+    await _set_exam_open(db_session, True)
     await _register_candidate(client, "cand.prova@exemplo.org", "Candidato Prova")
     info = (await client.get("/api/v1/selection/current")).json()
     extensivos = [c for c in info["courses"] if c["modality"] == "extensivo"]
@@ -147,6 +170,8 @@ async def test_exam_flow_no_answer_leak_resume_save_submit_and_annulment_regrade
             "school_type": "publica",
             "grade_level": "3_em",
             "birth_date": "2005-08-20",
+            "accepts_regulation": True,
+            "guardian_consent": True,
         },
     )
     assert apply_resp.status_code == 201
@@ -176,12 +201,14 @@ async def test_exam_flow_no_answer_leak_resume_save_submit_and_annulment_regrade
     assert resume_resp.status_code == 200
     assert len(resume_resp.json()["answers"]) == 3
 
-    # Enviar prova -> 2 acertos * 2.0 pts = 4.0 pts
+    # Enviar prova -> 2 acertos * 2.0 pts = 4.0 pts, mas a nota só aparece ao
+    # candidato depois que o resultado for publicado.
     submit_resp = await client.post("/api/v1/exams/attempts/me/submit")
     assert submit_resp.status_code == 200
     submitted = submit_resp.json()
     assert submitted["attempt"]["status"] == "corrigida"
-    assert submitted["attempt"]["score"] == 4.0
+    assert submitted["attempt"]["score"] is None
+    assert submitted["results_published"] is False
 
     # Alterar resposta após envio falha com 409
     late_save = await client.put(
@@ -190,8 +217,16 @@ async def test_exam_flow_no_answer_leak_resume_save_submit_and_annulment_regrade
     )
     assert late_save.status_code == 409
 
-    # ADM anula q3 (onde candidato havia errado) -> nota sobe para 6.0!
+    # ADM vê a nota corrigida (4.0) antes da publicação
     await _dev_login(client, UserRole.ADM)
+    adm_list = await client.get("/api/v1/admin/selection/applications")
+    assert adm_list.status_code == 200
+    graded = next(
+        item for item in adm_list.json()["items"] if item["user_email"] == "cand.prova@exemplo.org"
+    )
+    assert graded["exam_score"] == 4.0
+
+    # ADM anula q3 (onde candidato havia errado) -> nota sobe para 6.0!
     annul_resp = await client.patch(
         f"/api/v1/admin/selection/questions/{q3['id']}",
         json={"is_annulled": True},
@@ -200,17 +235,33 @@ async def test_exam_flow_no_answer_leak_resume_save_submit_and_annulment_regrade
     assert annul_resp.json()["is_annulled"] is True
     assert annul_resp.json()["regraded_attempts"] == 1
 
-    # Confirma nota recalculada tanto no histórico do candidato quanto no painel ADM
+    # ADM fecha a prova e publica o resultado
+    edition_id = info["edition"]["id"]
+    close_resp = await client.patch(
+        f"/api/v1/admin/selection/editions/{edition_id}", json={"exam_open": False}
+    )
+    assert close_resp.status_code == 200, close_resp.text
+    publish_resp = await client.post(
+        f"/api/v1/admin/selection/editions/{edition_id}/results",
+        json={"published": True},
+    )
+    assert publish_resp.status_code == 200, publish_resp.text
+    assert publish_resp.json()["results_published"] is True
+
+    # Confirma nota recalculada no histórico do candidato depois da publicação
     await _login(client, "cand.prova@exemplo.org")
     me_after = await client.get("/api/v1/exams/attempts/me")
     assert me_after.status_code == 200
     assert me_after.json()["attempt"]["score"] == 6.0
+    app_after = await client.get("/api/v1/selection/applications/me")
+    assert app_after.json()["application"]["exam_score"] == 6.0
 
 
 async def test_exam_auto_submit_when_timer_expires(
     client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
+    await _set_exam_open(db_session, True)
     await _register_candidate(client, "cand.expira@exemplo.org", "Candidato Tempo")
     apply_resp = await client.post(
         "/api/v1/selection/applications",
@@ -221,6 +272,8 @@ async def test_exam_auto_submit_when_timer_expires(
             "school_type": "publica",
             "grade_level": "2_em",
             "birth_date": "2006-01-12",
+            "accepts_regulation": True,
+            "guardian_consent": True,
         },
     )
     assert apply_resp.status_code == 201
@@ -251,10 +304,13 @@ async def test_exam_auto_submit_when_timer_expires(
     state_after = await client.get("/api/v1/exams/attempts/me")
     assert state_after.status_code == 200
     assert state_after.json()["attempt"]["status"] == "corrigida"
-    assert state_after.json()["attempt"]["score"] == 2.0
+    # Nota oculta ao candidato até a publicação; no banco, a correção valeu 2.0.
+    assert state_after.json()["attempt"]["score"] is None
+    await db_session.refresh(att)
+    assert att.score == 2.0
 
 
-async def test_balanced_ranking_ties_at_cutoff_and_returning_approval(
+async def test_ranking_draw_at_cutoff_and_returning_approval(
     client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
@@ -327,16 +383,18 @@ async def test_balanced_ranking_ties_at_cutoff_and_returning_approval(
     await _dev_login(client, UserRole.ADM)
     run_resp = await client.post(
         f"/api/v1/admin/selection/editions/{edition.id}/run-ranking",
-        json={"include_ties_at_cutoff": True},
+        json={},
     )
     assert run_resp.status_code == 200, run_resp.text
     summary = run_resp.json()
-    assert summary["convocados_extensivo"] == 7
-    assert summary["ties_included"] == 1
-    # Todos os 3 cursos extensivos devem receber alunos equilibradamente (c0>=2, c1==2, c2>=2).
-    assert summary["course_allocations"][c0.slug] >= 2
+    # Regulamento 3.3: o empate no corte é decidido por sorteio e ninguém passa das
+    # 6 vagas; um dos dois empatados em 5 vai para a lista de espera.
+    assert summary["convocados_extensivo"] == 6
+    assert summary["lista_espera"] == 1
+    assert "ties_included" not in summary
+    assert summary["course_allocations"][c0.slug] == 2
     assert summary["course_allocations"][c1.slug] == 2
-    assert summary["course_allocations"][c2.slug] >= 2
+    assert summary["course_allocations"][c2.slug] == 2
 
     # ADM aprova reingressante em vaga adicional sem depender da prova
     approve_re = await client.patch(
@@ -374,6 +432,8 @@ async def test_enrollment_uploads_security_review_and_publico_to_aluno_promotion
             "school_type": "publica",
             "grade_level": "2_em",
             "birth_date": "2006-07-07",
+            "accepts_regulation": True,
+            "guardian_consent": True,
         },
     )
     assert apply_resp.status_code == 201
@@ -395,8 +455,36 @@ async def test_enrollment_uploads_security_review_and_publico_to_aluno_promotion
     )
     assert conv_resp.status_code == 200
 
-    # Candidata testa upload inválido (magic bytes falsificados e tamanho excedido)
+    # Enquanto o resultado não é publicado, a candidata não vê a convocação nem a
+    # turma, e o envio responde como para quem não foi convocado.
     await _login(client, "cand.matricula@exemplo.org")
+    hidden = (await client.get("/api/v1/selection/applications/me")).json()["application"]
+    assert hidden["status"] == "inscrito"
+    assert hidden["assigned_course_id"] is None
+    assert hidden["assigned_course_name"] is None
+    hidden_enrollment = (await client.get("/api/v1/enrollments/me")).json()["application"]
+    assert hidden_enrollment["status"] == "inscrito"
+    assert hidden_enrollment["assigned_course_id"] is None
+    early_upload = await client.post(
+        "/api/v1/enrollments/me/documents",
+        data={"doc_type": "identidade"},
+        files={"file": ("id.pdf", VALID_PDF, "application/pdf")},
+    )
+    assert early_upload.status_code == 403
+    assert early_upload.json()["detail"] == pre_upload.json()["detail"]
+
+    await _dev_login(client, UserRole.ADM)
+    publish_now = await client.post(
+        f"/api/v1/admin/selection/editions/{info['edition']['id']}/results",
+        json={"published": True},
+    )
+    assert publish_now.status_code == 200
+    await _login(client, "cand.matricula@exemplo.org")
+    shown = (await client.get("/api/v1/selection/applications/me")).json()["application"]
+    assert shown["status"] == "convocado"
+    assert shown["assigned_course_id"] == mini_course["id"]
+
+    # Candidata testa upload inválido (magic bytes falsificados e tamanho excedido)
     fake_pdf = await client.post(
         "/api/v1/enrollments/me/documents",
         data={"doc_type": "identidade"},
@@ -456,8 +544,13 @@ async def test_enrollment_uploads_security_review_and_publico_to_aluno_promotion
     anon_dl = await client.get(f"/api/v1/enrollments/documents/{doc1['id']}/download")
     assert anon_dl.status_code == 401
 
-    # MEMBRO revisa documentos: marca pendência no termo, aprova os outros
+    # MEMBRO não baixa documento de matrícula (só ADM, R3)
     await _dev_login(client, UserRole.MEMBRO)
+    member_dl = await client.get(f"/api/v1/enrollments/documents/{doc1['id']}/download")
+    assert member_dl.status_code == 403
+
+    # ADM revisa documentos: marca pendência no termo, aprova os outros
+    await _dev_login(client, UserRole.ADM)
     dl_ok = await client.get(f"/api/v1/enrollments/documents/{doc1['id']}/download")
     assert dl_ok.status_code == 200
     assert dl_ok.headers["x-content-type-options"] == "nosniff"
@@ -513,8 +606,8 @@ async def test_enrollment_uploads_security_review_and_publico_to_aluno_promotion
     )
     assert len(stored_after_reupload) == 3
 
-    # MEMBRO aprova doc3 e confirma matrícula -> perfil PUBLICO vira ALUNO!
-    await _dev_login(client, UserRole.MEMBRO)
+    # ADM aprova doc3 e confirma matrícula -> perfil PUBLICO vira ALUNO!
+    await _dev_login(client, UserRole.ADM)
     assert (
         await client.patch(
             f"/api/v1/admin/enrollments/documents/{reupload.json()['id']}",
@@ -549,6 +642,10 @@ async def test_rbac_selection_and_enrollment_routes(client: AsyncClient) -> None
 
     await _dev_login(client, UserRole.ALUNO)
     assert (await client.get("/api/v1/admin/selection/applications")).status_code == 403
+    assert (await client.get("/api/v1/admin/enrollments")).status_code == 403
+
+    # MEMBRO não vê a fila de matrícula (dados pessoais e documentos: só ADM)
+    await _dev_login(client, UserRole.MEMBRO)
     assert (await client.get("/api/v1/admin/enrollments")).status_code == 403
 
     # SUPERVISOR pode ler inscrições, mas não altera questões/classificação/matrícula

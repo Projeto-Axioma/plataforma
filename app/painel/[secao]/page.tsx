@@ -19,7 +19,7 @@ export default async function PainelSecaoPage({
 
   return (
     <>
-      <main id="conteudo-principal" className="flex-1 bg-background text-text">
+      <main id="conteudo-principal" className="flex-1 bg-surface text-text">
         <PortalModuleView secao={secao} />
       </main>
       <Footer />

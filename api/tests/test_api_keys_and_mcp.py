@@ -1,11 +1,17 @@
 import uuid
-from datetime import date, timedelta
+from collections.abc import AsyncGenerator
+from datetime import UTC, date, datetime, timedelta
 
-from httpx import AsyncClient
+import httpx
+import pytest
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.security import hash_api_key, hash_password
+from app.core.config import Settings
+from app.core.security import generate_api_key, hash_api_key, hash_password
+from app.db.session import get_db
+from app.main import create_app
 from app.models.academic import (
     Assessment,
     AssessmentKind,
@@ -390,8 +396,16 @@ async def test_api_key_auth_scopes_pii_allowlist_and_mcp_endpoints(
         f"/api/v1/mcp/courses/{course_id}/grades-summary", headers=ro_headers
     )
     assert grades_resp.status_code == 200, grades_resp.text
-    assert grades_resp.json()["grades"]["mean"] == 6.0
+    # Dois alunos com nota (menos de 5): a média seria a de quase uma pessoa só (KEY-05).
+    grades_json = grades_resp.json()["grades"]
+    assert grades_json["sample_size"] == 2
+    assert grades_json["suppressed"] is True
+    assert grades_json["mean"] is None
+    assert grades_json["median"] is None
+    assert grades_json["stddev"] is None
+    assert grades_json["buckets"] == []
     assert grades_resp.json()["assessments"][0]["graded_count"] == 2
+    assert grades_resp.json()["assessments"][0]["average_score"] is None
 
     alerts_resp = await client.get(
         f"/api/v1/mcp/dropout-alerts?edition_id={edition_id}", headers=ro_headers
@@ -460,3 +474,219 @@ async def test_api_key_auth_scopes_pii_allowlist_and_mcp_endpoints(
         assert {"tarefas.criada", "tarefas.atualizada", "horas_extensao.registrada"}.issubset(
             actions
         )
+
+
+# ----------------------------------------------------------------------------
+# T-16 · KEY-02: toda chave nova tem prazo; as antigas sem prazo continuam valendo
+# ----------------------------------------------------------------------------
+
+
+async def test_creating_a_key_without_expiry_is_refused_for_every_role(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    for role in (UserRole.MEMBRO, UserRole.SUPERVISOR, UserRole.ADM):
+        await _login(client, role)
+        refused = await client.post(
+            "/api/v1/api-keys",
+            json={"name": f"Sem prazo {role.value}", "expires_in_days": None},
+        )
+        assert refused.status_code == 422, (role, refused.text)
+        message = refused.json()["detail"][0]["msg"]
+        assert "prazo de validade" in message
+        assert "plain_key" not in refused.text
+
+    # A recusa não deixa chave nenhuma para trás.
+    async with db_session_factory() as session:
+        assert (await session.execute(select(ApiKey))).scalars().all() == []
+
+
+@pytest.mark.parametrize("days", [0, -1, 366, 10_000])
+async def test_expiry_outside_the_allowed_range_is_refused(client: AsyncClient, days: int) -> None:
+    await _login(client, UserRole.ADM)
+    resp = await client.post(
+        "/api/v1/api-keys", json={"name": "Fora da faixa", "expires_in_days": days}
+    )
+    assert resp.status_code == 422, resp.text
+
+
+async def test_expiry_limits_and_default_still_produce_a_deadline(client: AsyncClient) -> None:
+    await _login(client, UserRole.ADM)
+    for days in (1, 30, 365):
+        resp = await client.post(
+            "/api/v1/api-keys", json={"name": f"Prazo {days}", "expires_in_days": days}
+        )
+        assert resp.status_code == 201, resp.text
+        expires_at = datetime.fromisoformat(resp.json()["api_key"]["expires_at"])
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        assert timedelta(days=days - 1) < expires_at - datetime.now(UTC) <= timedelta(days=days)
+
+    omitted = await client.post("/api/v1/api-keys", json={"name": "Prazo omitido"})
+    assert omitted.status_code == 201, omitted.text
+    assert omitted.json()["api_key"]["expires_at"] is not None
+
+
+async def test_existing_key_without_expiry_keeps_working_and_can_be_revoked(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    member = await _login(client, UserRole.MEMBRO)
+    raw_key, key_prefix, key_hash = generate_api_key()
+    async with db_session_factory() as session:
+        session.add(
+            ApiKey(
+                user_id=uuid.UUID(member["id"]),
+                name="Chave antiga sem prazo",
+                key_prefix=key_prefix,
+                key_hash=key_hash,
+                scope=ApiKeyScope.READ_ONLY,
+                is_revoked=False,
+                expires_at=None,
+            )
+        )
+        await session.commit()
+
+    # A chave emitida antes da regra continua autenticando, sem cookie de sessão.
+    listed = (await client.get("/api/v1/api-keys")).json()["items"]
+    assert [item["expires_at"] for item in listed] == [None]
+    key_id = listed[0]["id"]
+    client.cookies.clear()
+    via_key = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {raw_key}"})
+    assert via_key.status_code == 200, via_key.text
+
+    # E o dono ainda consegue revogá-la.
+    await _login(client, UserRole.MEMBRO)
+    assert (await client.post(f"/api/v1/api-keys/{key_id}/revoke")).status_code == 200
+    client.cookies.clear()
+    after = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {raw_key}"})
+    assert after.status_code == 401
+
+
+# ----------------------------------------------------------------------------
+# T-16 · KEY-07: URL pública da API em /auth/config
+# ----------------------------------------------------------------------------
+
+
+def _settings_from_environment(test_settings: Settings, **overrides: object) -> Settings:
+    """Monta Settings de novo (com validação), lendo o ambiente e o `.env.local` atuais."""
+    data = test_settings.model_dump(exclude={"public_api_url"})
+    data.update(overrides)
+    return Settings(**data)
+
+
+async def _auth_config(
+    db_session_factory: async_sessionmaker[AsyncSession], settings: Settings
+) -> httpx.Response:
+    app = create_app(settings_override=settings)
+
+    async def override_get_db() -> AsyncGenerator[AsyncSession]:
+        async with db_session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as api_client:
+        return await api_client.get("/api/v1/auth/config")
+
+
+async def test_auth_config_omits_public_api_url_when_not_configured(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("PUBLIC_API_URL", raising=False)
+    resp = await _auth_config(db_session_factory, _settings_from_environment(test_settings))
+    data = resp.json()
+    assert "public_api_url" not in data
+    # O restante da resposta não muda.
+    assert data["institutional_domain"] == "impatech.edu.br"
+    assert data["dev_auth_bypass"] is True
+
+
+@pytest.mark.parametrize(
+    ("configured", "expected"),
+    [
+        ("https://axioma-api.onrender.com", "https://axioma-api.onrender.com"),
+        ("  https://axioma-api.onrender.com/  ", "https://axioma-api.onrender.com"),
+        ("https://api.exemplo.org/base/", "https://api.exemplo.org/base"),
+        ("http://localhost:5001", "http://localhost:5001"),
+        ("http://127.0.0.1:5001/", "http://127.0.0.1:5001"),
+        ("http://[::1]:5001", "http://[::1]:5001"),
+    ],
+)
+async def test_auth_config_returns_the_configured_public_api_url(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    configured: str,
+    expected: str,
+) -> None:
+    monkeypatch.setenv("PUBLIC_API_URL", configured)
+    resp = await _auth_config(db_session_factory, _settings_from_environment(test_settings))
+    assert resp.status_code == 200
+    assert resp.json()["public_api_url"] == expected
+
+
+@pytest.mark.parametrize(
+    "configured",
+    [
+        "javascript:alert(1)",
+        "data:text/html,<script>1</script>",
+        "ftp://api.exemplo.org",
+        "http://api.exemplo.org",  # texto puro fora da máquina local
+        "http://localhost.exemplo.org",  # parece local, mas não é
+        "https://api.exemplo.org:99999",
+        "https://api.exemplo.org/com espaco",
+        "https://usuario:senha@api.exemplo.org",
+        "https://api.exemplo.org/?token=1",
+        "https://api.exemplo.org/#frag",
+        "https://",
+        "api.exemplo.org",
+        "https://api.exemplo.org/" + "a" * 3000,
+        "   ",
+    ],
+)
+async def test_auth_config_ignores_an_invalid_public_api_url_without_failing(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    configured: str,
+) -> None:
+    monkeypatch.setenv("PUBLIC_API_URL", configured)
+    # Um valor ruim não pode derrubar a API nem a tela de login, que depende desta rota.
+    settings = _settings_from_environment(test_settings)
+    assert settings.public_api_url is None
+    resp = await _auth_config(db_session_factory, settings)
+    assert resp.status_code == 200, resp.text
+    assert "public_api_url" not in resp.json()
+    assert resp.json()["institutional_domain"] == "impatech.edu.br"
+
+
+async def test_auth_config_reads_public_api_url_from_env_local_file(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    # Em desenvolvimento a API lê `.env.local`, como o resto da configuração.
+    monkeypatch.delenv("PUBLIC_API_URL", raising=False)
+    (tmp_path / ".env.local").write_text("PUBLIC_API_URL=https://da-api.exemplo.org/\n")
+    monkeypatch.chdir(tmp_path)
+    resp = await _auth_config(db_session_factory, _settings_from_environment(test_settings))
+    assert resp.json()["public_api_url"] == "https://da-api.exemplo.org"
+
+
+async def test_auth_config_uses_the_injected_settings_not_the_disk(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    """Revisão externa: a rota usa as Settings do app; não relê ambiente nem disco."""
+    monkeypatch.setenv("PUBLIC_API_URL", "https://do-ambiente.exemplo.org")
+    (tmp_path / ".env.local").write_text("PUBLIC_API_URL=https://do-arquivo.exemplo.org\n")
+    monkeypatch.chdir(tmp_path)
+    data = (await client.get("/api/v1/auth/config")).json()
+    # `client` foi montado com test_settings, que não tem URL pública.
+    assert "public_api_url" not in data

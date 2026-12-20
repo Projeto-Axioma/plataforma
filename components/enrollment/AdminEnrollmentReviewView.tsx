@@ -15,6 +15,7 @@ import {
   DOC_REVIEW_STATUS_META,
   DOC_TYPE_META,
 } from "@/lib/selection-labels";
+import { ROLE_LABELS } from "@/config/navigation";
 
 const DOC_ORDER: EnrollmentDocType[] = [
   "identidade",
@@ -24,6 +25,7 @@ const DOC_ORDER: EnrollmentDocType[] = [
 
 export default function AdminEnrollmentReviewView() {
   const [items, setItems] = useState<AdminEnrollmentItem[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [noteInputs, setNoteInputs] = useState<Record<string, string>>({});
   const [activeNoteDocId, setActiveNoteDocId] = useState<string | null>(null);
@@ -36,6 +38,7 @@ export default function AdminEnrollmentReviewView() {
     try {
       const resp = await listAdminEnrollments();
       setItems(resp.items);
+      setTotal(resp.total);
     } catch (error) {
       setErrorMessage(
         error instanceof ApiError
@@ -120,20 +123,32 @@ export default function AdminEnrollmentReviewView() {
     }
   }
 
+  const hiddenCount = Math.max(total - items.length, 0);
+
   return (
     <div className="space-y-6">
       <section className="rounded-tr-[2rem] bg-secondary p-6 text-white">
-        <p className="text-sm text-alternative">
-          Conferência documental · ADM e Membros
-        </p>
-        <h2 className="mt-1 font-display text-2xl font-semibold text-white">
-          Fila de convocados e matrículas ({items.length})
+        <h2 className="font-display text-2xl font-semibold text-white">
+          Fila de convocados e matrículas ({Math.max(total, items.length)})
         </h2>
+        <p className="mt-1 text-sm text-alternative">
+          Conferência documental, exclusiva da coordenação (ADM)
+        </p>
         <p className="mt-1 text-sm text-white/85">
           Valide os 3 documentos obrigatórios e confirme a matrícula para
           promover automaticamente a conta do candidato para Aluno.
         </p>
       </section>
+
+      {hiddenCount > 0 && (
+        <div
+          role="status"
+          className="rounded-tr-[1.25rem] border border-dados/40 bg-dados/15 px-4 py-3 text-sm font-medium text-secondary"
+        >
+          Mostrando {items.length} de {total} matrículas. As demais não cabem em
+          uma única carga; avise a coordenação técnica para paginar esta tela.
+        </div>
+      )}
 
       {feedback && (
         <div
@@ -182,17 +197,17 @@ export default function AdminEnrollmentReviewView() {
                       {app.user_name}
                     </h3>
                     <p className="mt-0.5 text-sm text-text">
-                      {app.user_email} · Turma:{" "}
+                      {app.user_email ? `${app.user_email} · ` : ""}Turma:{" "}
                       <strong>{app.assigned_course_name ?? "—"}</strong>
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full border border-secondary/20 bg-surface px-2.5 py-0.5 text-sm font-semibold text-secondary">
-                      Conta: {app.user_role}
+                    <span className="rounded-tl-[0.6rem] border border-secondary/20 bg-surface px-2.5 py-0.5 text-sm font-medium text-secondary">
+                      Conta: {ROLE_LABELS[app.user_role]}
                     </span>
                     <span
-                      className={`inline-flex rounded-full border px-3 py-0.5 text-sm font-semibold ${appMeta.badgeClass}`}
+                      className={`inline-flex rounded-tl-[0.6rem] border px-3 py-0.5 text-sm font-medium ${appMeta.badgeClass}`}
                     >
                       {appMeta.label}
                     </span>
@@ -214,12 +229,12 @@ export default function AdminEnrollmentReviewView() {
                       >
                         <div>
                           <div className="flex items-start justify-between gap-2">
-                            <p className="text-sm font-bold text-secondary">
+                            <p className="text-sm font-semibold text-secondary">
                               {meta.title}
                             </p>
                             {reviewMeta && (
                               <span
-                                className={`shrink-0 rounded-full border px-2 py-0.5 text-sm font-semibold ${reviewMeta.badgeClass}`}
+                                className={`shrink-0 rounded-tl-[0.6rem] border px-2 py-0.5 text-sm font-medium ${reviewMeta.badgeClass}`}
                               >
                                 {reviewMeta.label}
                               </span>
@@ -262,7 +277,7 @@ export default function AdminEnrollmentReviewView() {
                                   doc.review_status === "aprovado"
                                 }
                                 onClick={() => handleApproveDoc(doc.id)}
-                                className="rounded-tr-[0.95rem] bg-computacao px-3 py-1.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
+                                className="font-display rounded-tr-[0.95rem] bg-computacao px-3 py-1.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
                               >
                                 {doc.review_status === "aprovado"
                                   ? "Aprovado"
@@ -276,7 +291,7 @@ export default function AdminEnrollmentReviewView() {
                                     prev === doc.id ? null : doc.id,
                                   )
                                 }
-                                className="rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3 py-1.5 text-sm font-semibold text-secondary hover:border-secondary"
+                                className="font-display rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3 py-1.5 text-sm font-medium text-secondary hover:border-secondary transition-colors"
                               >
                                 Pedir correção
                               </button>
@@ -294,13 +309,13 @@ export default function AdminEnrollmentReviewView() {
                                     }))
                                   }
                                   placeholder="Motivo da pendência..."
-                                  className="w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-2.5 py-1.5 text-sm"
+                                  className="w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-2.5 py-1.5 text-sm focus:border-secondary"
                                 />
                                 <button
                                   type="button"
                                   disabled={busyKey === doc.id}
                                   onClick={() => handleRequestCorrection(doc.id)}
-                                  className="rounded-tr-[0.95rem] bg-dados px-3 py-1.5 text-sm font-semibold text-secondary"
+                                  className="font-display rounded-tr-[0.95rem] bg-dados px-3 py-1.5 text-sm font-medium text-secondary transition-colors"
                                 >
                                   Enviar pendência
                                 </button>

@@ -1,6 +1,6 @@
 "use client";
 
-import { MotionConfig, motion } from "framer-motion";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Peca, { type FormaDaPeca } from "@/components/Peca";
 
 /**
@@ -55,52 +55,58 @@ const VARIANTES: ItemDoFriso[][] = [
   ],
 ];
 
-const FILEIRA = {
-  oculta: {},
-  visivel: { transition: { staggerChildren: 0.06 } },
-};
-
-const PECA = {
-  oculta: { opacity: 0, y: 14 },
-  visivel: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] as const },
-  },
-};
-
 interface FrisoProps {
   variante?: number;
   className?: string;
 }
 
+/*
+ * A animação fica no CSS (`.friso` e `.friso-peca` em app/globals.css): cada
+ * peça sobe 14 px e aparece em 0,5 s, uma a cada 60 ms. Aqui só se observa
+ * quando a fileira entra na tela (uma vez, com a borda de baixo recuada 8%).
+ * Com movimento reduzido as peças só aparecem, sem deslocar.
+ */
 export default function Friso({ variante = 0, className = "" }: FrisoProps) {
   const itens = VARIANTES[variante % VARIANTES.length];
+  const ref = useRef<HTMLDivElement>(null);
+  const [visivel, setVisivel] = useState(false);
+
+  useEffect(() => {
+    const fileira = ref.current;
+    if (!fileira) return;
+    const observador = new IntersectionObserver(
+      (entradas) => {
+        if (entradas.some((entrada) => entrada.isIntersecting)) {
+          setVisivel(true);
+          observador.disconnect();
+        }
+      },
+      { rootMargin: "0px 0px -8% 0px" },
+    );
+    observador.observe(fileira);
+    return () => observador.disconnect();
+  }, []);
+
   return (
-    // reducedMotion="user": com movimento reduzido as peças só aparecem, sem deslocar.
-    <MotionConfig reducedMotion="user">
-      <motion.div
-        aria-hidden="true"
-        className={`flex items-end gap-2 ${className}`}
-        variants={FILEIRA}
-        initial="oculta"
-        whileInView="visivel"
-        viewport={{ once: true, margin: "0px 0px -8% 0px" }}
-      >
-        {itens.map((item, index) => (
-          <motion.span
-            key={`${item.forma}-${index}`}
-            variants={PECA}
-            className="inline-flex shrink-0"
-          >
-            <Peca
-              forma={item.forma}
-              giro={item.giro}
-              className={`${TAMANHO[item.forma]} ${item.cor}`}
-            />
-          </motion.span>
-        ))}
-      </motion.div>
-    </MotionConfig>
+    <div
+      ref={ref}
+      aria-hidden="true"
+      data-visivel={visivel ? "" : undefined}
+      className={`friso flex items-end gap-2 ${className}`}
+    >
+      {itens.map((item, index) => (
+        <span
+          key={`${item.forma}-${index}`}
+          className="friso-peca inline-flex shrink-0"
+          style={{ "--i": index } as CSSProperties}
+        >
+          <Peca
+            forma={item.forma}
+            giro={item.giro}
+            className={`${TAMANHO[item.forma]} ${item.cor}`}
+          />
+        </span>
+      ))}
+    </div>
   );
 }

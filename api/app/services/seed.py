@@ -46,7 +46,7 @@ INITIAL_2027_1_COURSES: list[tuple[str, str, CourseModality, int, str]] = [
     ("analise", "Análise", CourseModality.EXTENSIVO, 10, "Extensivos/Analise"),
     (
         "calculo-probabilidade",
-        "Cálculo com Probabilidade",
+        "Probabilidade e Cálculo",
         CourseModality.EXTENSIVO,
         10,
         "Extensivos/Calculo-com-Probabilidade",
@@ -150,7 +150,8 @@ async def seed_initial_edition(db: AsyncSession) -> Edition:
             minicursos_vacancies=25,
             extensivo_vacancies_each=10,
             registration_open=True,
-            exam_open=True,
+            # A prova nasce fechada em qualquer ambiente; o ADM abre pelo painel.
+            exam_open=False,
             exam_duration_minutes=180,
         )
         db.add(edition)
@@ -272,7 +273,7 @@ async def seed_dev_academic_data(
                 guardian_name="Responsável Demonstração",
                 guardian_email="responsavel@dev.axioma.example",
                 status=ApplicationStatus.MATRICULADO,
-                include_cr_in_certificate=True,
+                include_cr_in_certificate=False,
             )
         )
         await db.flush()

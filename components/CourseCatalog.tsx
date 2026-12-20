@@ -21,6 +21,14 @@ interface CourseCatalogProps {
   catalog: CourseCatalogResult;
 }
 
+/**
+ * O bloco de sincronização do catálogo é uma dica para quem desenvolve o site.
+ * O Next troca `process.env.NODE_ENV` por "production" no `next build` (e no
+ * `next start`), então em produção a condição vira falsa e o bloco não entra
+ * na página.
+ */
+const MOSTRAR_DICAS_DEV = process.env.NODE_ENV !== "production";
+
 const MESES = [
   "janeiro",
   "fevereiro",
@@ -83,7 +91,7 @@ export default function CourseCatalog({ catalog }: CourseCatalogProps) {
           Cursos longos
         </h2>
         <p className="mt-4 max-w-2xl text-lg leading-relaxed text-text">
-          Previstos para o 1º semestre de 2027. Os do 2º semestre ainda não
+          Previstos para o Ciclo 2027.1. Os do Ciclo 2027.2 ainda não
           estão definidos.
         </p>
         <div className="mt-9 grid grid-cols-1 gap-x-8 gap-y-12 md:grid-cols-3">
@@ -116,9 +124,9 @@ export default function CourseCatalog({ catalog }: CourseCatalogProps) {
           Minicursos
         </h2>
         <p className="mt-5 max-w-2xl text-lg leading-relaxed text-text">
-          Um depois do outro, na ordem abaixo. Cada semestre tem temas
-          próprios: Probabilidade e Estatística, por exemplo, só entram no 2º.
-          O 2º semestre continua o 1º, mas não depende dele.
+          Um depois do outro, na ordem abaixo. Cada ciclo tem temas
+          próprios: Probabilidade e Estatística, por exemplo, só entram no
+          Ciclo 2027.2. O Ciclo 2027.2 continua o 2027.1, mas não depende dele.
         </p>
 
         {MINICOURSE_PERIODS.map((period) => (
@@ -131,7 +139,7 @@ export default function CourseCatalog({ catalog }: CourseCatalogProps) {
               {period.title}
             </h3>
             <p className="mt-2 text-lg text-text">
-              {period.cycleLabel}, de {period.monthsLabel}.{" "}
+              De {period.monthsLabel}.{" "}
               {aberturaETestes(period)}
               {period.note ? ` ${period.note}` : ""}
             </p>
@@ -150,7 +158,7 @@ export default function CourseCatalog({ catalog }: CourseCatalogProps) {
                       <CourseFigure slug={slug} className="h-[78%] w-auto" />
                     </div>
                     <div className="min-w-0">
-                      <h4 className="font-display text-2xl font-semibold leading-tight text-text">
+                      <h4 className="font-display text-2xl font-semibold leading-tight text-text max-sm:[overflow-wrap:break-word]">
                         {course.title}
                       </h4>
                       <p className="mt-1 font-display text-base font-medium text-secondary">
@@ -173,26 +181,28 @@ export default function CourseCatalog({ catalog }: CourseCatalogProps) {
           </div>
         ))}
 
-        {/* Status e requisitos para sincronização automática do catálogo */}
-        <details className="mt-16 border-t-2 border-dados pt-4 text-base">
-          <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 text-text">
-            <span>
-              {catalog.source === "static"
-                ? `Vitrine estática com ${catalog.courses.length} cursos (${catalog.repoName})`
-                : `Sincronizado com ${catalog.repoName}`}
-            </span>
-            <span className="link-texto">Ver requisitos de sincronização</span>
-          </summary>
+        {/* Status e requisitos para sincronização automática do catálogo (só em desenvolvimento) */}
+        {MOSTRAR_DICAS_DEV && (
+          <details className="mt-16 border-t-2 border-dados pt-4 text-base">
+            <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 text-text">
+              <span>
+                {catalog.source === "static"
+                  ? `Vitrine estática com ${catalog.courses.length} cursos (${catalog.repoName})`
+                  : `Sincronizado com ${catalog.repoName}`}
+              </span>
+              <span className="link-texto">Ver requisitos de sincronização</span>
+            </summary>
 
-          <ul className="mt-4 grid grid-cols-1 gap-x-8 gap-y-3 md:grid-cols-2">
-            {catalog.syncRequirements.map((req) => (
-              <li key={req.id} className="text-base leading-relaxed text-text">
-                <strong className="font-semibold">{req.label}:</strong>{" "}
-                {req.detail}
-              </li>
-            ))}
-          </ul>
-        </details>
+            <ul className="mt-4 grid grid-cols-1 gap-x-8 gap-y-3 md:grid-cols-2">
+              {catalog.syncRequirements.map((req) => (
+                <li key={req.id} className="text-base leading-relaxed text-text">
+                  <strong className="font-semibold">{req.label}:</strong>{" "}
+                  {req.detail}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
     </section>
   );

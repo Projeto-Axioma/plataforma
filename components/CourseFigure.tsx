@@ -75,7 +75,7 @@ const DOMINOS = DOMINOS_ANGULO.map((angulo, i) => ({
   cor: DOMINOS_COR[i],
 }));
 
-// Cálculo com probabilidade: binomial que se aproxima da curva normal.
+// Probabilidade e Cálculo: binomial que se aproxima da curva normal.
 const BARRAS = [5, 22, 55, 78, 55, 22, 5];
 
 // Passeio aleatório: sobe ou desce um passo a cada jogada.

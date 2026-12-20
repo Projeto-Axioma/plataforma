@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import ExtensionHoursSheetsPanel from "@/components/operations/ExtensionHoursSheetsPanel";
+import { safeHttpUrl } from "@/lib/safe-url";
 import {
   ApiError,
   createExtensionHour,
@@ -106,7 +107,7 @@ function formatHours(value: number): string {
 
 const inputClass =
   "w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2 text-sm text-text focus:border-secondary";
-const labelClass = "block text-xs font-semibold text-secondary";
+const labelClass = "block text-sm font-semibold text-secondary";
 
 interface TaskFormState {
   title: string;
@@ -588,28 +589,28 @@ export default function TeamTasksAndHoursView({
       <section className="rounded-tr-[2rem] bg-secondary p-6 text-white">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
-            <p className="text-sm font-medium text-alternative">
-              Operação interna &middot; Presença de equipe e extensão
-            </p>
-            <h2 className="mt-1 font-display text-2xl font-semibold text-white">
+            <h2 className="font-display text-2xl font-semibold text-white">
               Quadro de demandas e horas acumuladas
             </h2>
+            <p className="mt-1 text-sm font-medium text-alternative">
+              Operação interna, presença da equipe e extensão
+            </p>
             {readOnly && (
-              <p className="mt-2 inline-flex rounded-tr-[0.95rem] border border-white/30 bg-white/10 px-3 py-1 text-xs font-medium text-white">
+              <p className="mt-2 inline-flex rounded-tr-[0.95rem] border border-white/30 bg-white/10 px-3 py-1 text-sm font-medium text-white">
                 Modo somente leitura (Supervisão): consulte prazos e exporte relatórios.
               </p>
             )}
           </div>
 
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="space-y-1">
-              <span className="block text-xs font-medium text-alternative">
+          <div className="flex max-w-full flex-wrap items-end gap-3">
+            <label className="max-w-full space-y-1">
+              <span className="block text-sm font-medium text-alternative">
                 Ciclo / Edição
               </span>
               <select
                 value={selectedEditionId}
                 onChange={(event) => setSelectedEditionId(event.target.value)}
-                className="rounded-tr-[0.95rem] border border-white/30 bg-surface px-3 py-2 text-sm font-semibold text-text"
+                className="max-w-full rounded-tr-[0.95rem] border-2 border-white/30 bg-surface px-3 py-2 text-sm font-semibold text-text focus:border-secondary"
               >
                 {editions.map((ed) => (
                   <option key={ed.id} value={ed.id}>
@@ -624,25 +625,25 @@ export default function TeamTasksAndHoursView({
 
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-tr-[1.25rem] border border-white/20 bg-white/10 p-3.5">
-            <p className="text-xs text-alternative">Abertas</p>
+            <p className="text-sm text-alternative">Abertas</p>
             <p className="mt-1 font-display text-2xl font-semibold text-white">
               {counts.open}
             </p>
           </div>
           <div className="rounded-tr-[1.25rem] border border-white/20 bg-white/10 p-3.5">
-            <p className="text-xs text-alternative">Atrasadas</p>
+            <p className="text-sm text-alternative">Atrasadas</p>
             <p className="mt-1 font-display text-2xl font-semibold text-white">
               {counts.overdue}
             </p>
           </div>
           <div className="rounded-tr-[1.25rem] border border-white/20 bg-white/10 p-3.5">
-            <p className="text-xs text-alternative">Concluídas</p>
+            <p className="text-sm text-alternative">Concluídas</p>
             <p className="mt-1 font-display text-2xl font-semibold text-white">
               {counts.done}
             </p>
           </div>
           <div className="rounded-tr-[1.25rem] border border-white/20 bg-white/10 p-3.5">
-            <p className="text-xs text-alternative">Horas registradas</p>
+            <p className="text-sm text-alternative">Horas registradas</p>
             <p className="mt-1 font-display text-2xl font-semibold text-white">
               {formatHours(summary?.total_hours ?? 0)}
             </p>
@@ -661,7 +662,7 @@ export default function TeamTasksAndHoursView({
             onClick={() => setActiveTab("tarefas")}
             className={`rounded-tl-[0.95rem] px-4 py-2 text-sm font-display font-medium transition-colors ${
               activeTab === "tarefas"
-                ? "bg-white text-secondary"
+                ? "bg-surface text-secondary"
                 : "border border-white/40 text-white hover:border-white"
             }`}
           >
@@ -674,7 +675,7 @@ export default function TeamTasksAndHoursView({
             onClick={() => setActiveTab("horas")}
             className={`rounded-tl-[0.95rem] px-4 py-2 text-sm font-display font-medium transition-colors ${
               activeTab === "horas"
-                ? "bg-white text-secondary"
+                ? "bg-surface text-secondary"
                 : "border border-white/40 text-white hover:border-white"
             }`}
           >
@@ -692,7 +693,7 @@ export default function TeamTasksAndHoursView({
           <button
             type="button"
             onClick={() => setFeedback(null)}
-            className="shrink-0 text-xs font-semibold text-secondary/75 hover:text-text"
+            className="shrink-0 text-sm font-semibold text-secondary/75 hover:text-text"
           >
             Fechar
           </button>
@@ -708,7 +709,7 @@ export default function TeamTasksAndHoursView({
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
-            className="shrink-0 text-xs font-semibold text-fisica hover:underline"
+            className="shrink-0 text-sm font-semibold text-fisica hover:underline"
           >
             Fechar
           </button>
@@ -726,7 +727,7 @@ export default function TeamTasksAndHoursView({
                     type="button"
                     aria-pressed={viewMode === "kanban"}
                     onClick={() => setViewMode("kanban")}
-                    className={`rounded-tr-[0.95rem] border px-3 py-2 text-xs font-semibold transition-colors ${
+                    className={`font-display rounded-tr-[0.95rem] border px-3 py-2 text-sm font-medium transition-colors ${
                       viewMode === "kanban"
                         ? "border-secondary bg-secondary text-white"
                         : "border-secondary/20 bg-surface text-secondary hover:border-secondary"
@@ -738,7 +739,7 @@ export default function TeamTasksAndHoursView({
                     type="button"
                     aria-pressed={viewMode === "lista"}
                     onClick={() => setViewMode("lista")}
-                    className={`rounded-tr-[0.95rem] border px-3 py-2 text-xs font-semibold transition-colors ${
+                    className={`font-display rounded-tr-[0.95rem] border px-3 py-2 text-sm font-medium transition-colors ${
                       viewMode === "lista"
                         ? "border-secondary bg-secondary text-white"
                         : "border-secondary/20 bg-surface text-secondary hover:border-secondary"
@@ -823,7 +824,7 @@ export default function TeamTasksAndHoursView({
                     setShowTaskForm(false);
                     setEditingTaskId(null);
                   }}
-                  className="text-xs font-semibold text-secondary hover:text-text"
+                  className="text-sm font-semibold text-secondary hover:text-text"
                 >
                   Cancelar
                 </button>
@@ -968,7 +969,7 @@ export default function TeamTasksAndHoursView({
                         type="button"
                         aria-pressed={selected}
                         onClick={() => toggleAssignee(member.id)}
-                        className={`rounded-tr-[0.95rem] border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        className={`font-display rounded-tr-[0.95rem] border px-3 py-1.5 text-sm font-medium transition-colors ${
                           selected
                             ? "border-secondary bg-secondary text-white"
                             : "border-secondary/25 bg-surface text-secondary hover:border-secondary"
@@ -1018,13 +1019,13 @@ export default function TeamTasksAndHoursView({
                       <h3 className="font-display text-base font-semibold text-text">
                         {TASK_STATUS_LABELS[columnStatus]}
                       </h3>
-                      <span className="rounded-tr-[0.65rem] bg-surface px-2.5 py-0.5 text-xs font-semibold text-secondary">
+                      <span className="rounded-tr-[0.65rem] bg-surface px-2.5 py-0.5 text-sm font-semibold text-secondary">
                         {columnTasks.length}
                       </span>
                     </div>
                     <div className="mt-3 space-y-3">
                       {columnTasks.length === 0 ? (
-                        <p className="py-4 text-center text-xs text-text/70">
+                        <p className="py-4 text-center text-sm text-text/70">
                           Sem tarefas nesta coluna.
                         </p>
                       ) : (
@@ -1102,7 +1103,7 @@ export default function TeamTasksAndHoursView({
                 <h3 className="font-display text-lg font-semibold text-text">
                   Registrar horas de extensão
                 </h3>
-                <p className="mt-1 text-xs text-text/75">
+                <p className="mt-1 text-sm text-text/75">
                   Lance aulas, monitorias, reuniões ou preparação de material
                   com vínculo opcional a uma tarefa.
                 </p>
@@ -1227,7 +1228,7 @@ export default function TeamTasksAndHoursView({
                 <h3 className="font-display text-lg font-semibold text-text">
                   Consolidado para secretaria do IMPA Tech
                 </h3>
-                <p className="mt-0.5 text-xs text-text/75">
+                <p className="mt-0.5 text-sm text-text/75">
                   {summary?.edition_code
                     ? `Edição ${summary.edition_code}`
                     : "Todas as edições"}{" "}
@@ -1252,10 +1253,15 @@ export default function TeamTasksAndHoursView({
               </p>
             ) : (
               <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left text-sm">
+                <div
+                  className="overflow-x-auto"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Tabela de horas de extensão por integrante"
+                >
+                  <table className="tabela-cartoes w-full border-collapse text-left text-sm">
                     <thead>
-                      <tr className="border-b border-secondary/15 text-xs font-semibold text-secondary">
+                      <tr className="border-b border-secondary/15 text-sm font-semibold text-secondary">
                         <th className="py-2 pr-4">Integrante</th>
                         <th className="py-2 pr-4">Registros</th>
                         <th className="py-2 pr-4">Total</th>
@@ -1265,25 +1271,31 @@ export default function TeamTasksAndHoursView({
                     <tbody className="divide-y divide-secondary/10">
                       {summary.by_member.map((item) => (
                         <tr key={item.member_id}>
-                          <td className="py-2.5 pr-4">
+                          <td data-rotulo="Integrante" className="py-2.5 pr-4">
                             <p className="font-semibold text-text">
                               {item.full_name}
                             </p>
-                            <p className="text-xs text-text/70">{item.email}</p>
+                            <p className="text-sm text-text/70">{item.email}</p>
                           </td>
-                          <td className="py-2.5 pr-4 text-text/80">
+                          <td
+                            data-rotulo="Registros"
+                            className="py-2.5 pr-4 text-text/80"
+                          >
                             {item.entries_count}
                           </td>
-                          <td className="py-2.5 pr-4 font-semibold text-secondary">
+                          <td
+                            data-rotulo="Total"
+                            className="py-2.5 pr-4 font-semibold text-secondary"
+                          >
                             {formatHours(item.total_hours)}
                           </td>
-                          <td className="py-2.5">
+                          <td data-rotulo="Status" className="py-2.5">
                             {item.is_active ? (
-                              <span className="rounded-tr-[0.65rem] bg-computacao/15 px-2.5 py-0.5 text-xs font-semibold text-secondary">
+                              <span className="rounded-tr-[0.65rem] bg-computacao/15 px-2.5 py-0.5 text-sm font-semibold text-secondary">
                                 Ativo
                               </span>
                             ) : (
-                              <span className="rounded-tr-[0.65rem] border border-secondary/25 bg-surface px-2.5 py-0.5 text-xs font-semibold text-text/75">
+                              <span className="rounded-tr-[0.65rem] border border-secondary/25 bg-surface px-2.5 py-0.5 text-sm font-semibold text-text/75">
                                 Desligado (histórico)
                               </span>
                             )}
@@ -1295,7 +1307,7 @@ export default function TeamTasksAndHoursView({
                 </div>
 
                 <div className="space-y-2 rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4">
-                  <h4 className="font-display text-sm font-semibold text-secondary">
+                  <h4 className="font-display text-sm font-semibold text-text">
                     Por categoria
                   </h4>
                   <ul className="space-y-2 text-sm">
@@ -1358,20 +1370,20 @@ export default function TeamTasksAndHoursView({
                             {entry.member_name}
                           </span>
                           {!entry.member_is_active && (
-                            <span className="rounded-tr-[0.65rem] border border-secondary/25 bg-surface px-2 py-0.5 text-xs font-medium text-text/75">
+                            <span className="rounded-tr-[0.65rem] border border-secondary/25 bg-surface px-2 py-0.5 text-sm font-medium text-text/75">
                               Conta inativa
                             </span>
                           )}
-                          <span className="rounded-tr-[0.65rem] bg-alternative/60 px-2 py-0.5 text-xs font-semibold text-secondary">
+                          <span className="rounded-tr-[0.65rem] bg-alternative/60 px-2 py-0.5 text-sm font-semibold text-secondary">
                             {EXTENSION_CATEGORY_LABELS[entry.category]}
                           </span>
-                          <span className="text-xs font-medium text-text/75">
+                          <span className="text-sm font-medium text-text/75">
                             {formatIsoDate(entry.activity_date)} &middot; Edição{" "}
                             {entry.edition_code}
                           </span>
                         </div>
                         {entry.task_title && (
-                          <p className="text-xs font-medium text-secondary">
+                          <p className="text-sm font-medium text-secondary">
                             Tarefa vinculada: {entry.task_title}
                           </p>
                         )}
@@ -1389,7 +1401,7 @@ export default function TeamTasksAndHoursView({
                             type="button"
                             disabled={busyKey !== null}
                             onClick={() => handleDeleteHour(entry)}
-                            className="text-xs font-semibold text-fisica hover:underline disabled:opacity-55"
+                            className="text-sm font-semibold text-fisica hover:underline disabled:opacity-55"
                           >
                             Excluir
                           </button>
@@ -1462,21 +1474,21 @@ function TaskCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
           <span
-            className={`rounded-tr-[0.65rem] border px-2 py-0.5 text-[11px] font-semibold ${PRIORITY_BADGE_CLASSES[task.priority]}`}
+            className={`rounded-tr-[0.65rem] border px-2 py-0.5 text-sm font-semibold ${PRIORITY_BADGE_CLASSES[task.priority]}`}
           >
             {TASK_PRIORITY_LABELS[task.priority]}
           </span>
-          <span className="rounded-tr-[0.65rem] bg-background px-2 py-0.5 text-[11px] font-medium text-secondary">
+          <span className="rounded-tr-[0.65rem] bg-background px-2 py-0.5 text-sm font-medium text-secondary">
             {TASK_CATEGORY_LABELS[task.category]}
           </span>
           {isOverdue && (
-            <span className="rounded-tr-[0.65rem] border border-fisica/40 bg-fisica/12 px-2 py-0.5 text-[11px] font-semibold text-fisica">
+            <span className="rounded-tr-[0.65rem] border border-fisica/40 bg-fisica/12 px-2 py-0.5 text-sm font-semibold text-fisica">
               Atrasada
             </span>
           )}
         </div>
         {task.logged_hours_total > 0 && (
-          <span className="text-xs font-semibold text-secondary">
+          <span className="text-sm font-semibold text-secondary">
             {formatHours(task.logged_hours_total)} lançadas
           </span>
         )}
@@ -1487,13 +1499,13 @@ function TaskCard({
           {task.title}
         </h4>
         {task.description && (
-          <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-text/80">
+          <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-text/80">
             {task.description}
           </p>
         )}
       </div>
 
-      <div className="space-y-1 text-xs text-text/75">
+      <div className="space-y-1 text-sm text-text/75">
         <p>
           Prazo:{" "}
           <strong className={isOverdue ? "text-fisica" : "text-secondary"}>
@@ -1514,10 +1526,10 @@ function TaskCard({
         ) : (
           <p>Sem responsável definido</p>
         )}
-        {task.external_url && (
+        {safeHttpUrl(task.external_url) && (
           <p>
             <a
-              href={task.external_url}
+              href={safeHttpUrl(task.external_url)}
               target="_blank"
               rel="noopener noreferrer"
               className="font-semibold text-secondary underline decoration-secondary/35 underline-offset-4 hover:text-text"
@@ -1538,7 +1550,7 @@ function TaskCard({
               onChange={(event) =>
                 onStatusChange(task, event.target.value as TaskStatus)
               }
-              className="rounded-tr-[0.75rem] border border-secondary/20 bg-background px-2.5 py-1 text-xs font-semibold text-secondary"
+              className="rounded-tr-[0.75rem] border-2 border-secondary/45 bg-surface px-2.5 py-1 text-sm font-semibold text-secondary focus:border-secondary"
             >
               {TASK_STATUS_ORDER.map((st) => (
                 <option key={st} value={st}>
@@ -1552,7 +1564,7 @@ function TaskCard({
                 type="button"
                 disabled={busyKey !== null}
                 onClick={() => onOpenComplete(task)}
-                className="rounded-tl-[0.75rem] border border-computacao/60 bg-computacao/20 px-2.5 py-1 text-xs font-semibold text-secondary transition-colors hover:bg-computacao/30 disabled:opacity-55"
+                className="font-display rounded-tl-[0.75rem] border border-computacao/60 bg-computacao/20 px-2.5 py-1 text-sm font-medium text-secondary transition-colors hover:bg-computacao/30 disabled:opacity-55"
               >
                 Concluir + horas
               </button>
@@ -1562,7 +1574,7 @@ function TaskCard({
               type="button"
               disabled={busyKey !== null}
               onClick={() => onEdit(task)}
-              className="text-xs font-semibold text-secondary hover:text-text"
+              className="text-sm font-semibold text-secondary hover:text-text"
             >
               Editar
             </button>
@@ -1572,7 +1584,7 @@ function TaskCard({
                 type="button"
                 disabled={busyKey !== null}
                 onClick={() => onDelete(task)}
-                className="text-xs font-semibold text-fisica hover:underline"
+                className="text-sm font-semibold text-fisica hover:underline"
               >
                 Excluir
               </button>
@@ -1584,12 +1596,12 @@ function TaskCard({
               onSubmit={(event) => onSubmitComplete(event, task)}
               className="space-y-2.5 rounded-tr-[1rem] border border-secondary/20 bg-background p-3"
             >
-              <p className="text-xs font-semibold text-secondary">
+              <p className="text-sm font-semibold text-secondary">
                 Concluir tarefa e lançar horas em seu nome
               </p>
               <div className="grid gap-2 sm:grid-cols-2">
                 <label className="space-y-1">
-                  <span className="block text-[11px] font-semibold text-secondary">
+                  <span className="block text-sm font-semibold text-secondary">
                     Horas
                   </span>
                   <input
@@ -1605,7 +1617,7 @@ function TaskCard({
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-[11px] font-semibold text-secondary">
+                  <span className="block text-sm font-semibold text-secondary">
                     Data
                   </span>
                   <input
@@ -1619,7 +1631,7 @@ function TaskCard({
                   />
                 </label>
                 <label className="space-y-1 sm:col-span-2">
-                  <span className="block text-[11px] font-semibold text-secondary">
+                  <span className="block text-sm font-semibold text-secondary">
                     Categoria de extensão
                   </span>
                   <select
@@ -1643,7 +1655,7 @@ function TaskCard({
                   </select>
                 </label>
                 <label className="space-y-1 sm:col-span-2">
-                  <span className="block text-[11px] font-semibold text-secondary">
+                  <span className="block text-sm font-semibold text-secondary">
                     Observação
                   </span>
                   <input
@@ -1661,7 +1673,7 @@ function TaskCard({
                 <button
                   type="submit"
                   disabled={busyKey !== null}
-                  className="rounded-tl-[0.75rem] bg-secondary px-3 py-1.5 text-xs font-display font-medium text-white hover:bg-text disabled:opacity-55"
+                  className="rounded-tl-[0.75rem] bg-secondary px-3 py-1.5 text-sm font-display font-medium text-white hover:bg-text disabled:opacity-55 transition-colors"
                 >
                   {busyKey === `complete:${task.id}`
                     ? "Salvando..."
@@ -1670,7 +1682,7 @@ function TaskCard({
                 <button
                   type="button"
                   onClick={onCancelComplete}
-                  className="rounded-tr-[0.75rem] border border-secondary/25 bg-surface px-3 py-1.5 text-xs font-semibold text-secondary"
+                  className="font-display rounded-tr-[0.75rem] border border-secondary/25 bg-surface px-3 py-1.5 text-sm font-medium text-secondary transition-colors"
                 >
                   Cancelar
                 </button>

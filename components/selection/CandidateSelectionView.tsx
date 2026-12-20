@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import OnlineExamRunner from "@/components/selection/OnlineExamRunner";
 import {
   ApiError,
   createApplication,
+  getMyExamAttempt,
   type ApplicationPublic,
   type CourseModality,
+  type ExamAttemptStateResponse,
   type GradeLevel,
   type SchoolType,
   type SelectionCurrentResponse,
@@ -15,10 +17,20 @@ import {
 import {
   APPLICATION_STATUS_META,
   GRADE_LEVEL_LABELS,
+  MIN_APPLICANT_AGE,
   MODALITY_LABELS,
+  REGULATION_TITLE,
   SCHOOL_TYPE_LABELS,
+  examRequirementLabel,
   isMinorFromBirthDate,
 } from "@/lib/selection-labels";
+
+function formatExamWindowDate(iso: string): string {
+  return new Date(iso).toLocaleString("pt-BR", {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+}
 
 interface CandidateSelectionViewProps {
   selection: SelectionCurrentResponse;
@@ -52,10 +64,53 @@ export default function CandidateSelectionView({
   const [guardianName, setGuardianName] = useState("");
   const [guardianEmail, setGuardianEmail] = useState("");
   const [previousEditionNote, setPreviousEditionNote] = useState("");
+  const [wantsBoth, setWantsBoth] = useState(false);
+  const [acceptsRegulation, setAcceptsRegulation] = useState(false);
+  const [guardianConsent, setGuardianConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const isMinor = isMinorFromBirthDate(birthDate);
+
+  const resultsPublished = selection.edition.results_published;
+  // Seção 3.3: a modalidade pode ter sido dispensada da prova ao fim das inscrições.
+  const modalityExamRequired = application
+    ? application.modality === "minicurso"
+      ? selection.edition.minicurso_exam_required
+      : selection.edition.extensivo_exam_required
+    : null;
+  const takesExam =
+    Boolean(application) &&
+    !application?.is_returning_student &&
+    modalityExamRequired !== false;
+  const [examState, setExamState] = useState<ExamAttemptStateResponse | null>(
+    null,
+  );
+  const [examStateReady, setExamStateReady] = useState(false);
+
+  // Enquanto o resultado não é publicado, a API não devolve a nota. Para a tela da
+  // prova não mostrar "0,0" depois do envio, esta tela confere se a prova já foi
+  // enviada e, nesse caso, mostra o comprovante de envio no lugar dela. A tela da
+  // prova só monta depois dessa conferência (ou da falha dela), senão ela exibiria
+  // "0,0" até a resposta chegar.
+  const refreshExamState = useCallback(() => {
+    if (!takesExam) return;
+    getMyExamAttempt()
+      .then(setExamState)
+      .catch(() => undefined)
+      .finally(() => setExamStateReady(true));
+  }, [takesExam]);
+
+  useEffect(() => {
+    refreshExamState();
+  }, [refreshExamState]);
+
+  const handleAttemptSubmitted = useCallback(() => {
+    // Tira a tela da prova do ar enquanto o estado novo não chega: ela mostraria "0,0".
+    setExamStateReady(false);
+    refreshExamState();
+    onRefreshApplication();
+  }, [onRefreshApplication, refreshExamState]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -64,6 +119,18 @@ export default function CandidateSelectionView({
     if (modality === "extensivo" && firstChoiceId === secondChoiceId) {
       setErrorMessage(
         "Nos cursos longos, escolha cursos diferentes para 1ª e 2ª opção.",
+      );
+      return;
+    }
+    if (!acceptsRegulation) {
+      setErrorMessage(
+        "Para se inscrever, declare que leu e concorda com o Regulamento e a Chamada.",
+      );
+      return;
+    }
+    if (isMinor && !guardianConsent) {
+      setErrorMessage(
+        "Para menores de 18 anos, declare que o responsável legal está ciente e de acordo com a inscrição.",
       );
       return;
     }
@@ -76,6 +143,7 @@ export default function CandidateSelectionView({
         first_choice_course_id: modality === "extensivo" ? firstChoiceId : null,
         second_choice_course_id:
           modality === "extensivo" ? secondChoiceId : null,
+        wants_both_courses: modality === "extensivo" && wantsBoth,
         school_name: schoolName,
         school_type: schoolType,
         grade_level: gradeLevel,
@@ -85,6 +153,8 @@ export default function CandidateSelectionView({
         previous_edition_note: isReturning
           ? previousEditionNote.trim() || null
           : null,
+        accepts_regulation: acceptsRegulation,
+        guardian_consent: isMinor && guardianConsent,
       });
       onApplicationChange(created);
     } catch (error) {
@@ -171,19 +241,19 @@ export default function CandidateSelectionView({
                       key={mod}
                       type="button"
                       onClick={() => setModality(mod)}
-                      className={`rounded-tr-[1.25rem] border p-4 text-left transition-colors ${
+                      className={`font-display rounded-tr-[1.25rem] border p-4 text-left transition-colors ${
                         selected
                           ? "border-primary bg-primary/12 text-secondary"
                           : "border-secondary/15 bg-surface text-text hover:border-secondary"
                       }`}
                     >
-                      <span className="block font-display text-base font-bold text-secondary">
+                      <span className="block font-display text-base font-semibold text-secondary">
                         {MODALITY_LABELS[mod]}
                       </span>
                       <span className="mt-1 block text-sm text-text">
                         {mod === "extensivo"
-                          ? "Escolha 1ª e 2ª opção entre Álgebra, Análise e Cálculo com Probabilidade."
-                          : "25 vagas para sábados temáticos com testes por questão."}
+                          ? "Escolha a 1ª e a 2ª opção entre os três cursos longos: Álgebra; Análise; Probabilidade e Cálculo."
+                          : `${selection.edition.minicursos_vacancies} vagas para sábados com tópicos diversos e independentes.`}
                       </span>
                     </button>
                   );
@@ -204,7 +274,7 @@ export default function CandidateSelectionView({
                     id="first-choice"
                     value={firstChoiceId}
                     onChange={(event) => setFirstChoiceId(event.target.value)}
-                    className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3 py-2.5 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2.5 text-sm text-text focus:border-secondary"
                   >
                     {extensivoCourses.map((course) => (
                       <option key={course.id} value={course.id}>
@@ -225,7 +295,7 @@ export default function CandidateSelectionView({
                     id="second-choice"
                     value={secondChoiceId}
                     onChange={(event) => setSecondChoiceId(event.target.value)}
-                    className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3 py-2.5 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2.5 text-sm text-text focus:border-secondary"
                   >
                     {extensivoCourses.map((course) => (
                       <option key={course.id} value={course.id}>
@@ -233,6 +303,35 @@ export default function CandidateSelectionView({
                       </option>
                     ))}
                   </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="flex cursor-pointer items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={wantsBoth}
+                      onChange={(event) => setWantsBoth(event.target.checked)}
+                      className="mt-1 h-4 w-4 accent-primary"
+                    />
+                    <span className="text-sm text-secondary">
+                      <strong className="block">
+                        Quero cursar a 1ª e a 2ª opção simultaneamente
+                      </strong>
+                      <span className="text-sm text-text">
+                        Se, na sua vez, os dois cursos tiverem vaga, você fica
+                        com uma vaga em cada um; se não, vale a regra de um
+                        curso só.
+                      </span>
+                    </span>
+                  </label>
+                  {wantsBoth && (
+                    <p className="aviso aviso-atencao mt-3">
+                      A matrícula em dois cursos longos depende da
+                      compatibilidade de horários, que será definida no
+                      calendário dos cursos longos. Não há garantia de que essa
+                      possibilidade exista neste período.
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -250,8 +349,10 @@ export default function CandidateSelectionView({
                     Solicitar reingresso (egresso do Projeto Axioma)
                   </strong>
                   <span className="text-sm text-text">
-                    Ex-alunos participantes concorrem a vagas adicionais sem
-                    realizar a prova objetiva on-line.
+                    Para quem já esteve matriculado em qualquer edição anterior
+                    (inclusive o ciclo piloto): não faz a prova on-line, ocupa
+                    vaga à parte e pode escolher qualquer curso, inclusive dois
+                    cursos longos, se houver compatibilidade de horários.
                   </span>
                 </span>
               </label>
@@ -273,7 +374,7 @@ export default function CandidateSelectionView({
                       setPreviousEditionNote(event.target.value)
                     }
                     placeholder="Ex.: Ciclo 2026.2 — Álgebra"
-                    className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3.5 py-2 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2 text-sm text-text focus:border-secondary"
                   />
                 </div>
               )}
@@ -296,7 +397,7 @@ export default function CandidateSelectionView({
                   value={schoolName}
                   onChange={(event) => setSchoolName(event.target.value)}
                   placeholder="Ex.: Colégio Estadual / CAp / Instituto Federal"
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2.5 text-sm text-text focus:border-secondary"
                 />
               </div>
 
@@ -313,7 +414,7 @@ export default function CandidateSelectionView({
                   onChange={(event) =>
                     setSchoolType(event.target.value as SchoolType)
                   }
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2.5 text-sm text-text"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2.5 text-sm text-text focus:border-secondary"
                 >
                   {(["publica", "privada"] as SchoolType[]).map((type) => (
                     <option key={type} value={type}>
@@ -336,9 +437,9 @@ export default function CandidateSelectionView({
                   onChange={(event) =>
                     setGradeLevel(event.target.value as GradeLevel)
                   }
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2.5 text-sm text-text"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2.5 text-sm text-text focus:border-secondary"
                 >
-                  {(["9_ef", "1_em", "2_em", "3_em"] as GradeLevel[]).map(
+                  {(["8_ef", "9_ef", "1_em", "2_em", "3_em"] as GradeLevel[]).map(
                     (grade) => (
                       <option key={grade} value={grade}>
                         {GRADE_LEVEL_LABELS[grade]}
@@ -361,8 +462,12 @@ export default function CandidateSelectionView({
                   required
                   value={birthDate}
                   onChange={(event) => setBirthDate(event.target.value)}
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text"
+                  aria-describedby="birth-date-hint"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2.5 text-sm text-text focus:border-secondary"
                 />
+                <p id="birth-date-hint" className="mt-1 text-sm text-text">
+                  Idade mínima de {MIN_APPLICANT_AGE} anos na data da inscrição.
+                </p>
               </div>
             </div>
 
@@ -388,7 +493,7 @@ export default function CandidateSelectionView({
                     value={guardianName}
                     onChange={(event) => setGuardianName(event.target.value)}
                     placeholder="Nome completo"
-                    className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3.5 py-2 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2 text-sm text-text focus:border-secondary"
                   />
                 </div>
                 <div>
@@ -405,11 +510,58 @@ export default function CandidateSelectionView({
                     value={guardianEmail}
                     onChange={(event) => setGuardianEmail(event.target.value)}
                     placeholder="responsavel@exemplo.org"
-                    className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3.5 py-2 text-sm text-text"
+                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2 text-sm text-text focus:border-secondary"
                   />
                 </div>
               </div>
             )}
+
+            <fieldset className="cartao-item space-y-3 p-4">
+              <legend className="rotulo-campo px-1">Declarações</legend>
+              <p className="text-sm text-text">
+                Leia o <strong>{REGULATION_TITLE}</strong> e a Chamada desta
+                edição antes de enviar. Seus dados são tratados conforme a{" "}
+                <Link href="/privacidade" className="font-medium underline">
+                  política de privacidade
+                </Link>
+                .
+              </p>
+              <label className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  required
+                  checked={acceptsRegulation}
+                  onChange={(event) =>
+                    setAcceptsRegulation(event.target.checked)
+                  }
+                  className="mt-1 h-4 w-4 accent-primary"
+                />
+                <span className="text-sm font-medium text-secondary">
+                  Li e concordo com o Regulamento e a Chamada.
+                </span>
+              </label>
+              {isMinor && (
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={guardianConsent}
+                    onChange={(event) =>
+                      setGuardianConsent(event.target.checked)
+                    }
+                    className="mt-1 h-4 w-4 accent-primary"
+                  />
+                  <span className="text-sm font-medium text-secondary">
+                    Declaro que meu responsável legal leu o Regulamento e a
+                    Chamada, está ciente desta inscrição e concorda com ela.
+                  </span>
+                </label>
+              )}
+              <p className="text-sm text-text">
+                A data e a hora de cada declaração ficam registradas com a
+                inscrição.
+              </p>
+            </fieldset>
           </div>
 
           <button
@@ -429,23 +581,30 @@ export default function CandidateSelectionView({
   const statusMeta = APPLICATION_STATUS_META[application.status];
   const canAccessEnrollment =
     application.status === "convocado" || application.status === "matriculado";
+  const finishedAttempt =
+    examState?.attempt && examState.attempt.status !== "em_andamento"
+      ? examState.attempt
+      : null;
+  const showSubmittedReceipt = Boolean(finishedAttempt) && !resultsPublished;
+  const examStartsAt = selection.edition.exam_starts_at;
+  const examEndsAt = selection.edition.exam_ends_at;
 
   return (
     <div className="space-y-6">
       <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-secondary/15 pb-5">
           <div>
-            <p className="text-sm text-secondary">
-              Sua inscrição · Chamada {selection.edition.code}
-            </p>
-            <h2 className="mt-1 font-display text-2xl font-semibold text-text">
+            <h2 className="font-display text-2xl font-semibold text-text">
               {MODALITY_LABELS[application.modality]}
               {application.is_returning_student ? " · Reingresso" : ""}
             </h2>
+            <p className="mt-1 text-sm text-secondary">
+              Sua inscrição, Chamada {selection.edition.code}
+            </p>
           </div>
 
           <span
-            className={`inline-flex rounded-full border px-3.5 py-1 text-sm font-semibold ${statusMeta.badgeClass}`}
+            className={`inline-flex rounded-tl-[0.6rem] border px-3.5 py-1 text-sm font-medium ${statusMeta.badgeClass}`}
           >
             {statusMeta.label}
           </span>
@@ -477,8 +636,20 @@ export default function CandidateSelectionView({
               Turma atribuída
             </dt>
             <dd className="mt-1 font-semibold text-secondary">
-              {application.assigned_course_name ?? "Aguardando resultado"}
+              {application.assigned_course_name
+                ? `${application.assigned_course_name}${
+                    application.assigned_second_course_name
+                      ? ` + ${application.assigned_second_course_name}`
+                      : ""
+                  }`
+                : "Aguardando resultado"}
             </dd>
+            {application.wants_both_courses && (
+              <dd className="mt-1 text-sm text-text">
+                Pediu para cursar as duas opções (depende da compatibilidade de
+                horários).
+              </dd>
+            )}
           </div>
 
           <div>
@@ -490,13 +661,17 @@ export default function CandidateSelectionView({
             <dd className="mt-1 font-semibold text-secondary">
               {application.is_returning_student
                 ? "Reingresso (dispensa prova)"
-                : application.exam_score !== null
+                : modalityExamRequired === false
+                  ? "Sem prova nesta modalidade"
+                  : application.exam_score !== null
                   ? `${application.exam_score.toFixed(1)} pts${
                       application.ranking_position
                         ? ` · ${application.ranking_position}º lugar`
                         : ""
                     }`
-                  : "Prova pendente"}
+                  : resultsPublished
+                    ? "Prova pendente"
+                    : "Divulgada com o resultado"}
             </dd>
           </div>
         </dl>
@@ -504,7 +679,7 @@ export default function CandidateSelectionView({
         {canAccessEnrollment && (
           <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-tr-[1.25rem] border border-computacao/40 bg-computacao/12 p-4">
             <div>
-              <p className="font-display text-sm font-bold text-secondary">
+              <p className="font-display text-sm font-semibold text-secondary">
                 {application.status === "matriculado"
                   ? "Matrícula confirmada!"
                   : "Você foi convocado(a)!"}
@@ -524,12 +699,81 @@ export default function CandidateSelectionView({
         )}
       </section>
 
-      {!application.is_returning_student ? (
+      {!application.is_returning_student && (
+        <p className="aviso aviso-atencao">
+          Prova on-line de {MODALITY_LABELS[application.modality]}:{" "}
+          {examRequirementLabel(modalityExamRequired)}.
+        </p>
+      )}
+
+      {takesExam &&
+        (examStartsAt || examEndsAt) &&
+        !finishedAttempt && (
+          <p className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface px-4 py-3 text-sm text-secondary">
+            Janela da prova on-line:{" "}
+            {examStartsAt
+              ? `a partir de ${formatExamWindowDate(examStartsAt)}`
+              : "já disponível"}
+            {examEndsAt
+              ? ` até ${formatExamWindowDate(examEndsAt)}. A prova é encerrada nesse horário, mesmo que o seu tempo não tenha acabado.`
+              : "."}
+          </p>
+        )}
+
+      {!application.is_returning_student && modalityExamRequired === false ? (
+        <section className="cartao p-6">
+          <p className="text-sm font-medium text-computacao">
+            Sem prova on-line
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-text">
+            Ao fim das inscrições, os inscritos de{" "}
+            {MODALITY_LABELS[application.modality]} couberam nas vagas: não
+            haverá prova nesta modalidade e a convocação é direta. Acompanhe o
+            resultado nesta página e no seu e-mail.
+          </p>
+        </section>
+      ) : !application.is_returning_student && showSubmittedReceipt && finishedAttempt ? (
+        <section className="rounded-tr-[2rem] border border-computacao/35 bg-background p-6 sm:p-8">
+          <p className="text-sm font-medium text-computacao">Prova enviada</p>
+          <h2 className="mt-2 font-display text-2xl font-semibold text-text">
+            Respostas registradas na Chamada {selection.edition.code}
+          </h2>
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4">
+              <p className="text-sm text-secondary">Questões respondidas</p>
+              <p className="mt-1 font-display text-2xl font-semibold text-text">
+                {examState?.answers.length ?? 0} de{" "}
+                {examState?.questions.length ?? 0}
+              </p>
+            </div>
+            <div className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4">
+              <p className="text-sm text-secondary">Envio registrado em</p>
+              <p className="mt-1 text-sm font-semibold text-secondary">
+                {finishedAttempt.submitted_at
+                  ? new Date(finishedAttempt.submitted_at).toLocaleString(
+                      "pt-BR",
+                    )
+                  : "Automático"}
+              </p>
+            </div>
+          </div>
+          <p className="mt-4 text-sm text-text">
+            Sua nota e sua classificação aparecem aqui quando a coordenação
+            publicar o resultado da seleção.
+          </p>
+        </section>
+      ) : !application.is_returning_student && !examStateReady ? (
+        <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
+          <p className="text-sm text-secondary">
+            Carregando ambiente da prova on-line...
+          </p>
+        </section>
+      ) : !application.is_returning_student ? (
         <OnlineExamRunner
           edition={selection.edition}
           publishedQuestionsCount={selection.published_questions_count}
           totalExamPoints={selection.total_exam_points}
-          onAttemptSubmitted={onRefreshApplication}
+          onAttemptSubmitted={handleAttemptSubmitted}
         />
       ) : (
         <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">

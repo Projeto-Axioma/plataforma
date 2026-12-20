@@ -1,12 +1,13 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import Friso from "@/components/Friso";
 import Peca from "@/components/Peca";
 import { COURSES_CATALOG } from "@/data/courses";
 import { MINICOURSE_PERIODS } from "@/data/schedule";
 import { minicoursesInOrder } from "@/lib/schedule";
+import { safeHttpUrl } from "@/lib/safe-url";
 import type { MediaAccent, TeamGroup, TeamGroupMeta, TeamMember } from "@/types";
 
 const COR_DA_PECA: Record<MediaAccent, string> = {
@@ -439,9 +440,9 @@ function Perfil({
                 )}
               </dl>
             )}
-            {member.portfolioUrl && (
+            {safeHttpUrl(member.portfolioUrl) && (
               <a
-                href={member.portfolioUrl}
+                href={safeHttpUrl(member.portfolioUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="link-texto mt-6 self-start"
@@ -466,11 +467,6 @@ function Perfil({
   );
 }
 
-const SETA = {
-  anterior: "M15 18l-6-6 6-6",
-  proxima: "M9 18l6-6-6-6",
-};
-
 interface TeamDirectoryProps {
   groups: TeamGroupMeta[];
   members: TeamMember[];
@@ -481,181 +477,18 @@ export default function TeamDirectory({ groups, members }: TeamDirectoryProps) {
   const frentes = groups.filter((group) =>
     members.some((member) => member.group === group.id),
   );
-  const [indice, setIndice] = useState(0);
-  const inicioDoArraste = useRef<number | null>(null);
   const [perfil, setPerfil] = useState<TeamMember | null>(null);
   if (frentes.length === 0) return null;
-  const total = frentes.length;
-  const grupo = frentes[indice];
-  const ir = (passo: number) =>
-    setIndice((atual) => (atual + passo + total) % total);
-
-  function teclado(event: KeyboardEvent<HTMLElement>) {
-    if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      ir(-1);
-    } else if (event.key === "ArrowRight") {
-      event.preventDefault();
-      ir(1);
-    }
-  }
 
   return (
     <div className="px-4 pb-16 pt-10 sm:px-6 lg:px-12 lg:pb-24 lg:pt-12">
       <div className="mx-auto max-w-pagina">
-        {/* Uma frente por vez, passando pelas setas. */}
-        <section
-          aria-roledescription="carrossel"
-          aria-label="Equipe do Projeto Axioma, uma frente por vez"
-          tabIndex={0}
-          onKeyDown={teclado}
-          className="outline-none lg:flex lg:min-h-[34rem] lg:flex-col"
-        >
-          <div className="flex flex-wrap items-end justify-between gap-6">
-            <div>
-              <h1 className="font-display text-base font-medium text-secondary">
-                Equipe
-              </h1>
-              <h2
-                aria-live="polite"
-                className="mt-1 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl"
-              >
-                {grupo.label}
-              </h2>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <span className="mr-1 font-display text-base font-medium text-text">
-                {indice + 1} de {total}
-              </span>
-              {(["anterior", "proxima"] as const).map((lado) => (
-                <button
-                  key={lado}
-                  type="button"
-                  onClick={() => ir(lado === "anterior" ? -1 : 1)}
-                  aria-label={
-                    lado === "anterior" ? "Frente anterior" : "Próxima frente"
-                  }
-                  className="botao botao-contorno botao-pequeno w-11 px-0"
-                >
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    className="h-5 w-5"
-                  >
-                    <path
-                      d={SETA[lado]}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div
-            role="tablist"
-            aria-label="Escolher a frente da equipe"
-            className="-mx-4 mt-6 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
-          >
-            {frentes.map((item, i) => (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={i === indice}
-                onClick={() => setIndice(i)}
-                className={`botao botao-pequeno shrink-0 ${
-                  i === indice ? "botao-principal" : "botao-contorno"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          {/*
-            Carrossel com espiada: a frente atual fica no meio e as vizinhas
-            aparecem cortadas dos lados. Passa pelas setas, pelas abas, pelo
-            teclado, arrastando para o lado ou clicando numa vizinha.
-          */}
-          <div
-            className="relative mt-6 overflow-hidden lg:min-h-0 lg:flex-1 [--peek-base:86%] [--peek-offset:7%] [--peek-step:90%] lg:[--peek-base:70%] lg:[--peek-offset:15%] lg:[--peek-step:73%]"
-            style={{ touchAction: "pan-y" }}
-            onPointerDown={(event) => {
-              inicioDoArraste.current = event.clientX;
-            }}
-            onPointerUp={(event) => {
-              const inicio = inicioDoArraste.current;
-              inicioDoArraste.current = null;
-              if (inicio === null) return;
-              const delta = event.clientX - inicio;
-              if (Math.abs(delta) > 50) ir(delta < 0 ? 1 : -1);
-            }}
-            onPointerCancel={() => {
-              inicioDoArraste.current = null;
-            }}
-          >
-            <div
-              className="flex items-start transition-transform duration-500 lg:h-full lg:items-stretch ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
-              style={{
-                transform: `translateX(calc(var(--peek-offset) - ${indice} * var(--peek-step)))`,
-              }}
-            >
-              {frentes.map((item, i) => {
-                const atual = i === indice;
-                return (
-                  <div
-                    key={item.id}
-                    role="tabpanel"
-                    aria-label={item.label}
-                    aria-hidden={!atual}
-                    onClick={atual ? undefined : () => setIndice(i)}
-                    className={`flex shrink-0 flex-col lg:h-full transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
-                      atual
-                        ? "opacity-100"
-                        : "scale-[0.94] cursor-pointer opacity-40 hover:opacity-60"
-                    }`}
-                    style={{
-                      flexBasis: "var(--peek-base)",
-                      marginRight: "calc(var(--peek-step) - var(--peek-base))",
-                    }}
-                  >
-                    <p className="max-w-3xl text-base leading-relaxed text-text lg:truncate">
-                      {item.description}
-                    </p>
-                    {colunasDo(item.id, members) ? (
-                      <GradeEmColunas
-                        colunas={colunasDo(item.id, members) ?? []}
-                        ativo={atual}
-                        cheio
-                        onAbrir={setPerfil}
-                      />
-                    ) : (
-                      <Grade
-                        membros={membrosDo(item.id, members)}
-                        ativo={atual}
-                        cheio
-                        onAbrir={setPerfil}
-                      />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* Todo mundo, descendo a página. */}
-        <div className="mt-24">
+        {/* Toda a equipe, descendo a página, uma frente depois da outra. */}
+        <div>
           <Friso variante={2} />
-          <h2 className="mt-6 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl">
-            Toda a equipe
-          </h2>
+          <h1 className="mt-6 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl">
+            Equipe
+          </h1>
 
           {frentes.map((item) => (
             <section

@@ -58,3 +58,10 @@ mcp/.venv/
 *.pyc
 .pytest_cache/
 .ruff_cache/
+
+# worktrees e configuração local do Claude Code
+/.claude/
+
+# logs e temporários de editor
+*.log
+*.swp

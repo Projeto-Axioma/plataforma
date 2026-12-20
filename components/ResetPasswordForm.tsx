@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import PasswordInput from "@/components/PasswordInput";
 import {
   ApiError,
   confirmPasswordReset,
@@ -54,7 +55,7 @@ export default function ResetPasswordForm() {
 
     if (isInstitutionalEmail) {
       setErrorMsg(
-        `Contas institucionais (@${institutionalDomain}) entram pelo Google e não usam recuperação de senha local.`,
+        `Contas institucionais (@${institutionalDomain}) entram pelo Google e não usam senha cadastrada aqui.`,
       );
       return;
     }
@@ -136,7 +137,7 @@ export default function ResetPasswordForm() {
             className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6"
           >
             <p className="text-sm font-medium text-secondary">
-              Passo 1 · Solicitar token
+              Passo 1 · Pedir código
             </p>
             <h2 className="mt-1 font-display text-lg font-semibold text-text">
               Informe o e-mail da conta
@@ -144,20 +145,25 @@ export default function ResetPasswordForm() {
 
             <div className="mt-4 flex flex-col gap-3 sm:flex-row">
               <input
+                name="email"
                 type="email"
                 required
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint="send"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="voce@exemplo.org"
                 aria-label="E-mail da conta"
-                className="flex-1 rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
+                className="flex-1 rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-base text-text placeholder:text-secondary/45 focus:border-secondary"
               />
               <button
                 type="submit"
                 disabled={requesting || isInstitutionalEmail}
                 className="rounded-tl-[0.95rem] bg-secondary px-5 py-2.5 text-sm font-display font-medium text-white transition-colors hover:bg-text disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {requesting ? "Enviando..." : "Solicitar"}
+                {requesting ? "Enviando..." : "Enviar código"}
               </button>
             </div>
 
@@ -167,10 +173,10 @@ export default function ResetPasswordForm() {
                 className="mt-3 rounded-tr-[1.25rem] border border-dados/45 bg-dados/12 p-3.5 text-sm text-secondary"
               >
                 <p className="font-semibold">
-                  Contas @{institutionalDomain} usam autenticação via Google.
+                  Contas @{institutionalDomain} entram pelo Google.
                 </p>
                 <p className="mt-1 text-text">
-                  Não há senha local cadastrada para este e-mail na plataforma.
+                  Não há senha cadastrada para este e-mail na plataforma.
                 </p>
                 <div className="mt-2.5">
                   {authConfig?.google_oauth_enabled ? (
@@ -223,7 +229,7 @@ export default function ResetPasswordForm() {
               Passo 2 · Definir nova senha
             </p>
             <h2 className="mt-1 font-display text-lg font-semibold text-text">
-              Token de recuperação e nova senha
+              Código de recuperação e nova senha
             </h2>
 
             <div className="mt-4 space-y-4">
@@ -232,16 +238,22 @@ export default function ResetPasswordForm() {
                   htmlFor="reset-token"
                   className="block text-sm font-semibold text-secondary"
                 >
-                  Token de recuperação
+                  Código de recuperação
                 </label>
                 <input
                   id="reset-token"
+                  name="token"
                   type="text"
                   required
+                  autoComplete="one-time-code"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="next"
                   value={token}
                   onChange={(event) => setToken(event.target.value)}
-                  placeholder="Cole o token recebido"
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
+                  placeholder="Cole o código recebido"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-base text-text placeholder:text-secondary/45 focus:border-secondary"
                 />
               </div>
 
@@ -252,16 +264,16 @@ export default function ResetPasswordForm() {
                 >
                   Nova senha (mín. 8 caracteres)
                 </label>
-                <input
+                <PasswordInput
                   id="reset-new-password"
-                  type="password"
+                  name="new-password"
                   required
                   minLength={8}
                   autoComplete="new-password"
+                  enterKeyHint="done"
                   value={newPassword}
-                  onChange={(event) => setNewPassword(event.target.value)}
+                  onChange={setNewPassword}
                   placeholder="••••••••"
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
                 />
               </div>
             </div>

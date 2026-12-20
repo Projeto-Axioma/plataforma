@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import RodapeAssentado from "@/components/RodapeAssentado";
 import { EDITION_CONFIG } from "@/config/edition";
 
 const FOOTER_LINKS = [
@@ -8,6 +9,7 @@ const FOOTER_LINKS = [
   { label: "Equipe", href: "/equipe" },
   { label: "Seleção", href: "/selecao" },
   { label: "Contato", href: "/contato" },
+  { label: "Privacidade", href: "/privacidade" },
   { label: "Como funciona", href: "/#como-funciona" },
   { label: "Destaques", href: "/#destaques" },
   { label: "Galeria", href: "/#galeria" },
@@ -15,7 +17,7 @@ const FOOTER_LINKS = [
 
 export default function Footer() {
   return (
-    <footer className="bg-background px-4 pb-10 pt-14 text-text sm:px-6 lg:px-12">
+    <RodapeAssentado className="bg-background px-4 pb-10 pt-14 text-text sm:px-6 lg:px-12">
       <div className="mx-auto max-w-pagina">
         <div className="flex flex-col justify-between gap-10 md:flex-row md:items-start">
           <div>
@@ -33,7 +35,7 @@ export default function Footer() {
               />
             </Link>
             <p className="mt-4 max-w-xs text-base leading-relaxed text-text">
-              Extensão acadêmica do IMPA Tech. {EDITION_CONFIG.editionLabel}.
+              Projeto de extensão do IMPA Tech. {EDITION_CONFIG.editionLabel}.
             </p>
           </div>
 
@@ -72,6 +74,6 @@ export default function Footer() {
           </p>
         </div>
       </div>
-    </footer>
+    </RodapeAssentado>
   );
 }

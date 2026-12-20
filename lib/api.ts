@@ -6,7 +6,7 @@ export type CourseModality = "minicurso" | "extensivo";
 
 export type SchoolType = "publica" | "privada";
 
-export type GradeLevel = "9_ef" | "1_em" | "2_em" | "3_em";
+export type GradeLevel = "8_ef" | "9_ef" | "1_em" | "2_em" | "3_em";
 
 export type ApplicationStatus =
   | "inscrito"
@@ -63,6 +63,8 @@ export interface AuthConfig {
   google_oauth_enabled: boolean;
   dev_auth_bypass: boolean;
   institutional_domain: string;
+  /** Endereço público da API (`PUBLIC_API_URL`). Ausente quando não configurado. */
+  public_api_url?: string | null;
 }
 
 export interface AuthSessionResponse {
@@ -108,9 +110,6 @@ export interface EditionPublic {
   exam_duration_minutes: number;
   starts_at: string | null;
   ends_at: string | null;
-  hours_sheets_spreadsheet_id?: string | null;
-  hours_sheets_tab_name?: string | null;
-  hours_last_synced_at?: string | null;
   created_at: string;
 }
 
@@ -124,8 +123,18 @@ export interface CoursePublic {
   is_active: boolean;
 }
 
+/** Edição vista pelas telas de seleção: janela da prova e publicação do resultado. */
+export interface SelectionEditionPublic extends EditionPublic {
+  exam_starts_at: string | null;
+  exam_ends_at: string | null;
+  results_published: boolean;
+  /** Haverá prova na modalidade? `null` enquanto as inscrições estão abertas. */
+  minicurso_exam_required: boolean | null;
+  extensivo_exam_required: boolean | null;
+}
+
 export interface SelectionCurrentResponse {
-  edition: EditionPublic;
+  edition: SelectionEditionPublic;
   courses: CoursePublic[];
   published_questions_count: number;
   total_exam_points: number;
@@ -136,6 +145,8 @@ export interface ApplicationCreateInput {
   is_returning_student: boolean;
   first_choice_course_id?: string | null;
   second_choice_course_id?: string | null;
+  /** Cursos longos: cursar a 1ª e a 2ª opção ao mesmo tempo. */
+  wants_both_courses?: boolean;
   school_name: string;
   school_type: SchoolType;
   grade_level: GradeLevel;
@@ -143,6 +154,10 @@ export interface ApplicationCreateInput {
   guardian_name?: string | null;
   guardian_email?: string | null;
   previous_edition_note?: string | null;
+  /** "Li e concordo com o Regulamento e a Chamada" (obrigatória). */
+  accepts_regulation: boolean;
+  /** Menor de 18 anos: responsável legal ciente e de acordo (obrigatória). */
+  guardian_consent?: boolean;
 }
 
 export interface ApplicationPublic {
@@ -154,9 +169,13 @@ export interface ApplicationPublic {
   first_choice_course_id: string | null;
   second_choice_course_id: string | null;
   assigned_course_id: string | null;
+  wants_both_courses: boolean;
+  /** Segundo curso longo (vaga nas duas opções ou reingresso em dois cursos). */
+  assigned_second_course_id: string | null;
   first_choice_name: string | null;
   second_choice_name: string | null;
   assigned_course_name: string | null;
+  assigned_second_course_name: string | null;
   school_name: string;
   school_type: SchoolType;
   grade_level: GradeLevel;
@@ -165,9 +184,12 @@ export interface ApplicationPublic {
   guardian_email: string | null;
   previous_edition_note: string | null;
   status: ApplicationStatus;
+  /** Nulo para o candidato até o resultado da edição ser publicado. */
   exam_score: number | null;
+  /** Nulo para o candidato até o resultado da edição ser publicado. */
   ranking_position: number | null;
-  admin_notes: string | null;
+  regulation_accepted_at: string | null;
+  guardian_consent_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -177,6 +199,9 @@ export interface ApplicationMeResponse {
 }
 
 export interface AdminApplicationItem extends ApplicationPublic {
+  admin_notes: string | null;
+  /** Reingresso: true com matrícula anterior encontrada, false sem ela, null sem reingresso. */
+  returning_verified: boolean | null;
   user_name: string;
   user_email: string;
   user_role: UserRole;
@@ -189,12 +214,80 @@ export interface AdminApplicationsListResponse {
   items: AdminApplicationItem[];
 }
 
+/** Inscrição vista por quem não é ADM: sem dados pessoais nem documentos. */
+export interface SupervisorApplicationItem {
+  id: string;
+  edition_id: string;
+  modality: CourseModality;
+  is_returning_student: boolean;
+  returning_verified: boolean | null;
+  wants_both_courses: boolean;
+  first_choice_course_id: string | null;
+  second_choice_course_id: string | null;
+  assigned_course_id: string | null;
+  assigned_second_course_id: string | null;
+  first_choice_name: string | null;
+  second_choice_name: string | null;
+  assigned_course_name: string | null;
+  assigned_second_course_name: string | null;
+  grade_level: GradeLevel;
+  status: ApplicationStatus;
+  exam_score: number | null;
+  ranking_position: number | null;
+  user_name: string;
+  user_role: UserRole;
+  created_at: string;
+  updated_at: string;
+}
+
+export type SelectionApplicationItem =
+  | AdminApplicationItem
+  | SupervisorApplicationItem;
+
+export interface SelectionApplicationsListResponse {
+  total: number;
+  items: SelectionApplicationItem[];
+}
+
 export interface RankingRunResponse {
   convocados_minicurso: number;
   convocados_extensivo: number;
   lista_espera: number;
-  ties_included: number;
   course_allocations: Record<string, number>;
+  attempts_finalized?: number;
+  /** Semente do sorteio de desempate de cada modalidade classificada. */
+  tiebreak_seeds: Record<string, string>;
+  /** Convocados e matriculados mantidos na vaga. */
+  seat_holders_kept: number;
+  /** Convocados nas duas opções de curso longo. */
+  double_course_allocations: number;
+  /** Houve prova em cada modalidade. */
+  exam_required: Record<string, boolean>;
+}
+
+export interface CourseDemand {
+  course_id: string;
+  slug: string;
+  name: string;
+  capacity: number;
+  demand: number;
+}
+
+export interface ModalityExamRequirement {
+  modality: CourseModality;
+  applicants: number;
+  vacancies: number;
+  /** Com as inscrições de agora, haveria prova? */
+  exam_required_now: boolean;
+  /** Decisão gravada ao encerrar as inscrições (null enquanto abertas). */
+  exam_required: boolean | null;
+  has_attempts: boolean;
+  courses: CourseDemand[];
+}
+
+export interface ExamRequirementResponse {
+  registration_open: boolean;
+  modalities: ModalityExamRequirement[];
 }
 
 export interface CandidateExamQuestion {
@@ -250,6 +343,7 @@ export interface ExamAttemptPublic {
   expires_at: string;
   submitted_at: string | null;
   status: ExamAttemptStatus;
+  /** Nulo para o candidato até o resultado da edição ser publicado. */
   score: number | null;
 }
 
@@ -259,6 +353,7 @@ export interface ExamAttemptStateResponse {
   answers: ExamAnswerPublic[];
   max_score: number;
   remaining_seconds: number;
+  results_published?: boolean;
 }
 
 export interface EnrollmentDocumentPublic {
@@ -299,10 +394,11 @@ export interface AcademicCourseSummary {
   name: string;
   modality: CourseModality;
   capacity: number;
-  github_path: string | null;
-  sheets_spreadsheet_id: string | null;
-  sheets_tab_name: string | null;
-  last_synced_at: string | null;
+  // Campos internos da equipe: a API os omite na resposta para o aluno.
+  github_path?: string | null;
+  sheets_spreadsheet_id?: string | null;
+  sheets_tab_name?: string | null;
+  last_synced_at?: string | null;
   enrolled_count: number;
   sessions_count: number;
   assessments_count: number;
@@ -343,6 +439,9 @@ export interface QRSessionResponse {
   session_id: string;
   short_code: string;
   expires_at: string;
+  // Segundos até expires_at pelo relógio do servidor: a tela da equipe conta o
+  // vencimento a partir daqui, sem depender do relógio do computador.
+  remaining_seconds: number;
   checkin_url: string;
   qr_svg_data_uri: string;
 }
@@ -540,7 +639,54 @@ function extractErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
+/*
+ * Chamadas à API em andamento. O rodapé do painel (RodapeAssentado) espera a
+ * tela parar de buscar dados antes de aparecer, para não ser empurrado.
+ */
+let chamadasEmAndamento = 0;
+let ultimaAtividade = 0;
+
+/**
+ * Resolve quando não há chamada em andamento há `ociosoMs`, ou ao passar de
+ * `limiteMs` (uma chamada pendurada não segura a tela para sempre).
+ */
+export function aguardarRedeAssentar(
+  ociosoMs = 600,
+  limiteMs = 8000,
+): Promise<void> {
+  const inicio = Date.now();
+  return new Promise((resolver) => {
+    const verificar = () => {
+      const agora = Date.now();
+      const parada = agora - Math.max(ultimaAtividade, inicio);
+      if (
+        (chamadasEmAndamento === 0 && parada >= ociosoMs) ||
+        agora - inicio >= limiteMs
+      ) {
+        resolver();
+        return;
+      }
+      window.setTimeout(verificar, 100);
+    };
+    verificar();
+  });
+}
+
 async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  chamadasEmAndamento += 1;
+  ultimaAtividade = Date.now();
+  try {
+    return await executarRequisicao<T>(path, init);
+  } finally {
+    chamadasEmAndamento -= 1;
+    ultimaAtividade = Date.now();
+  }
+}
+
+async function executarRequisicao<T>(
+  path: string,
+  init: RequestInit,
+): Promise<T> {
   const headers = new Headers(init.headers);
   if (
     init.body &&
@@ -720,25 +866,45 @@ export function updateAdminEdition(
     registration_open?: boolean;
     exam_open?: boolean;
     exam_duration_minutes?: number;
+    /** ISO 8601 com fuso; `null` apaga o limite. */
+    exam_starts_at?: string | null;
+    exam_ends_at?: string | null;
   },
-): Promise<EditionPublic> {
-  return apiRequest<EditionPublic>(`/api/v1/admin/selection/editions/${editionId}`, {
-    method: "PATCH",
-    body: JSON.stringify(input),
-  });
+): Promise<SelectionEditionPublic> {
+  return apiRequest<SelectionEditionPublic>(
+    `/api/v1/admin/selection/editions/${editionId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function setSelectionResultsPublished(
+  editionId: string,
+  published: boolean,
+): Promise<SelectionEditionPublic> {
+  return apiRequest<SelectionEditionPublic>(
+    `/api/v1/admin/selection/editions/${editionId}/results`,
+    {
+      method: "POST",
+      body: JSON.stringify({ published }),
+    },
+  );
 }
 
 export function listAdminApplications(filters?: {
   modality?: CourseModality;
   status?: ApplicationStatus;
   returning_only?: boolean;
-}): Promise<AdminApplicationsListResponse> {
+}): Promise<SelectionApplicationsListResponse> {
   const params = new URLSearchParams();
   if (filters?.modality) params.set("modality", filters.modality);
   if (filters?.status) params.set("status", filters.status);
   if (filters?.returning_only) params.set("returning_only", "true");
   const suffix = params.toString() ? `?${params.toString()}` : "";
-  return apiRequest<AdminApplicationsListResponse>(
+  // ADM recebe a inscrição completa; SUPERVISOR, sem dados pessoais.
+  return apiRequest<SelectionApplicationsListResponse>(
     `/api/v1/admin/selection/applications${suffix}`,
     { cache: "no-store" },
   );
@@ -749,6 +915,8 @@ export function updateAdminApplication(
   input: {
     status?: ApplicationStatus;
     assigned_course_id?: string | null;
+    /** Segundo curso longo; `null` retira. */
+    assigned_second_course_id?: string | null;
     admin_notes?: string | null;
   },
 ): Promise<AdminApplicationItem> {
@@ -761,16 +929,25 @@ export function updateAdminApplication(
   );
 }
 
+/** Empate por sorteio e nenhuma convocação acima das vagas (sem opções). */
 export function runEditionRanking(
   editionId: string,
-  includeTiesAtCutoff = true,
 ): Promise<RankingRunResponse> {
   return apiRequest<RankingRunResponse>(
     `/api/v1/admin/selection/editions/${editionId}/run-ranking`,
     {
       method: "POST",
-      body: JSON.stringify({ include_ties_at_cutoff: includeTiesAtCutoff }),
+      body: JSON.stringify({}),
     },
+  );
+}
+
+export function getExamRequirement(
+  editionId: string,
+): Promise<ExamRequirementResponse> {
+  return apiRequest<ExamRequirementResponse>(
+    `/api/v1/admin/selection/editions/${editionId}/exam-requirement`,
+    { cache: "no-store" },
   );
 }
 
@@ -975,15 +1152,24 @@ export function updateSessionAttendance(
   );
 }
 
+/**
+ * Abre o QR da aula. Com `renew`, só prorroga um QR que a equipe já abriu: se ele
+ * foi desativado, a API responde 409 em vez de reabri-lo (renovação automática).
+ */
 export function openSessionQr(
   sessionId: string,
   ttlMinutes = 20,
+  renew = false,
 ): Promise<QRSessionResponse> {
   return apiRequest<QRSessionResponse>(
     `/api/v1/academic/sessions/${sessionId}/qr/open`,
     {
       method: "POST",
-      body: JSON.stringify({ ttl_minutes: ttlMinutes }),
+      body: JSON.stringify(
+        renew
+          ? { ttl_minutes: ttlMinutes, renew: true }
+          : { ttl_minutes: ttlMinutes },
+      ),
     },
   );
 }
@@ -1797,6 +1983,8 @@ export interface GradeDistributionPanel {
   stddev: number | null;
   u_shape_alert: boolean;
   buckets: GradeBucket[];
+  // Há notas, mas de menos de 5 alunos: a API oculta média, mediana, desvio e faixas.
+  suppressed?: boolean;
 }
 
 export interface AttendanceSessionPoint {
@@ -1851,6 +2039,8 @@ export interface FunnelAndDemographicsPanel {
   school_type: DemographicSlice[];
   grade_level: DemographicSlice[];
   entry_type: DemographicSlice[];
+  // Menos de 5 alunos no recorte: a API devolve os recortes demográficos vazios.
+  demographics_suppressed?: boolean;
 }
 
 export interface ExtensionMemberHoursItem {
@@ -1990,12 +2180,49 @@ export interface ApiKeyPublic {
   expires_at: string | null;
   last_used_at: string | null;
   created_at: string;
+  // Registro de uso e alertas de anomalia (visíveis ao dono da chave e ao ADM).
+  last_used_ip: string | null;
+  last_used_user_agent: string | null;
+  use_count: number;
+  origin_count: number;
+  anomaly_count: number;
+  last_anomaly_at: string | null;
+  last_anomaly_kind: string | null;
+  revoked_reason: string | null;
+}
+
+export interface ApiKeyOriginItem {
+  ip: string;
+  network: string;
+  user_agent: string;
+  request_count: number;
+  first_seen_at: string;
+  last_seen_at: string;
+}
+
+export interface ApiKeyAlertItem {
+  created_at: string;
+  kinds: string[];
+  ip: string;
+  user_agent: string;
+  action_taken: string;
+}
+
+export interface ApiKeyUsageResponse {
+  api_key: ApiKeyPublic;
+  origins: ApiKeyOriginItem[];
+  alerts: ApiKeyAlertItem[];
+}
+
+export interface ApiKeyRevokeAllResponse {
+  revoked_count: number;
 }
 
 export interface ApiKeyCreateRequest {
   name: string;
   scope: ApiKeyScope;
-  expires_in_days: number | null;
+  /** De 1 a 365. Toda chave nova tem prazo; a API recusa `null`. */
+  expires_in_days: number;
 }
 
 export interface ApiKeyCreateResponse {
@@ -2009,9 +2236,33 @@ export interface ApiKeyListResponse {
 }
 
 export function listApiKeys(allUsers = false): Promise<ApiKeyListResponse> {
+  // Sem cache: uma chave revogada não pode continuar aparecendo como ativa.
   return apiRequest<ApiKeyListResponse>(
     `/api/v1/api-keys${allUsers ? "?all_users=true" : ""}`,
+    { cache: "no-store" },
   );
+}
+
+export function getApiKeyUsage(keyId: string): Promise<ApiKeyUsageResponse> {
+  return apiRequest<ApiKeyUsageResponse>(`/api/v1/api-keys/${keyId}/usage`, {
+    cache: "no-store",
+  });
+}
+
+/**
+ * Revogação em massa. Sem argumentos, revoga as chaves de quem chama. O ADM pode
+ * revogar as de uma pessoa (`userId`) ou as de toda a equipe (`allUsers`).
+ */
+export function revokeAllApiKeys(
+  options: { allUsers?: boolean; userId?: string } = {},
+): Promise<ApiKeyRevokeAllResponse> {
+  return apiRequest<ApiKeyRevokeAllResponse>("/api/v1/api-keys/revoke-all", {
+    method: "POST",
+    body: JSON.stringify({
+      all_users: options.allUsers ?? false,
+      user_id: options.userId ?? null,
+    }),
+  });
 }
 
 export function createApiKey(

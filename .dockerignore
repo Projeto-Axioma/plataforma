@@ -16,3 +16,8 @@ npm-debug.log*
 *.pdf
 docs/
 planejamento.md
+api
+mcp
+scripts
+docker-compose.yml
+render.yaml

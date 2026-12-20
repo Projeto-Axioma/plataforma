@@ -203,7 +203,7 @@ function errorText(error: unknown, fallback: string): string {
 
 const inputClass =
   "w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2 text-sm text-text focus:border-secondary";
-const labelClass = "text-xs font-semibold text-secondary";
+const labelClass = "text-sm font-semibold text-secondary";
 
 export default function AdminTeamProfilesView() {
   const [items, setItems] = useState<TeamProfileAdmin[]>([]);
@@ -467,12 +467,12 @@ export default function AdminTeamProfilesView() {
     <div className="space-y-6">
       <section className="flex flex-wrap items-end justify-between gap-4 rounded-tr-[2rem] bg-secondary p-6 text-white">
         <div className="max-w-2xl">
-          <p className="text-sm font-medium text-alternative">
-            Página Equipe · ADM
-          </p>
-          <h2 className="mt-1 font-display text-2xl font-semibold text-white">
+          <h2 className="font-display text-2xl font-semibold text-white">
             Perfis do site ({items.length})
           </h2>
+          <p className="mt-1 text-sm font-medium text-alternative">
+            Página Equipe, ADM
+          </p>
           <p className="mt-1 text-sm text-white/90">
             As respostas do formulário entram aqui como perfis aguardando
             revisão. Confira o texto e as fotos antes de publicar. Cada edição
@@ -484,7 +484,7 @@ export default function AdminTeamProfilesView() {
             type="button"
             onClick={handleImport}
             disabled={busyKey !== null}
-            className="rounded-tl-[0.95rem] bg-white px-4 py-2 text-sm font-display font-medium text-secondary transition-colors hover:bg-alternative disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-tl-[0.95rem] bg-surface px-4 py-2 text-sm font-display font-medium text-secondary transition-colors hover:bg-alternative disabled:cursor-not-allowed disabled:opacity-60"
           >
             {busyKey === "importar"
               ? "Importando..."
@@ -511,7 +511,7 @@ export default function AdminTeamProfilesView() {
             <button
               type="button"
               onClick={() => setFeedback(null)}
-              className="shrink-0 text-xs font-semibold text-secondary/75 hover:text-text"
+              className="shrink-0 text-sm font-semibold text-secondary/75 hover:text-text"
             >
               Fechar
             </button>
@@ -526,7 +526,7 @@ export default function AdminTeamProfilesView() {
             <button
               type="button"
               onClick={() => setErrorMessage(null)}
-              className="shrink-0 text-xs font-semibold text-fisica/85 hover:underline"
+              className="shrink-0 text-sm font-semibold text-fisica/85 hover:underline"
             >
               Fechar
             </button>
@@ -612,7 +612,7 @@ export default function AdminTeamProfilesView() {
                 type="button"
                 aria-pressed={filter === option.id}
                 onClick={() => setFilter(option.id)}
-                className={`rounded-tr-[0.95rem] border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`font-display rounded-tr-[0.95rem] border px-3 py-1.5 text-sm font-medium transition-colors ${
                   filter === option.id
                     ? "border-secondary bg-secondary text-white"
                     : "border-secondary/20 bg-background text-secondary hover:border-secondary"
@@ -644,7 +644,7 @@ export default function AdminTeamProfilesView() {
                       type="button"
                       onClick={() => openProfile(item.id)}
                       aria-current={isOpen ? "true" : undefined}
-                      className={`w-full rounded-tr-[0.95rem] border bg-background p-4 text-left transition-colors ${
+                      className={`font-display w-full rounded-tr-[0.95rem] border bg-background p-4 text-left transition-colors ${
                         isOpen
                           ? "border-secondary"
                           : "border-secondary/15 hover:border-secondary/60"
@@ -655,17 +655,17 @@ export default function AdminTeamProfilesView() {
                           {item.display_name}
                         </span>
                         <span
-                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}
+                          className={`rounded-tl-[0.6rem] border px-2.5 py-0.5 text-sm font-medium ${meta.badgeClass}`}
                         >
                           {meta.label}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs text-text/70">
+                      <p className="mt-1 text-sm text-text/70">
                         {SECTION_LABELS[item.section]} · atualizado em{" "}
                         {formatDate(item.updated_at)}
                       </p>
                       {item.pending_submissions > 0 && (
-                        <p className="mt-2 inline-flex rounded-full border border-primary/35 bg-primary/12 px-2.5 py-0.5 text-[11px] font-semibold text-secondary">
+                        <p className="mt-2 inline-flex rounded-tl-[0.6rem] border border-primary/35 bg-primary/12 px-2.5 py-0.5 text-sm font-medium text-secondary">
                           {item.pending_submissions === 1
                             ? "1 envio novo para revisar"
                             : `${item.pending_submissions} envios novos para revisar`}
@@ -751,17 +751,17 @@ function ProfileEditor({
           <h3 className="font-display text-xl font-semibold text-text">
             {detail.display_name}
           </h3>
-          <p className="mt-0.5 text-xs text-text/70">
+          <p className="mt-0.5 text-sm text-text/70">
             {detail.contact_email ?? "Sem e-mail de contato"} · identificador:{" "}
             {detail.slug}
           </p>
-          <p className="mt-0.5 text-xs text-text/70">
+          <p className="mt-0.5 text-sm text-text/70">
             Autorização: {formatDate(detail.consent_at)} · Publicado em:{" "}
             {formatDate(detail.published_at)}
           </p>
         </div>
         <span
-          className={`rounded-full border px-3 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
+          className={`rounded-tl-[0.6rem] border px-3 py-0.5 text-sm font-medium ${meta.badgeClass}`}
         >
           {meta.label}
         </span>
@@ -772,7 +772,7 @@ function ProfileEditor({
           <p className="text-sm font-semibold text-secondary">
             Nova versão enviada pelo formulário
           </p>
-          <p className="text-xs text-text/75">
+          <p className="text-sm text-text/75">
             Compare com o perfil atual. Aplicar copia nome, funções, períodos,
             textos, link e fotos enviadas; a seção não muda.
           </p>
@@ -825,8 +825,8 @@ function ProfileEditor({
             className={inputClass}
           />
           {draft.section === "professores" && (
-            <span className="block text-xs text-text/70">
-              Para aparecer automaticamente em Cursos longos ou Minicursos em /equipe, cite o nome do curso na linha do cartão ou nas funções (ex.: Álgebra, Análise, Cálculo com Probabilidade).
+            <span className="block text-sm text-text/70">
+              Para aparecer automaticamente em Cursos longos ou Minicursos em /equipe, cite o nome do curso na linha do cartão ou nas funções (ex.: Álgebra, Análise, Probabilidade e Cálculo).
             </span>
           )}
         </label>
@@ -910,7 +910,7 @@ function ProfileEditor({
             type="button"
             onClick={onDiscard}
             disabled={busy}
-            className="rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-4 py-2 text-sm font-semibold text-secondary hover:border-secondary"
+            className="font-display rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-4 py-2 text-sm font-medium text-secondary hover:border-secondary transition-colors"
           >
             Descartar alterações
           </button>
@@ -925,7 +925,7 @@ function ProfileEditor({
           return (
             <div key={slot.kind} className="space-y-2">
               <p className={labelClass}>{slot.label}</p>
-              <p className="text-xs text-text/70">{slot.hint}</p>
+              <p className="text-sm text-text/70">{slot.hint}</p>
               <div className="relative aspect-[4/5] w-full max-w-[12rem] overflow-hidden rounded-tr-[1.25rem] border border-secondary/15 bg-surface">
                 {src && photo ? (
                   <Image
@@ -937,20 +937,20 @@ function ProfileEditor({
                     className="object-cover"
                   />
                 ) : (
-                  <span className="flex h-full items-center justify-center px-3 text-center text-xs text-text/70">
+                  <span className="flex h-full items-center justify-center px-3 text-center text-sm text-text/70">
                     Sem foto
                   </span>
                 )}
               </div>
               {photo && (
-                <p className="text-xs text-text/70">
+                <p className="text-sm text-text/70">
                   {photo.width}×{photo.height} · {Math.round(photo.size_bytes / 1024)} KB
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
                 <label
                   htmlFor={inputId}
-                  className="cursor-pointer rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-3 py-1.5 text-xs font-semibold text-secondary hover:border-secondary focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary"
+                  className="cursor-pointer rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-3 py-1.5 text-sm font-semibold text-secondary hover:border-secondary focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary"
                 >
                   <span>
                     {busyKey === `foto:${slot.kind}`
@@ -976,7 +976,7 @@ function ProfileEditor({
                     type="button"
                     onClick={() => onPhotoDelete(slot.kind)}
                     disabled={busy}
-                    className="rounded-tr-[0.95rem] px-3 py-1.5 text-xs font-semibold text-fisica hover:underline"
+                    className="rounded-tr-[0.95rem] px-3 py-1.5 text-sm font-semibold text-fisica hover:underline"
                   >
                     Remover
                   </button>
@@ -1004,7 +1004,7 @@ function ProfileEditor({
               type="button"
               onClick={() => onVisibility("ocultar")}
               disabled={busy}
-              className="rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-4 py-2 text-sm font-semibold text-secondary hover:border-secondary disabled:opacity-55"
+              className="font-display rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-4 py-2 text-sm font-medium text-secondary hover:border-secondary disabled:opacity-55 transition-colors"
             >
               {busyKey === "ocultar" ? "Ocultando..." : "Ocultar do site"}
             </button>
@@ -1014,14 +1014,14 @@ function ProfileEditor({
           type="button"
           onClick={onDelete}
           disabled={busy}
-          className="rounded-tr-[0.95rem] px-3 py-2 text-xs font-semibold text-fisica hover:underline disabled:opacity-55"
+          className="rounded-tr-[0.95rem] px-3 py-2 text-sm font-semibold text-fisica hover:underline disabled:opacity-55"
         >
           Excluir perfil
         </button>
       </div>
 
       {appliedSubmissions.length > 0 && (
-        <details className="border-t border-secondary/15 pt-4 text-xs text-text/70">
+        <details className="border-t border-secondary/15 pt-4 text-sm text-text/70">
           <summary className="cursor-pointer font-semibold text-secondary">
             Envios já aplicados ({appliedSubmissions.length})
           </summary>
@@ -1084,12 +1084,12 @@ function SubmissionCard({
 
   return (
     <div className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-3">
-      <p className="text-xs text-text/70">
+      <p className="text-sm text-text/70">
         Enviado em {formatDate(submission.submitted_at)} · ainda na equipe:{" "}
         {asText(answers.ainda_na_equipe)}
         {photos.length > 0 ? ` · inclui ${photos.join(" e ")}` : ""}
       </p>
-      <dl className="mt-2 space-y-1.5 text-xs">
+      <dl className="mt-2 space-y-1.5 text-sm">
         {rows.map((row) => {
           const changed = row.current !== row.sent;
           return (
@@ -1115,7 +1115,7 @@ function SubmissionCard({
         type="button"
         onClick={onApply}
         disabled={busy}
-        className="mt-3 rounded-tl-[0.95rem] bg-secondary px-3 py-1.5 text-xs font-display font-medium text-white transition-colors hover:bg-text disabled:cursor-not-allowed disabled:opacity-55"
+        className="mt-3 rounded-tl-[0.95rem] bg-secondary px-3 py-1.5 text-sm font-display font-medium text-white transition-colors hover:bg-text disabled:cursor-not-allowed disabled:opacity-55"
       >
         {isApplying ? "Aplicando..." : "Aplicar esta versão"}
       </button>

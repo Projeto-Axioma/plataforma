@@ -8,7 +8,7 @@ export default function GradesWorkspace() {
   return (
     <PortalSectionFrame
       allowedRoles={["ALUNO", "MEMBRO", "ADM"]}
-      eyebrow="Bloco 2C · Avaliações & Sheets"
+      friso={2}
       title="Notas, Desempenho e Google Sheets"
       subtitle="Boletim por questão ou avaliação para estudantes e lançamento integrado à planilha-espelho com pré-visualização de diff."
     >
