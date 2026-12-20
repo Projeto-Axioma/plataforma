@@ -356,7 +356,12 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
           ) : null}
         </div>
 
-        <div className="overflow-x-auto">
+        <div
+          className="overflow-x-auto"
+          tabIndex={0}
+          role="region"
+          aria-label="Tabela de chaves de API"
+        >
           <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-secondary/15 bg-surface/70 text-sm font-semibold text-secondary">

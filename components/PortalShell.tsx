@@ -365,7 +365,12 @@ export default function PortalShell() {
             </span>
           </div>
 
-          <div className="mt-6 overflow-x-auto">
+          <div
+            className="mt-6 overflow-x-auto"
+            tabIndex={0}
+            role="region"
+            aria-label="Tabela de contas da plataforma"
+          >
             <table className="tabela-painel min-w-[640px]">
               <thead>
                 <tr>

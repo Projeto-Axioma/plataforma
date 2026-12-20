@@ -222,7 +222,12 @@ function CoursesContent({ user }: { user: AuthUser }) {
                 Ainda não há estudantes com matrícula confirmada nesta turma.
               </p>
             ) : (
-              <div className="mt-4 overflow-x-auto">
+              <div
+                className="mt-4 overflow-x-auto"
+                tabIndex={0}
+                role="region"
+                aria-label="Tabela de frequência por estudante"
+              >
                 <table className="w-full min-w-[680px] border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-secondary/15 text-secondary/75">

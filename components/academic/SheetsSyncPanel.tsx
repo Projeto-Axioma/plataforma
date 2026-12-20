@@ -283,7 +283,12 @@ export default function SheetsSyncPanel({
 
           {preview.changes.length > 0 ? (
             <>
-              <div className="mt-3 overflow-x-auto">
+              <div
+                className="mt-3 overflow-x-auto"
+                tabIndex={0}
+                role="region"
+                aria-label="Tabela de notas a importar"
+              >
                 <table className="w-full border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-secondary/15 text-secondary/75">

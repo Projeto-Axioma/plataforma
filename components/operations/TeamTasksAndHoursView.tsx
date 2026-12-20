@@ -1252,7 +1252,12 @@ export default function TeamTasksAndHoursView({
               </p>
             ) : (
               <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-                <div className="overflow-x-auto">
+                <div
+                  className="overflow-x-auto"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Tabela de horas de extensão por integrante"
+                >
                   <table className="w-full border-collapse text-left text-sm">
                     <thead>
                       <tr className="border-b border-secondary/15 text-sm font-semibold text-secondary">

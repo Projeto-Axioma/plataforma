@@ -448,7 +448,12 @@ export default function AdminSelectionView({
               Nenhuma inscrição encontrada para os filtros selecionados.
             </p>
           ) : (
-            <div className="overflow-x-auto">
+            <div
+              className="overflow-x-auto"
+              tabIndex={0}
+              role="region"
+              aria-label="Tabela de candidatos inscritos"
+            >
               <table className="w-full min-w-[760px] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-secondary/15 text-secondary">
