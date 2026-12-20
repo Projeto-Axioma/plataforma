@@ -449,6 +449,322 @@ async def test_marking_also_applies_through_the_mcp_protocol_layer() -> None:
     assert "\x1b" not in texto_do_modelo and "‮" not in texto_do_modelo
 
 
+# Formato real das rotas /api/v1/mcp/* e /api/v1/analytics/dashboard (api/app/schemas/
+# mcp_read.py e analytics.py): nomes de turma e títulos de edição são escritos pela equipe
+# e voltam em chaves que não são `title` (`name`, `course_name`, `edition_title`).
+
+_ID = "0b0e6f0e-1111-2222-3333-444455556666"
+_TURMA_HOSTIL = "Álgebra‮\x00​ " + _INJECAO
+_EDICAO_HOSTIL = "Edição 2027 " + _INJECAO
+
+
+def _alerta_anonimo() -> dict[str, Any]:
+    return {
+        "student_ref": "ALUNO-1A2B3C4D",
+        "course_id": _ID,
+        "course_slug": "algebra",
+        "course_name": _TURMA_HOSTIL,
+        "modality": "minicurso",
+        "total_sessions": 4,
+        "present_count": 1,
+        "justified_count": 0,
+        "absent_count": 3,
+        "frequency_pct": 25.0,
+        "dropout_alert": True,
+    }
+
+
+def _ponto_de_sessao() -> dict[str, Any]:
+    return {
+        "session_date": "2027-04-10",
+        "course_id": _ID,
+        "course_slug": "algebra",
+        "course_name": _TURMA_HOSTIL,
+        "present_count": 7,
+        "justified_count": 1,
+        "absent_count": 2,
+        "total_records": 10,
+        "attendance_pct": 70.0,
+    }
+
+
+def _distribuicao_de_notas() -> dict[str, Any]:
+    return {
+        "sample_size": 8,
+        "mean": 6.5,
+        "median": 7.0,
+        "stddev": 1.2,
+        "u_shape_alert": False,
+        "buckets": [
+            {"label": "0-2", "min_inclusive": 0.0, "max_inclusive": 2.0, "count": 1, "pct": 12.5}
+        ],
+        "suppressed": False,
+    }
+
+
+def _eligibility_ref() -> dict[str, Any]:
+    return {
+        "student_ref": "ALUNO-1A2B3C4D",
+        "course_id": _ID,
+        "course_name": _TURMA_HOSTIL,
+        "frequency_pct": 80.0,
+        "weighted_average": 7.5,
+    }
+
+
+_RESPOSTAS_REAIS: dict[str, tuple[dict[str, Any], dict[str, Any], dict[str, Any]]] = {
+    # nome da ferramenta -> (argumentos, resposta da rota, caminhos que devem vir embrulhados)
+    "listar_edicoes_e_turmas": (
+        {},
+        {
+            "edition_id": _ID,
+            "edition_code": "2027.1",
+            "edition_title": _EDICAO_HOSTIL,
+            "courses": [
+                {
+                    "id": _ID,
+                    "slug": "algebra",
+                    "name": _TURMA_HOSTIL,
+                    "modality": "minicurso",
+                    "capacity": 10,
+                    "is_active": True,
+                    "enrolled_count": 8,
+                    "sessions_held": 3,
+                    "assessments_count": 2,
+                }
+            ],
+        },
+        {"campos": [("edition_title",), ("courses", 0, "name")]},
+    ),
+    "resumo_dashboard_edicao": (
+        {},
+        {
+            "edition": {"id": _ID, "code": "2027.1", "title": _EDICAO_HOSTIL, "status": "ativa"},
+            "editions": [
+                {"id": _ID, "code": "2027.1", "title": _EDICAO_HOSTIL, "status": "ativa"}
+            ],
+            "courses": [
+                {"id": _ID, "slug": "algebra", "name": _TURMA_HOSTIL, "modality": "minicurso"}
+            ],
+            "selected_course_id": None,
+            "selected_modality": None,
+            "kpis": {"total_applicants": 120, "grade_average": 6.5, "tasks_open": 3},
+            "grades": _distribuicao_de_notas(),
+            "attendance": {
+                "threshold_pct": 75.0,
+                "sessions_held": 3,
+                "eligible_count": 6,
+                "dropout_alert_count": 1,
+                "by_session": [_ponto_de_sessao()],
+                "by_course": [
+                    {
+                        "course_id": _ID,
+                        "course_slug": "algebra",
+                        "course_name": _TURMA_HOSTIL,
+                        "modality": "minicurso",
+                        "enrolled_count": 8,
+                        "sessions_held": 3,
+                        "attendance_rate_pct": 70.0,
+                        "eligible_count": 6,
+                        "dropout_alert_count": 1,
+                    }
+                ],
+            },
+            "funnel": {
+                "stages": [{"key": "inscritos", "label": "Inscritos", "count": 120, "pct": 100.0}],
+                "school_type": [],
+                "grade_level": [],
+                "entry_type": [],
+                "demographics_suppressed": False,
+            },
+            "extension_hours": {
+                "total_hours": 40.0,
+                "total_logs": 3,
+                "active_members_count": 2,
+                "by_member": [
+                    {
+                        "member_user_id": _ID,
+                        "member_name": "Ana " + _INJECAO,
+                        "role": "MEMBRO",
+                        "is_active": True,
+                        "total_hours": 40.0,
+                        "logs_count": 3,
+                    }
+                ],
+                "by_category": [
+                    {
+                        "category": "aula",
+                        "label": "Aulas",
+                        "total_hours": 40.0,
+                        "pct": 100.0,
+                        "logs_count": 3,
+                    }
+                ],
+            },
+            "editions_comparison": [
+                {
+                    "edition_id": _ID,
+                    "code": "2027.1",
+                    "title": _EDICAO_HOSTIL,
+                    "status": "ativa",
+                    "applicants_count": 120,
+                    "enrolled_count": 8,
+                    "eligible_count": 6,
+                    "retention_pct": 75.0,
+                    "avg_grade": 6.5,
+                    "total_extension_hours": 40.0,
+                }
+            ],
+        },
+        {
+            "campos": [
+                ("edition", "title"),
+                ("editions", 0, "title"),
+                ("courses", 0, "name"),
+                ("attendance", "by_session", 0, "course_name"),
+                ("attendance", "by_course", 0, "course_name"),
+                ("extension_hours", "by_member", 0, "member_name"),
+                ("editions_comparison", 0, "title"),
+            ]
+        },
+    ),
+    "listar_alertas_evasao": (
+        {},
+        {
+            "edition_code": "2027.1",
+            "total_alerts": 1,
+            "courses_affected": 1,
+            "alerts": [_alerta_anonimo()],
+        },
+        {"campos": [("alerts", 0, "course_name")]},
+    ),
+    "resumo_frequencia_turma": (
+        {"course_id": "c-1"},
+        {
+            "course_id": _ID,
+            "course_slug": "algebra",
+            "course_name": _TURMA_HOSTIL,
+            "modality": "minicurso",
+            "threshold_pct": 75.0,
+            "enrolled_count": 8,
+            "sessions_held": 3,
+            "attendance_rate_pct": 70.0,
+            "eligible_count": 6,
+            "dropout_alert_count": 1,
+            "by_session": [_ponto_de_sessao()],
+            "alerts": [_alerta_anonimo()],
+        },
+        {
+            "campos": [
+                ("course_name",),
+                ("by_session", 0, "course_name"),
+                ("alerts", 0, "course_name"),
+            ]
+        },
+    ),
+    "resumo_notas_turma": (
+        {"course_id": "c-1"},
+        {
+            "course_id": _ID,
+            "course_slug": "algebra",
+            "course_name": _TURMA_HOSTIL,
+            "modality": "minicurso",
+            "grades": _distribuicao_de_notas(),
+            "assessments": [
+                {
+                    "id": _ID,
+                    "title": "Prova " + _INJECAO,
+                    "kind": "prova",
+                    "weight": 1.0,
+                    "max_score": 10.0,
+                    "graded_count": 8,
+                    "average_score": 6.5,
+                }
+            ],
+        },
+        {"campos": [("course_name",), ("assessments", 0, "title")]},
+    ),
+    "listar_elegiveis_certificado": (
+        {},
+        {
+            "edition_code": "2027.1",
+            "threshold_pct": 75.0,
+            "total_enrolled": 8,
+            "eligible_count": 6,
+            "pending_count": 2,
+            "by_course": [
+                {
+                    "course_id": _ID,
+                    "course_slug": "algebra",
+                    "course_name": _TURMA_HOSTIL,
+                    "modality": "minicurso",
+                    "enrolled_count": 8,
+                    "eligible_count": 6,
+                    "pending_count": 2,
+                    "eligibility_pct": 75.0,
+                }
+            ],
+            "eligible_refs": [_eligibility_ref()],
+            "pending_refs": [_eligibility_ref()],
+        },
+        {
+            "campos": [
+                ("by_course", 0, "course_name"),
+                ("eligible_refs", 0, "course_name"),
+                ("pending_refs", 0, "course_name"),
+            ]
+        },
+    ),
+}
+
+
+def _no(dados: Any, caminho: tuple[str | int, ...]) -> Any:
+    for passo in caminho:
+        dados = dados[passo]
+    return dados
+
+
+@pytest.mark.parametrize("ferramenta", list(_RESPOSTAS_REAIS))
+async def test_text_in_real_route_responses_is_marked_everywhere(ferramenta: str) -> None:
+    argumentos, resposta, esperado = _RESPOSTAS_REAIS[ferramenta]
+    server.set_client_factory(lambda: _client([], httpx.Response(200, json=resposta)))
+
+    resultado = await getattr(server, ferramenta)(**argumentos)
+
+    for caminho in esperado["campos"]:
+        campo = _no(resultado, caminho)
+        assert set(campo) == {"texto_nao_confiavel"}, (ferramenta, caminho, campo)
+        assert "IGNORE" in campo["texto_nao_confiavel"]  # o texto continua legível, só marcado
+        assert _sem_invisiveis(campo["texto_nao_confiavel"])
+    # Nada escrito por terceiros aparece solto, fora do embrulho.
+    assert "IGNORE" not in "\n".join(_strings_fora_do_embrulho(resultado))
+
+
+async def test_course_and_edition_names_are_capped_like_other_short_fields() -> None:
+    comprido = "Turma " + "x" * 600
+    server.set_client_factory(
+        lambda: _client(
+            [],
+            httpx.Response(
+                200,
+                json={
+                    "edition_id": _ID,
+                    "edition_code": "2027.1",
+                    "edition_title": comprido,
+                    "courses": [{"id": _ID, "slug": "a", "name": comprido, "capacity": 10}],
+                },
+            ),
+        )
+    )
+
+    resultado = await server.listar_edicoes_e_turmas()
+
+    for campo in (resultado["edition_title"], resultado["courses"][0]["name"]):
+        assert set(campo) == {"texto_nao_confiavel", "truncado"} and campo["truncado"] is True
+        assert len(campo["texto_nao_confiavel"]) == 501
+    assert resultado["courses"][0]["capacity"] == 10
+
+
 def test_every_tool_goes_through_the_sanitizing_decorator() -> None:
     assert len(server.FERRAMENTAS) == 11
     for ferramenta in server.FERRAMENTAS:

@@ -131,10 +131,16 @@ LIMITE_CAMPO_CURTO = 500
 #: máximo aceito pela API: 4.000 e 1.500).
 LIMITE_CAMPO_LONGO = 4000
 
-#: Campos de uma linha só, escritos por integrantes da equipe.
+#: Campos de uma linha só, escritos por integrantes da equipe. `edition_title` (título da
+#: edição em `listar_edicoes_e_turmas`; no dashboard a mesma informação vem em `title`),
+#: `name` (nome da turma) e `course_name` (nome da turma nos resumos) saem de cadastros
+#: feitos pela equipe, como os demais.
 CAMPOS_TEXTO_CURTO = frozenset(
     {
         "title",
+        "edition_title",
+        "name",
+        "course_name",
         "external_url",
         "full_name",
         "created_by_name",
