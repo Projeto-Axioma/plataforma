@@ -63,7 +63,7 @@ export const HISTORIA_MARCOS: HistoriaMarco[] = [
     quando: "2027",
     titulo: "Um novo formato a partir do Ciclo 2027.1",
     texto:
-      "Em 2027, minicursos e cursos longos mudam de formato. Os minicursos, que antes eram parecidos de um ciclo para o outro, passam a formar uma sequência: os do segundo ciclo continuam os do primeiro. Os cursos longos, que duravam um ano, passam a durar um ciclo, com três opções de tema em vez de duas; cada estudante escolhe um, e as turmas contam com monitoria. O Ciclo 2027.1 começa em março, com previsão de 25 vagas nos minicursos e 10 em cada curso longo, além de vagas para quem retorna, e a meta é chegar a cerca de 60 estudantes. Pela primeira vez, inscrição, prova e matrícula acontecem pela plataforma.",
+      "Em 2027, o formato muda. Os minicursos dos dois ciclos do ano passam a ser pensados juntos: são independentes, mas quem fez o primeiro pode seguir no segundo com poucos temas repetidos. Os cursos longos passam a durar um ciclo, com três opções de tema e monitoria. A meta é chegar a cerca de 60 estudantes, com a seleção feita pela plataforma.",
     accent: "primary",
     proximo: true,
   },
