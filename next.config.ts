@@ -11,7 +11,7 @@ const isDev = process.env.NODE_ENV !== "production";
 // Política completa, por enquanto só em modo de relatório (não bloqueia nada): as
 // violações aparecem no console do navegador. Depois de conferir os painéis
 // autenticados sem violação, promover para `Content-Security-Policy`
-// (docs/seguranca/auditoria.md, tarefa T-12). O site não carrega nada de outra origem.
+// (docs/seguranca/tarefas-pendentes.md, tarefa T-14). O site não carrega nada de outra origem.
 const reportOnlyContentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
