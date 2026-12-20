@@ -155,3 +155,13 @@ async def test_new_application_does_not_include_cr_by_default(
     server_default = Application.__table__.c.include_cr_in_certificate.server_default
     assert server_default is not None
     assert str(server_default.arg.compile(dialect=postgresql.dialect())) == "false"
+
+
+# --- Nome do curso longo -----------------------------------------------------------
+
+
+async def test_long_course_is_named_probabilidade_e_calculo(client: AsyncClient) -> None:
+    await _register(client, "nome@exemplo.org")
+    courses = (await client.get("/api/v1/selection/current")).json()["courses"]
+    names = {c["slug"]: c["name"] for c in courses}
+    assert names["calculo-probabilidade"] == "Probabilidade e Cálculo"

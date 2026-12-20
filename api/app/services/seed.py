@@ -46,7 +46,7 @@ INITIAL_2027_1_COURSES: list[tuple[str, str, CourseModality, int, str]] = [
     ("analise", "Análise", CourseModality.EXTENSIVO, 10, "Extensivos/Analise"),
     (
         "calculo-probabilidade",
-        "Cálculo com Probabilidade",
+        "Probabilidade e Cálculo",
         CourseModality.EXTENSIVO,
         10,
         "Extensivos/Calculo-com-Probabilidade",

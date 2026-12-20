@@ -10,6 +10,8 @@ funcionando sobre o esquema novo, então um rollback do deploy não exige downgr
 - `applications.include_cr_in_certificate`: o valor padrão no banco passa a ser falso
   (nota no certificado só a pedido, Regulamento, seção 5). Registros existentes mantêm
   o valor que têm.
+- Dados: o curso longo "Cálculo com Probabilidade" passa a se chamar "Probabilidade e
+  Cálculo" (só o nome; id, slug e caminho no GitHub não mudam). O downgrade desfaz.
 
 Revision ID: 0011_regulamento_2027_1
 Revises: 0010_grade_level_ef_8
@@ -28,6 +30,14 @@ down_revision: str | Sequence[str] | None = "0010_grade_level_ef_8"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
+NOME_ANTIGO = "Cálculo com Probabilidade"
+NOME_NOVO = "Probabilidade e Cálculo"
+
+
+def _renomear_curso(de: str, para: str) -> None:
+    courses = sa.table("courses", sa.column("name", sa.String))
+    op.execute(courses.update().where(courses.c.name == de).values(name=para))
+
 
 def upgrade() -> None:
     op.add_column(
@@ -45,9 +55,11 @@ def upgrade() -> None:
             existing_nullable=False,
             server_default=sa.false(),
         )
+    _renomear_curso(NOME_ANTIGO, NOME_NOVO)
 
 
 def downgrade() -> None:
+    _renomear_curso(NOME_NOVO, NOME_ANTIGO)
     with op.batch_alter_table("applications") as batch_op:
         batch_op.alter_column(
             "include_cr_in_certificate",
