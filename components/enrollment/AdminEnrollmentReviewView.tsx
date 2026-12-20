@@ -15,6 +15,7 @@ import {
   DOC_REVIEW_STATUS_META,
   DOC_TYPE_META,
 } from "@/lib/selection-labels";
+import { ROLE_LABELS } from "@/config/navigation";
 
 const DOC_ORDER: EnrollmentDocType[] = [
   "identidade",
@@ -189,7 +190,7 @@ export default function AdminEnrollmentReviewView() {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-tl-[0.6rem] border border-secondary/20 bg-surface px-2.5 py-0.5 text-sm font-medium text-secondary">
-                      Conta: {app.user_role}
+                      Conta: {ROLE_LABELS[app.user_role]}
                     </span>
                     <span
                       className={`inline-flex rounded-tl-[0.6rem] border px-3 py-0.5 text-sm font-medium ${appMeta.badgeClass}`}

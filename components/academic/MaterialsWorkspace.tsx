@@ -362,7 +362,7 @@ function MaterialsContent({ user }: { user: AuthUser }) {
                 htmlFor="mat-url"
                 className="block text-sm font-semibold text-secondary/80"
               >
-                URL completa (`https://...`)
+                URL completa (https://...)
               </label>
               <input
                 id="mat-url"

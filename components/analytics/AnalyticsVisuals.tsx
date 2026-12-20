@@ -185,17 +185,9 @@ export function AttendanceEvolutionPanelView({
               {attendance.sessions_held}
             </p>
           </div>
-          <div className="rounded-tr-[1rem] border border-primary/35 bg-primary/10 px-3 py-2">
-            <p className="text-sm font-semibold text-secondary">
-              Aptos (≥ 75%)
-            </p>
-            <p className="mt-0.5 font-display text-lg font-semibold tabular-nums text-text">
-              {attendance.eligible_count}
-            </p>
-          </div>
           <div className="rounded-tr-[1rem] border border-fisica/35 bg-fisica/10 px-3 py-2">
             <p className="text-sm font-semibold text-fisica">
-              Alertas (&lt; 75%)
+              2 faltas seguidas
             </p>
             <p className="mt-0.5 font-display text-lg font-semibold tabular-nums text-text">
               {attendance.dropout_alert_count}
@@ -656,26 +648,6 @@ export function EditionsComparisonPanelView({
                         className="h-full bg-matematica"
                         style={{
                           width: `${Math.min(Math.max(applicantsPct, 0), 100)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <div className="flex justify-between tabular-nums">
-                      <span className="text-secondary">
-                        Retenção (≥ 75% frequência)
-                      </span>
-                      <span className="font-semibold text-text">
-                        {ed.eligible_count} ({formatNumber(ed.retention_pct, 1)}
-                        %)
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden bg-background">
-                      <div
-                        className="h-full bg-primary"
-                        style={{
-                          width: `${Math.min(Math.max(ed.retention_pct, 0), 100)}%`,
                         }}
                       />
                     </div>

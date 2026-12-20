@@ -216,8 +216,7 @@ function DashboardContent() {
                 {formatMetric(data.kpis.attendance_rate_pct, 1)}%
               </p>
               <p className="mt-1 text-sm text-secondary">
-                {data.kpis.eligible_certificate_count} apto(s) ·{" "}
-                {data.kpis.dropout_alert_count} em alerta
+                {data.kpis.dropout_alert_count} com 2 faltas seguidas
               </p>
             </div>
 
