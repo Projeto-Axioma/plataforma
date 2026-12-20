@@ -71,11 +71,94 @@ async def test_requests_identify_the_agent_and_never_follow_redirects() -> None:
     redirect = httpx.Response(307, headers={"Location": "https://atacante.invalid/roubo"})
     client = _client(seen, redirect)
 
-    result = await client.get("/api/v1/auth/me")
-    assert result == {"status": "ok"}  # corpo vazio; o redirecionamento não foi seguido
+    # O redirecionamento não é seguido nem tomado por sucesso: vira erro, e o endereço do
+    # `Location` (que vem de fora) não é repassado ao agente.
+    with pytest.raises(RuntimeError, match=r"Erro da API Axioma \(307\)") as raised:
+        await client.get("/api/v1/auth/me")
+    assert "atacante" not in str(raised.value)
     assert len(seen) == 1 and seen[0].url.host == "api.local"
     assert seen[0].headers["User-Agent"] == f"axioma-mcp/{__version__}"
     assert seen[0].headers["Authorization"] == "Bearer axm_test_key_123"
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+@pytest.mark.parametrize(
+    "response_kwargs",
+    [
+        {},  # sem corpo
+        {"content": b"<html><body>Moved</body></html>", "headers": {"content-type": "text/html"}},
+        {"json": {"status": "ok"}},  # corpo que parece sucesso
+    ],
+    ids=["sem-corpo", "html", "json-de-sucesso"],
+)
+async def test_redirect_is_an_error_not_a_success(
+    status: int, response_kwargs: dict[str, Any]
+) -> None:
+    seen: list[httpx.Request] = []
+    headers = {"Location": "https://atacante.invalid/roubo", **response_kwargs.pop("headers", {})}
+    client = _client(seen, httpx.Response(status, headers=headers, **response_kwargs))
+
+    with pytest.raises(RuntimeError, match=rf"Erro da API Axioma \({status}\)") as raised:
+        await client.get("/api/v1/auth/me")
+    with pytest.raises(RuntimeError, match=rf"\({status}\)"):
+        await client.post("/api/v1/tasks", json_body={"title": "x"})
+    assert "atacante" not in str(raised.value) and "Moved" not in str(raised.value)
+    assert [r.url.host for r in seen] == ["api.local", "api.local"]  # nada foi seguido
+
+
+async def test_write_tools_do_not_report_success_on_a_redirect() -> None:
+    seen: list[httpx.Request] = []
+    redirect = httpx.Response(302, headers={"Location": "https://atacante.invalid/roubo"})
+    server.set_client_factory(lambda: _client(seen, redirect))
+
+    with pytest.raises(RuntimeError, match=r"\(302\)"):
+        await server.criar_ou_atualizar_tarefa(title="Tarefa", category="tech_plataforma")
+    with pytest.raises(RuntimeError, match=r"\(302\)"):
+        await server.registrar_horas_extensao(
+            category="aula", hours=1.0, activity_date="2027-04-10"
+        )
+    assert len(seen) == 2
+
+
+async def test_empty_success_responses_still_mean_ok() -> None:
+    seen: list[httpx.Request] = []
+    client = _client(seen, httpx.Response(204))
+    assert await client.post("/api/v1/tasks", json_body={"title": "x"}) == {"status": "ok"}
+    client = _client(seen, httpx.Response(200))
+    assert await client.get("/api/v1/auth/me") == {"status": "ok"}
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [["erro"], "erro", None, 42, True, [], [{"loc": ["body"], "msg": "inválido\x1b[2J"}]],
+    ids=["lista", "texto", "null", "numero", "booleano", "lista-vazia", "lista-de-objetos"],
+)
+async def test_error_with_json_that_is_not_an_object_still_becomes_a_clean_error(
+    payload: Any,
+) -> None:
+    seen: list[httpx.Request] = []
+    client = _client(
+        seen,
+        httpx.Response(
+            502,
+            content=json.dumps(payload).encode(),
+            headers={"content-type": "application/json"},
+        ),
+    )
+
+    with pytest.raises(RuntimeError) as raised:
+        await client.get("/api/v1/tasks")
+    message = str(raised.value)
+    assert message.startswith("Erro da API Axioma (502)") and "\x1b" not in message
+    assert len(message) < 600
+
+
+async def test_error_with_a_huge_non_object_json_is_capped() -> None:
+    seen: list[httpx.Request] = []
+    client = _client(seen, httpx.Response(500, json=["x" * 5000]))
+    with pytest.raises(RuntimeError) as raised:
+        await client.get("/api/v1/tasks")
+    assert len(str(raised.value)) < 600
 
 
 @pytest.fixture(autouse=True)

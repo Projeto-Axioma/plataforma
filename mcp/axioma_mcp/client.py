@@ -308,12 +308,27 @@ class AxiomaApiClient:
             detail: str
             try:
                 payload = response.json()
-                detail = str(payload.get("detail") or payload)
             except ValueError:
                 detail = response.text or response.reason_phrase
+            else:
+                # O corpo de erro costuma ser {"detail": ...}, mas um proxy ou um erro da
+                # plataforma pode devolver uma lista, um texto ou null.
+                if isinstance(payload, dict):
+                    detail = str(payload.get("detail") or payload)
+                else:
+                    detail = str(payload) if payload else response.reason_phrase
             # A mensagem volta ao agente: sem caracteres de controle e com tamanho limitado.
             detail = limpar_texto(detail)[:LIMITE_CAMPO_CURTO]
             raise RuntimeError(f"Erro da API Axioma ({response.status_code}): {detail}")
+
+        if not 200 <= response.status_code < 300:
+            # Redirecionamento (3xx) não é seguido: a operação não foi feita, e dizer
+            # "ok" faria o agente achar que uma escrita deu certo. O `Location` e o corpo
+            # vêm de fora e ficam de fora da mensagem.
+            raise RuntimeError(
+                f"Erro da API Axioma ({response.status_code}): resposta inesperada "
+                "(redirecionamento não é seguido). Confira AXIOMA_API_URL."
+            )
 
         if response.status_code == 204 or not response.content:
             return {"status": "ok"}

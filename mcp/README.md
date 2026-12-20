@@ -8,6 +8,7 @@ Servidor **Model Context Protocol (MCP)** baseado em `MCPServer` (SDK oficial `m
 - **Autenticação por chave pessoal revogável (`axm_...`):** gerada no site em `/painel/chaves` (membros e supervisores) ou `/painel/auditoria` (ADMs).
 - **Zero PII em massa:** rotas de alunos nominais, notas individuais com nome, termos e administração de contas são bloqueadas para chaves de API. Relatórios de evasão e elegibilidade usam identificadores anonimizados (`ALUNO-XXXXXXXX`).
 - **Auditoria automática:** todas as ações executadas com chave de API ficam gravadas em `audit_logs` com `channel = "mcp"`.
+- **Redirecionamentos nunca são seguidos:** uma resposta 3xx (por exemplo, de um proxy mal configurado) vira erro para o agente, em vez de ser tomada por sucesso, e a chave não é reenviada a outro endereço.
 - **Só `https://` fora da máquina local:** o servidor se recusa a iniciar se a chave fosse trafegar sem criptografia (ver "Variáveis de ambiente").
 - **Modo somente leitura:** `AXIOMA_MCP_READ_ONLY=1` tira do agente as ferramentas que criam ou alteram dados.
 - **Texto de terceiros nunca chega solto ao agente:** títulos, nomes, links e anotações vêm marcados, limpos e com tamanho limitado; descrições e observações vêm omitidas por padrão (ver "O que o agente recebe").
