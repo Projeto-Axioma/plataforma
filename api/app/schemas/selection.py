@@ -61,6 +61,10 @@ class SelectionEditionPublic(EditionPublic):
     exam_starts_at: datetime | None = None
     exam_ends_at: datetime | None = None
     results_published: bool = False
+    # Haverá prova em cada modalidade (seção 3.3)? Nulo enquanto as inscrições estão
+    # abertas; a decisão é gravada pelo servidor quando o ADM as encerra.
+    minicurso_exam_required: bool | None = None
+    extensivo_exam_required: bool | None = None
 
     @field_validator("exam_starts_at", "exam_ends_at")
     @classmethod
@@ -252,6 +256,33 @@ class AdminEditionUpdateRequest(StrictSchema):
         return value
 
 
+class CourseDemandResponse(StrictSchema):
+    course_id: UUID
+    slug: str
+    name: str
+    capacity: int
+    # Pedidos que o curso teria de atender sem prova: 1ª opção de todos e 2ª opção de
+    # quem pediu para cursar as duas.
+    demand: int
+
+
+class ModalityExamRequirementResponse(StrictSchema):
+    modality: CourseModality
+    applicants: int
+    vacancies: int
+    # Com as inscrições de agora, haveria prova?
+    exam_required_now: bool
+    # Decisão gravada ao encerrar as inscrições (nula enquanto estão abertas).
+    exam_required: bool | None
+    has_attempts: bool
+    courses: list[CourseDemandResponse] = Field(default_factory=list)
+
+
+class ExamRequirementResponse(StrictSchema):
+    registration_open: bool
+    modalities: list[ModalityExamRequirementResponse]
+
+
 class ResultsPublicationRequest(StrictSchema):
     published: bool = True
 
@@ -288,6 +319,8 @@ class RankingRunResponse(StrictSchema):
     seat_holders_kept: int = 0
     # Candidatos convocados nas duas opções de curso longo nesta execução.
     double_course_allocations: int = 0
+    # Houve prova em cada modalidade (sem prova, todos são convocados diretamente).
+    exam_required: dict[str, bool] = Field(default_factory=dict)
     # Tentativas que estavam "em andamento" e foram corrigidas antes de ranquear.
     attempts_finalized: int = 0
 

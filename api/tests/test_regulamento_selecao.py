@@ -22,7 +22,7 @@ from app.models.selection import (
     GradeLevel,
     SchoolType,
 )
-from app.models.user import UserRole
+from app.models.user import User, UserRole
 
 PASSWORD = "senha-candidato-123"
 
@@ -479,3 +479,148 @@ async def test_returning_student_gets_two_long_courses_outside_vacancies(
     assert regular.status == ApplicationStatus.CONVOCADO
     assert regular.assigned_course_id == alg.id
     assert summary["course_allocations"]["algebra"] == 1
+
+
+# --- Dispensa de prova por modalidade (seção 3.3) ------------------------------------
+
+
+async def _set_registration(
+    client: AsyncClient, db: AsyncSession, *, is_open: bool
+) -> dict[str, object]:
+    edition = await _edition(db)
+    await _dev_login(client, UserRole.ADM)
+    resp = await client.patch(
+        f"/api/v1/admin/selection/editions/{edition.id}",
+        json={"registration_open": is_open},
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+async def _requirement(client: AsyncClient, db: AsyncSession) -> dict[str, dict]:
+    edition = await _edition(db)
+    await _dev_login(client, UserRole.ADM)
+    resp = await client.get(
+        f"/api/v1/admin/selection/editions/{edition.id}/exam-requirement"
+    )
+    assert resp.status_code == 200, resp.text
+    return {m["modality"]: m for m in resp.json()["modalities"]}
+
+
+async def test_minicurso_without_exam_when_applicants_fit(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _set_capacity(db_session, {"minicursos": 2})
+    apps = [await _make_app(db_session, client) for _ in range(2)]
+    # Reingressante não conta para a demanda.
+    await _make_app(db_session, client, returning=True)
+
+    before = await _requirement(client, db_session)
+    assert before["minicurso"]["exam_required_now"] is False
+    assert before["minicurso"]["exam_required"] is None
+    assert before["minicurso"]["applicants"] == 2
+
+    closed = await _set_registration(client, db_session, is_open=False)
+    assert closed["minicurso_exam_required"] is False
+    # Nenhum candidato de curso longo: nada passa das vagas, sem prova também.
+    assert closed["extensivo_exam_required"] is False
+    after = await _requirement(client, db_session)
+    assert after["minicurso"]["exam_required"] is False
+
+    # O candidato vê a decisão e não consegue iniciar a prova.
+    edition = await _edition(db_session)
+    edition.exam_open = True
+    await db_session.commit()
+    user_id = apps[0].user_id
+    user = (await db_session.execute(select(User).where(User.id == user_id))).scalar_one()
+    login = await client.post(
+        "/api/v1/auth/login", json={"email": user.email, "password": PASSWORD}
+    )
+    assert login.status_code == 200
+    current = (await client.get("/api/v1/selection/current")).json()
+    assert current["edition"]["minicurso_exam_required"] is False
+    start = await client.post("/api/v1/exams/attempts/start")
+    assert start.status_code == 403
+    assert "Não haverá prova" in start.text
+
+    edition.exam_open = False
+    await db_session.commit()
+    summary = await _run_ranking(client, db_session)
+    assert summary["exam_required"]["minicurso"] is False
+    assert summary["convocados_minicurso"] == 2
+    for app in apps:
+        app = await _reload(db_session, app)
+        assert app.status == ApplicationStatus.CONVOCADO
+        assert app.ranking_position is None
+
+
+async def test_minicurso_exam_when_applicants_exceed_vacancies(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _set_capacity(db_session, {"minicursos": 2})
+    for _ in range(3):
+        await _make_app(db_session, client)
+    closed = await _set_registration(client, db_session, is_open=False)
+    assert closed["minicurso_exam_required"] is True
+
+    # Reabrir as inscrições deixa a decisão pendente de novo.
+    reopened = await _set_registration(client, db_session, is_open=True)
+    assert reopened["minicurso_exam_required"] is None
+
+
+async def test_long_courses_exam_depends_on_requested_courses(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _set_capacity(
+        db_session, {"algebra": 2, "analise": 2, "calculo-probabilidade": 2}
+    )
+    edition = await _edition(db_session)
+    courses = await _courses(db_session, edition)
+    alg, ana = courses["algebra"], courses["analise"]
+    ext = CourseModality.EXTENSIVO
+    await _make_app(db_session, client, modality=ext, first=alg, second=ana)
+    await _make_app(db_session, client, modality=ext, first=ana, second=alg)
+    both = await _make_app(
+        db_session, client, modality=ext, first=alg, second=ana, wants_both=True
+    )
+
+    # Álgebra: 2 primeiras opções; Análise: 1 primeira + 1 segunda de quem quer as duas.
+    req = await _requirement(client, db_session)
+    assert req["extensivo"]["exam_required_now"] is False
+    demand = {c["slug"]: c["demand"] for c in req["extensivo"]["courses"]}
+    assert demand == {"algebra": 2, "analise": 2, "calculo-probabilidade": 0}
+
+    # Mais um pedido de Análise como 2ª opção de quem quer as duas: passa das vagas.
+    await _make_app(
+        db_session, client, modality=ext, first=courses["calculo-probabilidade"],
+        second=ana, wants_both=True,
+    )
+    closed = await _set_registration(client, db_session, is_open=False)
+    assert closed["extensivo_exam_required"] is True
+
+    # Com prova, quem não tem nota não é convocado na classificação.
+    summary = await _run_ranking(client, db_session)
+    assert summary["exam_required"]["extensivo"] is True
+    assert summary["convocados_extensivo"] == 0
+    assert (await _reload(db_session, both)).status == ApplicationStatus.INSCRITO
+
+
+async def test_long_courses_without_exam_convoke_requested_courses(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    edition = await _edition(db_session)
+    courses = await _courses(db_session, edition)
+    alg, ana = courses["algebra"], courses["analise"]
+    ext = CourseModality.EXTENSIVO
+    both = await _make_app(
+        db_session, client, modality=ext, first=alg, second=ana, wants_both=True
+    )
+    single = await _make_app(db_session, client, modality=ext, first=ana, second=alg)
+    closed = await _set_registration(client, db_session, is_open=False)
+    assert closed["extensivo_exam_required"] is False
+
+    summary = await _run_ranking(client, db_session)
+    assert summary["convocados_extensivo"] == 2
+    both = await _reload(db_session, both)
+    assert (both.assigned_course_id, both.assigned_second_course_id) == (alg.id, ana.id)
+    assert (await _reload(db_session, single)).assigned_course_id == ana.id

@@ -1,3 +1,4 @@
+from dataclasses import dataclass, field
 from datetime import datetime
 from uuid import UUID
 
@@ -11,9 +12,11 @@ from app.models.selection import (
     Application,
     ApplicationStatus,
     Course,
+    CourseModality,
     DocumentReviewStatus,
     EnrollmentDocType,
     EnrollmentDocument,
+    ExamAttempt,
 )
 from app.models.user import User
 from app.schemas.selection import (
@@ -80,6 +83,128 @@ async def returning_enrollment_verified(
         .limit(1)
     )
     return res.scalar_one_or_none() is not None
+
+
+# --- Haverá prova? (Regulamento, seção 3.3) -----------------------------------------
+
+# Inscrições que não contam para a demanda: quem desistiu ou foi desclassificado.
+_NOT_COUNTED_AS_APPLICANT = (ApplicationStatus.DESISTENTE, ApplicationStatus.NAO_SELECIONADO)
+_EXAM_REQUIRED_ATTR = {
+    CourseModality.MINICURSO: "minicurso_exam_required",
+    CourseModality.EXTENSIVO: "extensivo_exam_required",
+}
+
+
+@dataclass
+class CourseDemand:
+    course: Course
+    demand: int
+
+
+@dataclass
+class ModalityExamDemand:
+    modality: CourseModality
+    applicants: int
+    vacancies: int
+    exam_required: bool
+    has_attempts: bool = False
+    courses: list[CourseDemand] = field(default_factory=list)
+
+
+def exam_required_for(edition: Edition, modality: CourseModality) -> bool:
+    """Decisão gravada para a modalidade; sem decisão (inscrições abertas), há prova."""
+    decided = getattr(edition, _EXAM_REQUIRED_ATTR[modality])
+    return True if decided is None else bool(decided)
+
+
+async def compute_exam_demand(
+    db: AsyncSession, edition: Edition
+) -> dict[CourseModality, ModalityExamDemand]:
+    """Calcula, com as inscrições de agora, se cada modalidade precisa de prova.
+
+    - Minicursos: há prova só se os inscritos (sem reingressantes) passam das vagas.
+    - Cursos longos: a prova é dispensada só se todos cabem nos cursos pedidos (a 1ª
+      opção e, para quem pediu as duas, também a 2ª) sem passar das vagas de nenhum
+      curso; senão, todos os candidatos de curso longo fazem a prova.
+
+    Se alguém da modalidade já começou a prova, ela continua valendo.
+    """
+    courses_res = await db.execute(
+        select(Course)
+        .where(Course.edition_id == edition.id, Course.is_active.is_(True))
+        .order_by(Course.slug.asc())
+    )
+    courses = list(courses_res.scalars().all())
+    minicurso = next((c for c in courses if c.modality == CourseModality.MINICURSO), None)
+    long_courses = {c.id: c for c in courses if c.modality == CourseModality.EXTENSIVO}
+
+    apps_res = await db.execute(
+        select(Application).where(
+            Application.edition_id == edition.id,
+            Application.is_returning_student.is_(False),
+            Application.status.not_in(_NOT_COUNTED_AS_APPLICANT),
+        )
+    )
+    apps = list(apps_res.scalars().all())
+
+    attempts_res = await db.execute(
+        select(Application.modality)
+        .join(ExamAttempt, ExamAttempt.application_id == Application.id)
+        .where(Application.edition_id == edition.id)
+        .distinct()
+    )
+    modalities_with_attempts = set(attempts_res.scalars().all())
+
+    mini_apps = [a for a in apps if a.modality == CourseModality.MINICURSO]
+    mini_vacancies = minicurso.capacity if minicurso else edition.minicursos_vacancies
+    mini_has_attempts = CourseModality.MINICURSO in modalities_with_attempts
+    mini = ModalityExamDemand(
+        modality=CourseModality.MINICURSO,
+        applicants=len(mini_apps),
+        vacancies=mini_vacancies,
+        exam_required=len(mini_apps) > mini_vacancies or mini_has_attempts,
+        has_attempts=mini_has_attempts,
+    )
+
+    long_apps = [a for a in apps if a.modality == CourseModality.EXTENSIVO]
+    demand = {course_id: 0 for course_id in long_courses}
+    unplaceable = False
+    for app in long_apps:
+        wanted = [app.first_choice_course_id]
+        if app.wants_both_courses:
+            wanted.append(app.second_choice_course_id)
+        for course_id in wanted:
+            if course_id in demand:
+                demand[course_id] += 1
+            else:
+                # Curso pedido fora da oferta: não dá para atender sem classificar.
+                unplaceable = True
+    long_has_attempts = CourseModality.EXTENSIVO in modalities_with_attempts
+    over_capacity = any(demand[cid] > long_courses[cid].capacity for cid in demand)
+    long = ModalityExamDemand(
+        modality=CourseModality.EXTENSIVO,
+        applicants=len(long_apps),
+        vacancies=sum(c.capacity for c in long_courses.values()),
+        exam_required=over_capacity or unplaceable or long_has_attempts,
+        has_attempts=long_has_attempts,
+        courses=[CourseDemand(course=c, demand=demand[c.id]) for c in long_courses.values()],
+    )
+    return {CourseModality.MINICURSO: mini, CourseModality.EXTENSIVO: long}
+
+
+async def record_exam_requirement(db: AsyncSession, edition: Edition) -> dict[str, bool]:
+    """Grava na edição a decisão de prova por modalidade (ao encerrar as inscrições)."""
+    demand = await compute_exam_demand(db, edition)
+    decision: dict[str, bool] = {}
+    for modality, item in demand.items():
+        setattr(edition, _EXAM_REQUIRED_ATTR[modality], item.exam_required)
+        decision[modality.value] = item.exam_required
+    return decision
+
+
+def clear_exam_requirement(edition: Edition) -> None:
+    for attr in _EXAM_REQUIRED_ATTR.values():
+        setattr(edition, attr, None)
 
 
 # Situações que o ranking atribui: revelam o resultado antes da hora.

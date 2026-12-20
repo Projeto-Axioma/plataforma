@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.edition import Edition
 from app.models.selection import Application, ApplicationStatus, Course, CourseModality
 from app.services.exam_grading import finalize_pending_attempts
+from app.services.selection_helpers import exam_required_for
 
 # Fora da classificação: quem desistiu e quem a coordenação desclassificou.
 EXCLUDED_FROM_RANKING = (
@@ -50,6 +51,7 @@ class RankingResultSummary:
     # Convocados e matriculados que a reexecução manteve na vaga.
     seat_holders_kept: int = 0
     double_course_allocations: int = 0
+    exam_required: dict[str, bool] = field(default_factory=dict)
 
 
 def draw_key(seed: str, application_id: UUID) -> str:
@@ -157,19 +159,26 @@ async def run_edition_ranking(
             if course_id in already_enrolled_counts:
                 already_enrolled_counts[course_id] += 1
 
-    rankable = [
-        app
-        for app in all_apps
-        if not app.is_returning_student
-        and app.exam_score is not None
-        and app.status not in EXCLUDED_FROM_RANKING
-    ]
+    # Seção 3.3: na modalidade com prova, classifica quem tem nota; na modalidade sem
+    # prova, todos os inscritos são convocados diretamente (a ordem do sorteio só
+    # importa se as vagas mudarem depois do encerramento das inscrições).
+    exam_required = {
+        modality: exam_required_for(edition, modality)
+        for modality in (CourseModality.MINICURSO, CourseModality.EXTENSIVO)
+    }
 
     seeds: dict[str, str] = {}
     seeds_created: list[str] = []
     ordered: dict[CourseModality, list[Application]] = {}
-    for modality in (CourseModality.MINICURSO, CourseModality.EXTENSIVO):
-        apps = [a for a in rankable if a.modality == modality]
+    for modality, required in exam_required.items():
+        apps = [
+            a
+            for a in all_apps
+            if a.modality == modality
+            and not a.is_returning_student
+            and a.status not in EXCLUDED_FROM_RANKING
+            and (a.exam_score is not None or not required)
+        ]
         if not apps:
             ordered[modality] = []
             continue
@@ -177,7 +186,11 @@ async def run_edition_ranking(
         seeds[modality.value] = seed
         if created:
             seeds_created.append(modality.value)
-        ordered[modality] = _ordered(apps, seed)
+        ordered[modality] = (
+            _ordered(apps, seed)
+            if required
+            else sorted(apps, key=lambda a, s=seed: draw_key(s, a.id))
+        )
 
     convocados_minicurso = 0
     convocados_extensivo = 0
@@ -201,7 +214,8 @@ async def run_edition_ranking(
     remaining_mini = max(0, minicurso_cap - minicurso_already)
 
     for idx, app in enumerate(ordered[CourseModality.MINICURSO]):
-        app.ranking_position = idx + 1
+        # Sem prova não há classificação.
+        app.ranking_position = idx + 1 if exam_required[CourseModality.MINICURSO] else None
         if app.status in SEAT_HOLDER_STATUSES:
             kept += 1
             continue
@@ -222,7 +236,7 @@ async def run_edition_ranking(
 
     # 2) Cursos longos: lista única, alocada um a um na ordem de classificação.
     for idx, app in enumerate(ordered[CourseModality.EXTENSIVO]):
-        app.ranking_position = idx + 1
+        app.ranking_position = idx + 1 if exam_required[CourseModality.EXTENSIVO] else None
         if app.status in SEAT_HOLDER_STATUSES:
             kept += 1
             continue
@@ -256,4 +270,5 @@ async def run_edition_ranking(
         seeds_created=seeds_created,
         seat_holders_kept=kept,
         double_course_allocations=double_allocations,
+        exam_required={m.value: required for m, required in exam_required.items()},
     )

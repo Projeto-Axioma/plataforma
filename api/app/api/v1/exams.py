@@ -30,6 +30,7 @@ from app.services.audit import record_audit
 from app.services.exam_grading import grade_attempt
 from app.services.selection_helpers import (
     attempt_deadline,
+    exam_required_for,
     exam_window_closed_reason,
     get_current_edition,
 )
@@ -230,6 +231,16 @@ async def start_or_resume_exam(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Sua inscrição não está apta a realizar a prova on-line.",
+        )
+
+    if not exam_required_for(edition, application.modality):
+        # Seção 3.3: a modalidade foi dispensada da prova ao fim das inscrições.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Não haverá prova on-line na sua modalidade nesta chamada: "
+                "os inscritos são convocados diretamente."
+            ),
         )
 
     now = utc_now()

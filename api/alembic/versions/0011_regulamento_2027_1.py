@@ -14,6 +14,9 @@ funcionando sobre o esquema novo, então um rollback do deploy não exige downgr
   curso longo ao mesmo tempo (seção 3.2).
 - `applications.assigned_second_course_id`: segundo curso longo de quem ganhou vaga nas
   duas opções ou do reingressante convocado em dois cursos (seções 3.4 e 3.7).
+- `editions.minicurso_exam_required` e `editions.extensivo_exam_required`: se haverá
+  prova em cada modalidade (seção 3.3), gravado ao encerrar as inscrições. Nulo em
+  todas as edições existentes, o que mantém a regra antiga (há prova).
 - `editions.minicurso_draw_seed` e `editions.extensivo_draw_seed`: sementes do sorteio
   de desempate (seção 3.3), gravadas na primeira classificação de cada modalidade.
 - Dados: o curso longo "Cálculo com Probabilidade" passa a se chamar "Probabilidade e
@@ -78,6 +81,8 @@ def upgrade() -> None:
             ["id"],
             ondelete="SET NULL",
         )
+    op.add_column("editions", sa.Column("minicurso_exam_required", sa.Boolean(), nullable=True))
+    op.add_column("editions", sa.Column("extensivo_exam_required", sa.Boolean(), nullable=True))
     op.add_column("editions", sa.Column("minicurso_draw_seed", sa.String(64), nullable=True))
     op.add_column("editions", sa.Column("extensivo_draw_seed", sa.String(64), nullable=True))
     _renomear_curso(NOME_ANTIGO, NOME_NOVO)
@@ -87,6 +92,8 @@ def downgrade() -> None:
     _renomear_curso(NOME_NOVO, NOME_ANTIGO)
     op.drop_column("editions", "extensivo_draw_seed")
     op.drop_column("editions", "minicurso_draw_seed")
+    op.drop_column("editions", "extensivo_exam_required")
+    op.drop_column("editions", "minicurso_exam_required")
     with op.batch_alter_table("applications") as batch_op:
         batch_op.drop_constraint("fk_applications_assigned_second_course", type_="foreignkey")
         batch_op.drop_column("assigned_second_course_id")

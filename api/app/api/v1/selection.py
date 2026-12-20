@@ -32,9 +32,12 @@ from app.schemas.selection import (
     ApplicationCreateRequest,
     ApplicationMeResponse,
     ApplicationResponse,
+    CourseDemandResponse,
     CoursePublic,
     ExamQuestionCreateRequest,
     ExamQuestionUpdateRequest,
+    ExamRequirementResponse,
+    ModalityExamRequirementResponse,
     RankingRunRequest,
     RankingRunResponse,
     ResultsPublicationRequest,
@@ -45,8 +48,11 @@ from app.services.audit import record_audit
 from app.services.exam_grading import finalize_pending_attempts, regrade_edition_attempts
 from app.services.ranking import run_edition_ranking
 from app.services.selection_helpers import (
+    clear_exam_requirement,
+    compute_exam_demand,
     get_courses_map,
     get_current_edition,
+    record_exam_requirement,
     returning_enrollment_verified,
     serialize_admin_application,
     serialize_application,
@@ -346,6 +352,12 @@ async def update_edition_settings(
     ):
         changes["registration_open"] = payload.registration_open
         edition.registration_open = payload.registration_open
+        if payload.registration_open:
+            # Inscrições reabertas: a decisão sobre a prova volta a ficar pendente.
+            clear_exam_requirement(edition)
+        else:
+            # Encerrar as inscrições decide, por modalidade, se haverá prova (3.3).
+            changes["exam_required"] = await record_exam_requirement(db, edition)
     if payload.exam_open is not None and payload.exam_open != edition.exam_open:
         changes["exam_open"] = payload.exam_open
         edition.exam_open = payload.exam_open
@@ -382,6 +394,48 @@ async def update_edition_settings(
         await db.refresh(edition)
 
     return SelectionEditionPublic.model_validate(edition)
+
+
+@router.get(
+    "/admin/selection/editions/{edition_id}/exam-requirement",
+    response_model=ExamRequirementResponse,
+)
+async def get_exam_requirement(
+    edition_id: UUID,
+    db: DbSession,
+    _viewer: SelectionReaders,
+) -> ExamRequirementResponse:
+    """Haverá prova em cada modalidade? Mostra a decisão gravada e a conta de agora."""
+    edition = await _get_edition_or_404(db, edition_id)
+    demand = await compute_exam_demand(db, edition)
+    return ExamRequirementResponse(
+        registration_open=edition.registration_open,
+        modalities=[
+            ModalityExamRequirementResponse(
+                modality=item.modality,
+                applicants=item.applicants,
+                vacancies=item.vacancies,
+                exam_required_now=item.exam_required,
+                exam_required=(
+                    edition.minicurso_exam_required
+                    if item.modality == CourseModality.MINICURSO
+                    else edition.extensivo_exam_required
+                ),
+                has_attempts=item.has_attempts,
+                courses=[
+                    CourseDemandResponse(
+                        course_id=cd.course.id,
+                        slug=cd.course.slug,
+                        name=cd.course.name,
+                        capacity=cd.course.capacity,
+                        demand=cd.demand,
+                    )
+                    for cd in item.courses
+                ],
+            )
+            for item in demand.values()
+        ],
+    )
 
 
 @router.post(
@@ -620,6 +674,7 @@ async def execute_ranking(
             "attempts_finalized": summary.attempts_finalized,
             "seat_holders_kept": summary.seat_holders_kept,
             "double_course_allocations": summary.double_course_allocations,
+            "exam_required": summary.exam_required,
             # Sorteio de desempate: com a semente, qualquer pessoa refaz a ordem
             # (SHA-256 de "<semente>:<id da inscrição>", do menor para o maior).
             "tiebreak_method": "sha256(seed:application_id)",
@@ -638,6 +693,7 @@ async def execute_ranking(
         tiebreak_seeds=summary.tiebreak_seeds,
         seat_holders_kept=summary.seat_holders_kept,
         double_course_allocations=summary.double_course_allocations,
+        exam_required=summary.exam_required,
     )
 
 
