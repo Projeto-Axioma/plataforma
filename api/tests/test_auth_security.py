@@ -369,11 +369,18 @@ def test_used_ticket_registry_forgets_entries_after_expiry() -> None:
     assert "jti-1" not in registry._used
 
 
-def test_used_ticket_registry_is_bounded() -> None:
+def test_used_ticket_registry_is_bounded_and_never_forgets_a_valid_ticket() -> None:
     registry = UsedTicketRegistry(max_entries=3)
-    for index in range(10):
+    for index in range(3):
         assert registry.consume(f"jti-{index}", expires_at=1_000.0, now=0.0) is True
+    # Cheio de tickets ainda válidos: o novo é recusado em vez de expulsar um antigo,
+    # que voltaria a ser aceito.
+    for index in range(3, 10):
+        assert registry.consume(f"jti-{index}", expires_at=1_000.0, now=0.0) is False
     assert len(registry._used) == 3
+    assert registry.consume("jti-0", expires_at=1_000.0, now=1.0) is False
+    # Quando os antigos expiram, há espaço de novo.
+    assert registry.consume("jti-novo", expires_at=2_000.0, now=1_001.0) is True
 
 
 # --- AUT-03: declaração `hd` do Google ------------------------------------------------
@@ -827,3 +834,48 @@ async def test_create_oauth_state_requires_binding_hash() -> None:
     assert verify_oauth_state(state, settings) == binding_hash
     with pytest.raises(TypeError):
         create_oauth_state(settings)  # type: ignore[call-arg]
+
+
+# --- Promoção pelo Google encerra as sessões antigas -------------------------------
+
+
+async def test_role_promotion_through_google_ends_older_sessions(
+    oauth_client: AsyncClient,
+    google: _GoogleStub,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Uma sessão aberta com o perfil antigo não pode passar a valer com o perfil novo."""
+    settings = _oauth_settings()
+    async with db_session_factory() as session:
+        user = User(
+            email=TEAM_EMAIL,
+            full_name="Integrante Axioma",
+            password_hash=None,
+            role=UserRole.PUBLICO,
+            auth_provider=AuthProvider.LOCAL,
+        )
+        session.add(user)
+        await session.commit()
+        await session.refresh(user)
+        user_id = user.id
+        version_before = user.session_version
+        old_token = create_access_token(
+            user.id, user.role, settings, session_version=user.session_version
+        )
+
+    old_cookie = {"Cookie": f"axioma_session={old_token}"}
+    assert (await oauth_client.get("/api/v1/auth/me", headers=old_cookie)).status_code == 200
+
+    assert await _login_ends_in_panel(oauth_client)
+
+    async with db_session_factory() as session:
+        promoted = (await session.execute(select(User).where(User.id == user_id))).scalar_one()
+        assert promoted.role == UserRole.ADM
+        assert promoted.session_version == version_before + 1
+    assert (await oauth_client.get("/api/v1/auth/me", headers=old_cookie)).status_code == 401
+
+    # Um login seguinte, sem mudança de perfil, não derruba as sessões abertas.
+    assert await _login_ends_in_panel(oauth_client)
+    async with db_session_factory() as session:
+        same = (await session.execute(select(User).where(User.id == user_id))).scalar_one()
+        assert same.session_version == version_before + 1

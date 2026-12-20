@@ -707,6 +707,7 @@ async def google_oauth_callback(
     if user is not None:
         if not user.is_active:
             return RedirectResponse(url=f"{base_frontend}/entrar?erro=conta_inativa")
+        previous_role = user.role
         if user.role in {UserRole.PUBLICO, UserRole.ALUNO}:
             if configured_role is None:
                 return RedirectResponse(url=f"{base_frontend}/entrar?erro=nao_autorizado")
@@ -716,6 +717,10 @@ async def google_oauth_callback(
             and _ROLE_PRECEDENCE[configured_role] > _ROLE_PRECEDENCE[user.role]
         ):
             user.role = configured_role
+        if user.role != previous_role:
+            # O perfil mudou: uma sessão aberta antes (com o perfil antigo) não pode
+            # passar a valer com o perfil novo. Só a sessão deste login continua.
+            user.session_version = user.session_version + 1
         user.google_sub = google_sub
         user.auth_provider = AuthProvider.GOOGLE
         user.password_hash = None

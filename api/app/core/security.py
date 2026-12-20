@@ -237,7 +237,11 @@ class UsedTicketRegistry:
         self._lock = Lock()
 
     def consume(self, jti: str, *, expires_at: float, now: float | None = None) -> bool:
-        """Marca o `jti` como usado. Devolve `False` se ele já tinha sido usado."""
+        """Marca o `jti` como usado. Devolve `False` se ele já tinha sido usado.
+
+        Com o registro cheio de tickets ainda válidos, o ticket novo é recusado: tirar
+        da memória um `jti` que não expirou deixaria esse ticket valer de novo.
+        """
         current = time.time() if now is None else now
         with self._lock:
             expired = [key for key, exp in self._used.items() if exp <= current]
@@ -245,9 +249,9 @@ class UsedTicketRegistry:
                 del self._used[key]
             if jti in self._used:
                 return False
+            if len(self._used) >= self._max_entries:
+                return False
             self._used[jti] = expires_at
-            while len(self._used) > self._max_entries:
-                self._used.popitem(last=False)
             return True
 
     def reset(self) -> None:
