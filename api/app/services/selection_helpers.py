@@ -146,7 +146,11 @@ def serialize_admin_application(
     return AdminApplicationItemResponse(
         **base.model_dump(),
         admin_notes=app.admin_notes,
-        returning_verified=app.returning_verified,
+        # Reingresso sem conferência gravada (inscrição anterior à migration 0009) conta
+        # como não verificado; só quem não pediu reingresso fica com `None`.
+        returning_verified=(
+            bool(app.returning_verified) if app.is_returning_student else None
+        ),
         user_name=user.full_name,
         user_email=user.email,
         user_role=user.role,

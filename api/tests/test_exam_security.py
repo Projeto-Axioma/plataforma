@@ -639,6 +639,25 @@ async def test_returning_with_previous_enrollment_is_verified(
     assert (await _application(db_session, str(novato["id"]))).returning_verified is None
 
 
+async def test_returning_application_created_before_the_check_is_flagged_unverified(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """Inscrição de reingresso anterior à migration (returning_verified NULL) não passa
+    por verificada: a resposta administrativa a marca como não verificada."""
+    created = await _candidate_with_application(
+        client, "anterior.migration@exemplo.org", returning=True
+    )
+    app = await _application(db_session, str(created["id"]))
+    app.returning_verified = None
+    await db_session.commit()
+
+    await _dev_login(client, UserRole.ADM)
+    items = (await client.get("/api/v1/admin/selection/applications")).json()["items"]
+    item = next(i for i in items if i["user_email"] == "anterior.migration@exemplo.org")
+    assert item["is_returning_student"] is True
+    assert item["returning_verified"] is False
+
+
 # --- 8. Corridas (EXM-06) --------------------------------------------------------
 
 
@@ -662,6 +681,34 @@ def test_attempt_is_locked_when_saving_and_submitting() -> None:
     plain_sql = str(captured[1].compile(dialect=postgresql.dialect()))  # type: ignore[attr-defined]
     assert "FOR UPDATE" in locked_sql
     assert "FOR UPDATE" not in plain_sql
+
+
+async def test_save_and_submit_routes_lock_the_attempt(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As duas rotas pedem a tentativa com trava; o teste acima só prova a consulta."""
+    await _update_edition(db_session, exam_open=True)
+    await _candidate_with_application(client, "trava.rotas@exemplo.org")
+    state = (await client.post("/api/v1/exams/attempts/start")).json()
+    q1 = state["questions"][0]
+
+    calls: list[bool] = []
+    original = exams_module._get_attempt
+
+    async def _spy(
+        db: AsyncSession, application_id: UUID, *, lock: bool = False
+    ) -> ExamAttempt | None:
+        calls.append(lock)
+        return await original(db, application_id, lock=lock)
+
+    monkeypatch.setattr(exams_module, "_get_attempt", _spy)
+    saved = await client.put(
+        f"/api/v1/exams/attempts/me/answers/{q1['id']}", json={"selected_option": "C"}
+    )
+    assert saved.status_code == 200, saved.text
+    submitted = await client.post("/api/v1/exams/attempts/me/submit")
+    assert submitted.status_code == 200, submitted.text
+    assert calls == [True, True]
 
 
 @pytest.fixture

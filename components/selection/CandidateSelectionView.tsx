@@ -71,15 +71,19 @@ export default function CandidateSelectionView({
   const [examState, setExamState] = useState<ExamAttemptStateResponse | null>(
     null,
   );
+  const [examStateReady, setExamStateReady] = useState(false);
 
   // Enquanto o resultado não é publicado, a API não devolve a nota. Para a tela da
   // prova não mostrar "0,0" depois do envio, esta tela confere se a prova já foi
-  // enviada e, nesse caso, mostra o comprovante de envio no lugar dela.
+  // enviada e, nesse caso, mostra o comprovante de envio no lugar dela. A tela da
+  // prova só monta depois dessa conferência (ou da falha dela), senão ela exibiria
+  // "0,0" até a resposta chegar.
   const refreshExamState = useCallback(() => {
     if (!takesExam) return;
     getMyExamAttempt()
       .then(setExamState)
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => setExamStateReady(true));
   }, [takesExam]);
 
   useEffect(() => {
@@ -87,6 +91,8 @@ export default function CandidateSelectionView({
   }, [refreshExamState]);
 
   const handleAttemptSubmitted = useCallback(() => {
+    // Tira a tela da prova do ar enquanto o estado novo não chega: ela mostraria "0,0".
+    setExamStateReady(false);
     refreshExamState();
     onRefreshApplication();
   }, [onRefreshApplication, refreshExamState]);
@@ -609,6 +615,12 @@ export default function CandidateSelectionView({
           <p className="mt-4 text-sm text-text">
             Sua nota e sua classificação aparecem aqui quando a coordenação
             publicar o resultado da seleção.
+          </p>
+        </section>
+      ) : !application.is_returning_student && !examStateReady ? (
+        <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
+          <p className="text-sm text-secondary">
+            Carregando ambiente da prova on-line...
           </p>
         </section>
       ) : !application.is_returning_student ? (
