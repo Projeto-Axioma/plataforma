@@ -73,6 +73,22 @@ function frenteDoProfessor(
   };
 }
 
+/** Cargo que a API mostra para quem marcou "fundador(a)" no formulário da equipe. */
+const CARGO_FUNDACAO = "Fundação do projeto";
+
+/**
+ * Quem ajudou a fundar o projeto aparece em "Cofundadores e pioneiros", mesmo
+ * que hoje dê aulas ou já tenha saído da equipe. Os demais seguem a seção
+ * escolhida pelos ADMs.
+ */
+function grupoDoPerfil(
+  profile: TeamProfilePublic,
+): Pick<TeamMember, "group" | "course" | "duty"> {
+  if (profile.roles.includes(CARGO_FUNDACAO)) return { group: "fundadores" };
+  if (profile.section === "professores") return frenteDoProfessor(profile);
+  return { group: profile.section as TeamGroup };
+}
+
 export function profileToMember(
   profile: TeamProfilePublic,
   index: number,
@@ -85,8 +101,7 @@ export function profileToMember(
     id: profile.slug,
     name: profile.display_name,
     role: profile.headline,
-    group: profile.section as TeamGroup,
-    ...(profile.section === "professores" ? frenteDoProfessor(profile) : {}),
+    ...grupoDoPerfil(profile),
     bio: summary,
     photoSrc: photo(profile.photo_institutional_path),
     photoAlt: `Foto de ${profile.display_name}`,
