@@ -68,7 +68,20 @@ const nextConfig: NextConfig = {
     ],
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Logos e símbolos mudam raramente: um dia de cache no navegador e uma semana de
+      // revalidação em segundo plano. Os cabeçalhos de segurança acima valem aqui também.
+      {
+        source: "/brand/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400, stale-while-revalidate=604800",
+          },
+        ],
+      },
+    ];
   },
   // Só as rotas da API versionada passam pelo proxy. O resto da API (/docs, /redoc,
   // /openapi.json, /health) não é publicado na origem do site (WEB-01). Todo uso do
