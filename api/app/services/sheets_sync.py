@@ -83,6 +83,23 @@ def _format_score_cell(score: float | None) -> str:
     return f"{score:.2f}".rstrip("0").rstrip(".")
 
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@")
+
+
+def neutralize_formula_text(value: str) -> str:
+    """Impede que um texto de usuário vire fórmula no Sheets, Excel ou LibreOffice.
+
+    Nome, e-mail e título de avaliação vêm de usuários. Um valor começando por `=`,
+    `+`, `-` ou `@` seria interpretado como fórmula ao ser gravado com `USER_ENTERED`
+    ou ao abrir o CSV exportado. O apóstrofo inicial força a leitura como texto (no
+    Sheets ele não aparece na célula). Caracteres de controle viram espaço.
+    """
+    cleaned = "".join(ch if ord(ch) >= 32 else " " for ch in value)
+    if cleaned.lstrip().startswith(_FORMULA_PREFIXES):
+        return "'" + cleaned.lstrip()
+    return cleaned
+
+
 async def build_course_table(
     db: AsyncSession,
     course: Course,
@@ -151,7 +168,7 @@ async def build_course_table(
         "frequencia_pct",
         "elegivel_75",
         "media",
-        *[a.title for a in assessments],
+        *[neutralize_formula_text(a.title) for a in assessments],
     ]
     rows: list[list[str]] = [header]
 
@@ -163,8 +180,8 @@ async def build_course_table(
         avg = compute_weighted_average(assessments, student_grades)
 
         row = [
-            user.email,
-            user.full_name,
+            neutralize_formula_text(user.email),
+            neutralize_formula_text(user.full_name),
             _format_score_cell(att.frequency_pct),
             "Sim" if att.eligible_certificate else "Não",
             _format_score_cell(avg),

@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 from functools import lru_cache
 from typing import Any, Literal
 
@@ -7,6 +8,12 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEV_FALLBACK_SECRET = "axioma-dev-only-insecure-secret-change-in-prod-32chars"
+
+# Variáveis que as plataformas de hospedagem definem sozinhas. Se alguma existir, o
+# processo está em um ambiente publicado, mesmo que APP_ENV tenha ficado de fora.
+_MANAGED_HOST_MARKERS = ("RENDER", "RENDER_SERVICE_ID", "RAILWAY_ENVIRONMENT", "FLY_APP_NAME")
+
+MaintenanceMode = Literal["off", "read_only", "maintenance"]
 
 
 class Settings(BaseSettings):
@@ -60,6 +67,27 @@ class Settings(BaseSettings):
     # fica desligada. Usa a mesma conta de serviço da sincronização com o Sheets.
     team_form_id: str | None = None
 
+    # --- Segurança (docs/seguranca/auditoria.md) ---
+    # Quantos proxies confiáveis existem na frente da API. 0 = usar o IP da conexão.
+    trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
+    # Chaves de API (axm_): limite de chamadas por chave e detecção de anomalia.
+    api_key_rate_limit_per_minute: int = Field(default=120, ge=0)
+    api_key_dormant_days: int = Field(default=30, ge=1)
+    api_key_max_tracked_origins: int = Field(default=50, ge=1)
+    api_key_anomaly_action: Literal["alert", "revoke"] = "alert"
+    # Login local: falhas toleradas por par (e-mail, IP) antes de responder 429. O limite
+    # só por IP fica desligado (0) até TRUSTED_PROXY_HOPS estar correto: sem ele, todos os
+    # usuários aparecem com o IP do proxy e um ataque bloquearia o login de todo mundo.
+    login_max_failures: int = Field(default=10, ge=0)
+    login_ip_max_failures: int = Field(default=0, ge=0)
+    login_failure_window_minutes: int = Field(default=15, ge=1)
+    password_reset_max_requests: int = Field(default=5, ge=0)
+    # Modo de emergência definido por variável de ambiente (soma-se ao do banco).
+    maintenance_mode: MaintenanceMode = "off"
+    security_state_cache_seconds: float = Field(default=5.0, ge=0)
+    # Swagger/ReDoc/OpenAPI: ligados em development, desligados fora dele por padrão.
+    enable_api_docs: bool | None = None
+
     @field_validator("database_url", mode="before")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:
@@ -79,7 +107,18 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "JWT_SECRET_KEY precisa ter ao menos 32 caracteres fora de development."
                 )
+        elif self.running_on_managed_host and self.jwt_secret_key == _DEV_FALLBACK_SECRET:
+            # APP_ENV ausente em um serviço publicado cairia em development com o
+            # segredo público deste repositório: qualquer pessoa forjaria sessões.
+            raise ValueError(
+                "JWT_SECRET_KEY de desenvolvimento não pode ser usada em ambiente "
+                "hospedado. Defina APP_ENV=production e um JWT_SECRET_KEY próprio."
+            )
         return self
+
+    @property
+    def running_on_managed_host(self) -> bool:
+        return any(os.environ.get(marker) for marker in _MANAGED_HOST_MARKERS)
 
     @property
     def cors_origins(self) -> list[str]:
@@ -99,7 +138,18 @@ class Settings(BaseSettings):
 
     @property
     def dev_bypass_enabled(self) -> bool:
-        return self.app_env == "development" and self.dev_auth_bypass
+        """Login de desenvolvimento: só em development e nunca em ambiente hospedado."""
+        return (
+            self.app_env == "development"
+            and self.dev_auth_bypass
+            and not self.running_on_managed_host
+        )
+
+    @property
+    def api_docs_enabled(self) -> bool:
+        if self.enable_api_docs is not None:
+            return self.enable_api_docs
+        return self.app_env == "development"
 
     @property
     def google_oauth_enabled(self) -> bool:

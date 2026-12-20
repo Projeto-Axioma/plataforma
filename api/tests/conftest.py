@@ -73,3 +73,11 @@ async def client(
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as async_client:
         yield async_client
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limiters() -> None:
+    """Os limitadores vivem na memória do processo; cada teste começa do zero."""
+    from app.core.rate_limit import reset_all_limiters
+
+    reset_all_limiters()

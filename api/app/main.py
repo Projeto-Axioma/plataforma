@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1 import health
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
+from app.core.emergency import apply_security_headers, enforce_maintenance_mode
 from app.db.session import AsyncSessionLocal
 from app.services.audit import reset_audit_channel, restore_audit_channel
 from app.services.seed import ensure_initial_data
@@ -29,14 +30,30 @@ async def lifespan(_app: FastAPI):
 def create_app(settings_override: Settings | None = None) -> FastAPI:
     settings = settings_override or get_settings()
 
+    # Swagger, ReDoc e o esquema OpenAPI só ficam expostos em development (ou com
+    # ENABLE_API_DOCS=true): em produção eles seriam servidos na origem do site pelo
+    # proxy /api/backend e entregariam o mapa completo da API a qualquer visitante.
+    docs_enabled = settings.api_docs_enabled
     application = FastAPI(
         title=settings.app_name,
         version="0.1.0",
         lifespan=lifespan,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
     )
 
     if settings_override is not None:
         application.dependency_overrides[get_settings] = lambda: settings_override
+
+    # Ordem dos middlewares: o último registrado é o mais externo. O modo de emergência
+    # fica por dentro do CORS, para que a resposta 503 também leve os cabeçalhos CORS.
+    @application.middleware("http")
+    async def _emergency_mode(request: Request, call_next):
+        blocked = await enforce_maintenance_mode(request, settings)
+        if blocked is not None:
+            return blocked
+        return await call_next(request)
 
     application.add_middleware(
         CORSMiddleware,
@@ -54,6 +71,12 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         finally:
             restore_audit_channel(token)
 
+    @application.middleware("http")
+    async def _security_headers(request: Request, call_next):
+        response = await call_next(request)
+        apply_security_headers(request, response, settings)
+        return response
+
     application.include_router(health.router)
     application.include_router(api_router)
 
@@ -61,11 +84,13 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     async def root(
         active_settings: Annotated[Settings, Depends(get_settings)],
     ) -> dict[str, str]:
-        return {
+        info = {
             "service": active_settings.app_name,
             "env": active_settings.app_env,
-            "docs": "/docs",
         }
+        if active_settings.api_docs_enabled:
+            info["docs"] = "/docs"
+        return info
 
     return application
 

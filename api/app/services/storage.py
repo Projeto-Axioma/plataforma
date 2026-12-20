@@ -36,6 +36,31 @@ def sanitize_filename(raw_name: str | None) -> str:
     return cleaned[:_MAX_ORIGINAL_NAME_LEN]
 
 
+_ACCEPTED_SUFFIXES_BY_MIME: dict[str, frozenset[str]] = {
+    "application/pdf": frozenset({".pdf"}),
+    "image/png": frozenset({".png"}),
+    "image/jpeg": frozenset({".jpg", ".jpeg"}),
+}
+
+
+def download_filename(original_filename: str | None, content_type: str) -> str:
+    """Nome oferecido no download, sempre com a extensão do tipo real do arquivo.
+
+    O tipo é detectado pelo conteúdo no envio, mas o nome original vem do usuário: um
+    arquivo `RG.html` que começa com `%PDF-` seria baixado pela equipe como `.html`.
+    Aqui a extensão do nome é trocada pela do tipo detectado.
+    """
+    safe_name = sanitize_filename(original_filename)
+    accepted = _ACCEPTED_SUFFIXES_BY_MIME.get(content_type)
+    if accepted is None:
+        return "documento"
+    suffix = Path(safe_name).suffix.lower()
+    if suffix in accepted:
+        return safe_name
+    stem = Path(safe_name).stem.strip(". ") or "documento"
+    return f"{stem}{_EXTENSION_BY_MIME[content_type]}"
+
+
 def _enrollments_dir(settings: Settings) -> Path:
     root = Path(settings.upload_dir).resolve()
     target = (root / "enrollments").resolve()

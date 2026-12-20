@@ -1,25 +1,27 @@
 import logging
 from datetime import timedelta
 from urllib.parse import urlencode
-from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
     AppSettings,
     CurrentUser,
     DbSession,
     extract_bearer_or_cookie_token,
+    resolve_session_user,
 )
+from app.core.client_info import get_client_ip
 from app.core.config import Settings
+from app.core.rate_limit import login_failure_limiter, password_reset_limiter
 from app.core.security import (
     create_access_token,
     create_oauth_exchange_ticket,
     create_oauth_state,
-    decode_access_token,
     decode_oauth_exchange_ticket,
     ensure_utc,
     generate_reset_token,
@@ -44,6 +46,7 @@ from app.schemas.auth import (
     UserPublic,
 )
 from app.services.audit import record_audit
+from app.services.incident import get_session_epoch
 from app.services.seed import DEV_SEED_ACCOUNTS, seed_dev_users
 
 logger = logging.getLogger("axioma.auth")
@@ -64,6 +67,36 @@ def _set_session_cookie(response: Response, token: str, settings: Settings) -> N
         max_age=settings.jwt_expire_minutes * 60,
         secure=settings.effective_cookie_secure,
         samesite=settings.effective_cookie_samesite,
+    )
+
+
+async def _issue_session(
+    response: Response,
+    user: User,
+    db: AsyncSession,
+    settings: Settings,
+) -> None:
+    """Emite o JWT já com a versão de sessão do usuário e a época global vigentes."""
+    token = create_access_token(
+        user.id,
+        user.role,
+        settings,
+        session_version=user.session_version,
+        session_epoch=await get_session_epoch(db),
+    )
+    _set_session_cookie(response, token, settings)
+
+
+# Hash Argon2 de uma senha descartável: quando o e-mail não existe, a verificação é
+# feita contra ele para que a resposta leve o mesmo tempo de um e-mail cadastrado.
+_DUMMY_PASSWORD_HASH = hash_password("axioma-senha-inexistente-para-tempo-constante")
+
+
+def _too_many_attempts(retry_after_seconds: int) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail="Muitas tentativas. Aguarde alguns minutos e tente novamente.",
+        headers={"Retry-After": str(max(1, retry_after_seconds))},
     )
 
 
@@ -158,14 +191,14 @@ async def register(
     await db.commit()
     await db.refresh(user)
 
-    token = create_access_token(user.id, user.role, settings)
-    _set_session_cookie(response, token, settings)
+    await _issue_session(response, user, db, settings)
     return AuthSessionResponse(user=UserPublic.model_validate(user))
 
 
 @router.post("/login", response_model=AuthSessionResponse)
 async def login(
     payload: LoginRequest,
+    request: Request,
     response: Response,
     db: DbSession,
     settings: AppSettings,
@@ -179,10 +212,37 @@ async def login(
             ),
         )
 
+    # Limite de tentativas: por par (e-mail, IP) e, se configurado, por IP.
+    client_ip = get_client_ip(request, settings)
+    window_seconds = settings.login_failure_window_minutes * 60
+    pair_key = f"login:{payload.email}:{client_ip}"
+    ip_key = f"login-ip:{client_ip}"
+    for limiter_key, limit in (
+        (pair_key, settings.login_max_failures),
+        (ip_key, settings.login_ip_max_failures),
+    ):
+        state = login_failure_limiter.peek(
+            limiter_key, limit=limit, window_seconds=window_seconds
+        )
+        if not state.allowed:
+            raise _too_many_attempts(state.retry_after_seconds)
+
     result = await db.execute(select(User).where(User.email == payload.email))
     user = result.scalar_one_or_none()
 
-    if user is None or user.password_hash is None:
+    # A senha é sempre verificada (contra um hash descartável se a conta não existir
+    # ou não tiver senha), e o estado da conta só é revelado a quem acertou a senha.
+    password_hash = (
+        user.password_hash if user is not None and user.password_hash else _DUMMY_PASSWORD_HASH
+    )
+    password_ok = verify_password(payload.password, password_hash)
+    if user is None or user.password_hash is None or not password_ok:
+        login_failure_limiter.hit(
+            pair_key, limit=settings.login_max_failures, window_seconds=window_seconds
+        )
+        login_failure_limiter.hit(
+            ip_key, limit=settings.login_ip_max_failures, window_seconds=window_seconds
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="E-mail ou senha inválidos.",
@@ -194,11 +254,7 @@ async def login(
             detail="Conta desativada.",
         )
 
-    if not verify_password(payload.password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="E-mail ou senha inválidos.",
-        )
+    login_failure_limiter.reset(pair_key)
 
     await record_audit(
         db,
@@ -209,8 +265,7 @@ async def login(
     )
     await db.commit()
 
-    token = create_access_token(user.id, user.role, settings)
-    _set_session_cookie(response, token, settings)
+    await _issue_session(response, user, db, settings)
     return AuthSessionResponse(user=UserPublic.model_validate(user))
 
 
@@ -238,18 +293,8 @@ async def session_status(
     if not token:
         return SessionStatusResponse(authenticated=False, user=None)
 
-    payload = decode_access_token(token, settings)
-    if not payload:
-        return SessionStatusResponse(authenticated=False, user=None)
-
-    try:
-        user_id = UUID(str(payload["sub"]))
-    except ValueError:
-        return SessionStatusResponse(authenticated=False, user=None)
-
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if user is None or not user.is_active:
+    user, _status_code, _detail = await resolve_session_user(db, token, settings)
+    if user is None:
         return SessionStatusResponse(authenticated=False, user=None)
 
     return SessionStatusResponse(
@@ -261,6 +306,7 @@ async def session_status(
 @router.post("/password-reset/request", response_model=PasswordResetRequestResponse)
 async def request_password_reset(
     payload: PasswordResetRequest,
+    request: Request,
     db: DbSession,
     settings: AppSettings,
 ) -> PasswordResetRequestResponse:
@@ -272,6 +318,14 @@ async def request_password_reset(
                 "são autenticadas pelo Google e não usam recuperação de senha local."
             ),
         )
+
+    reset_state = password_reset_limiter.hit(
+        f"reset:{payload.email}:{get_client_ip(request, settings)}",
+        limit=settings.password_reset_max_requests,
+        window_seconds=settings.login_failure_window_minutes * 60,
+    )
+    if not reset_state.allowed:
+        raise _too_many_attempts(reset_state.retry_after_seconds)
 
     result = await db.execute(select(User).where(User.email == payload.email))
     user = result.scalar_one_or_none()
@@ -345,6 +399,8 @@ async def confirm_password_reset(
         )
 
     user.password_hash = hash_password(payload.new_password)
+    # Trocar a senha encerra as sessões já abertas (por exemplo, a de quem a roubou).
+    user.session_version = user.session_version + 1
     reset_entry.used_at = now
     await record_audit(
         db,
@@ -388,8 +444,7 @@ async def dev_login(
     )
     await db.commit()
 
-    token = create_access_token(user.id, user.role, settings)
-    _set_session_cookie(response, token, settings)
+    await _issue_session(response, user, db, settings)
     return AuthSessionResponse(user=UserPublic.model_validate(user))
 
 
@@ -555,11 +610,10 @@ async def google_oauth_exchange(
             headers={"Cache-Control": "no-store"},
         )
 
-    session_jwt = create_access_token(user.id, user.role, settings)
     redirect = RedirectResponse(
         url=f"{base_frontend}/painel",
         status_code=status.HTTP_302_FOUND,
         headers={"Cache-Control": "no-store"},
     )
-    _set_session_cookie(redirect, session_jwt, settings)
+    await _issue_session(redirect, user, db, settings)
     return redirect

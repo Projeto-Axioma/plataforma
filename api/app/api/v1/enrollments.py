@@ -33,6 +33,7 @@ from app.services.selection_helpers import (
 )
 from app.services.storage import (
     delete_enrollment_file,
+    download_filename,
     resolve_enrollment_file,
     save_enrollment_file,
 )
@@ -199,7 +200,7 @@ async def download_enrollment_document(
     return FileResponse(
         path=file_path,
         media_type=document.content_type,
-        filename=document.original_filename,
+        filename=download_filename(document.original_filename, document.content_type),
         headers={
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "private, no-store",
