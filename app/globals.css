@@ -416,3 +416,32 @@ section[id] {
     flex: 0 0 calc((100% - (var(--k, 3) - 1) * 1.5rem) / var(--k, 3));
   }
 }
+
+/*
+ * Friso (components/Friso.tsx): quando a fileira entra na tela, as peças sobem
+ * 14 px e aparecem, uma a cada 60 ms. Fica fora do `no-preference` de
+ * propósito: com movimento reduzido o deslocamento some, mas o fade continua.
+ */
+.friso-peca {
+  opacity: 0;
+  transform: translateY(14px);
+}
+
+.friso[data-visivel] .friso-peca {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.5s var(--ease-assenta),
+    transform 0.5s var(--ease-assenta);
+  transition-delay: calc(var(--i, 0) * 60ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .friso-peca {
+    transform: none;
+  }
+
+  .friso[data-visivel] .friso-peca {
+    transition-property: opacity;
+  }
+}
