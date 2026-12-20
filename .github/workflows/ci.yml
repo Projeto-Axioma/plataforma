@@ -13,6 +13,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  secret-scan:
+    name: Segredos (chaves axm_ e padrões comuns)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout (histórico completo)
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # Só biblioteca padrão do Python: nada é instalado neste job. Se a variável
+      # AXIOMA_API_URL existir (Settings > Secrets and variables > Actions > Variables),
+      # cada chave axm_ encontrada é revogada na hora pela rota /api-keys/report-leak.
+      - name: Varredura de segredos
+        env:
+          AXIOMA_API_URL: ${{ vars.AXIOMA_API_URL }}
+        run: python3 scripts/scan_segredos.py --historico --revogar-em "$AXIOMA_API_URL"
+
   web-check:
     name: Web (Typecheck, Lint & Build)
     runs-on: ubuntu-latest
