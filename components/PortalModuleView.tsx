@@ -76,7 +76,9 @@ export default function PortalModuleView({ secao }: PortalModuleViewProps) {
     );
   }
 
-  const moduleSpec = PORTAL_MODULES[secao];
+  const moduleSpec = Object.hasOwn(PORTAL_MODULES, secao)
+    ? PORTAL_MODULES[secao]
+    : undefined;
 
   if (!moduleSpec) {
     return (
