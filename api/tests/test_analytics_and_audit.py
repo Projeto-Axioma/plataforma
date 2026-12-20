@@ -294,7 +294,7 @@ async def test_dashboard_metrics_u_shape_zero_pii_and_csv_audit(
 
         # Attendance matrix:
         # student0: 4/4 (100%), student1: 4/4 (100%),
-        # student2: P,P,J,F (66,7% pela regra P/(P+F)), student3: J,F,F,F (0%, alerta)
+        # student2: 3/4 (75%), student3: 1/4 (25%, alerta)
         matrix = [
             [
                 AttendanceStatus.PRESENTE,
@@ -477,12 +477,9 @@ async def test_dashboard_metrics_u_shape_zero_pii_and_csv_audit(
     assert kpis["total_convoked"] == 5  # 4 matriculados + 1 convocado
     assert kpis["total_enrolled"] == 4
     assert kpis["total_dropouts_explicit"] == 1
-    # Regulamento 4.2: P/(P+F), sem as justificadas. Alunos: 100%, 100%, 66,7% (P,P,J,F)
-    # e 0% (J,F,F,F): só os dois primeiros alcançam 75%.
-    assert kpis["eligible_certificate_count"] == 2
+    assert kpis["eligible_certificate_count"] == 3  # 100%, 100%, 75%
     assert kpis["dropout_alert_count"] == 1  # 25%
-    # Taxa agregada também sem justificadas: presenças 4+4+2+0 = 10, faltas 0+0+1+3 = 4.
-    assert kpis["attendance_rate_pct"] == 71.4  # 10 / 14
+    assert kpis["attendance_rate_pct"] == 75.0  # (4+4+3+1) / 16 = 75%
     assert kpis["total_extension_hours"] == 10.5
     assert kpis["tasks_completed"] == 1
     assert kpis["tasks_open"] == 2
@@ -507,7 +504,7 @@ async def test_dashboard_metrics_u_shape_zero_pii_and_csv_audit(
     attendance = payload["attendance"]
     assert attendance["threshold_pct"] == 75.0
     assert attendance["sessions_held"] == 4
-    assert attendance["eligible_count"] == 2
+    assert attendance["eligible_count"] == 3
     assert attendance["dropout_alert_count"] == 1
     assert [pt["attendance_pct"] for pt in attendance["by_session"]] == [
         100.0,
@@ -522,7 +519,7 @@ async def test_dashboard_metrics_u_shape_zero_pii_and_csv_audit(
         "inscritos": 6,
         "convocados": 5,
         "matriculados": 4,
-        "frequencia_minima": 2,
+        "frequencia_minima": 3,
     }
     entry_map = {s["key"]: s["count"] for s in payload["funnel"]["entry_type"]}
     assert entry_map == {"ingressante": 4, "reingressante": 2}

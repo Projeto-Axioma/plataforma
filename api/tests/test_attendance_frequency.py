@@ -1,6 +1,8 @@
-"""Fórmula de frequência do Regulamento 2027/1, seção 4.2: P / (P + F).
+"""Fórmula de frequência do Regulamento 2027/1 (v1.1), seção 4.2.
 
-As faltas justificadas não são computadas: não contam como presença nem como falta.
+A falta justificada não conta como falta: entra no cálculo como presença,
+(P + J) / total de aulas. É a leitura mais favorável ao aluno, por decisão da
+coordenação (20/12/2026), para não prejudicar quem justificou ausências.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -39,16 +41,16 @@ def _summary(statuses: list[AttendanceStatus | None]):
     ("statuses", "expected_pct", "eligible"),
     [
         ([P, P, P, F], 75.0, True),
-        ([P, J, F, F], 33.3, False),  # (P+J)/(P+J+F) daria 50.0
-        ([P, J, J, J], 100.0, True),  # (P+J)/total daria o mesmo, mas J não entra na conta
-        ([P, P, P, F, J, J, J, J], 75.0, True),  # justificadas não mudam o resultado
-        ([P, F, J, J, J, J], 50.0, False),
-        ([J, J, J], 100.0, True),  # nenhuma sessão computável: 100%
-        ([], 100.0, True),
+        ([P, J, F, F], 50.0, False),
+        ([P, J, J, J], 100.0, True),
+        ([P, P, P, F, J, J, J, J], 87.5, True),
+        ([P, F, J, J, J, J], 83.3, True),
+        ([J, J, J], 100.0, True),
+        ([], 100.0, True),  # nenhuma aula: 100%
         ([None, P], 50.0, False),  # aula encerrada sem registro conta como falta
     ],
 )
-def test_frequency_ignores_justified_absences(statuses, expected_pct, eligible):
+def test_frequency_counts_justified_absences_in_favor_of_student(statuses, expected_pct, eligible):
     summary = _summary(statuses)
     assert summary.frequency_pct == expected_pct
     assert summary.eligible_certificate is eligible
@@ -57,7 +59,8 @@ def test_frequency_ignores_justified_absences(statuses, expected_pct, eligible):
 def test_justified_absence_does_not_lower_frequency():
     without = _summary([P, P, P, F])
     with_justified = _summary([P, J, P, P, F])
-    assert with_justified.frequency_pct == without.frequency_pct == 75.0
+    assert without.frequency_pct == 75.0
+    assert with_justified.frequency_pct == 80.0  # (3 + 1) / 5: a justificada ajuda, não atrapalha
     assert with_justified.justified_count == 1
 
 

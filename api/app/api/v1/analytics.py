@@ -398,9 +398,8 @@ async def _compute_dashboard_analytics(
             if att.dropout_alert:
                 dropout_alert_count += 1
                 c_dropout_alert += 1
-            # Regulamento 4.2: faltas justificadas não entram no cálculo.
-            c_att_num += att.present_count
-            c_att_den += att.present_count + att.absent_count
+            c_att_num += att.present_count + att.justified_count
+            c_att_den += att.total_sessions
 
             s_grades = grades_by_course_student.get((course.id, app.user_id), {})
             avg = compute_weighted_average(c_assessments, s_grades)
