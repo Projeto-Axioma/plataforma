@@ -63,7 +63,7 @@ export const HISTORIA_MARCOS: HistoriaMarco[] = [
     quando: "Dezembro de 2026",
     titulo: "Uma plataforma própria",
     texto:
-      "O site passa a reunir inscrição e prova on-line, matrícula, presença por QR Code e área do aluno com notas e materiais, para a seleção e as turmas do próximo ciclo.",
+      "Uma plataforma própria está sendo preparada para reunir inscrição e prova on-line, matrícula, presença por QR Code e área do aluno com notas e materiais, já para a seleção e as turmas do próximo ciclo.",
     accent: "fisica",
   },
   {
@@ -117,7 +117,7 @@ export const HISTORIA_CONQUISTAS: string[] = [
   "Aulas presenciais aos sábados no IMPA Tech, sem custo para os estudantes, com cursos como Análise e Probabilidade.",
   "Materiais autorais, como notas de aula e listas de exercícios, escritos pela equipe.",
   "Apresentações finais dos alunos dos minicursos e entrega de certificados ao fim de cada ciclo.",
-  "Uma plataforma própria para inscrição, matrícula, presença e acompanhamento das turmas.",
+  "Uma plataforma própria, em preparação, para inscrição, matrícula, presença e acompanhamento das turmas.",
 ];
 
 export const HISTORIA_FECHAMENTO =
