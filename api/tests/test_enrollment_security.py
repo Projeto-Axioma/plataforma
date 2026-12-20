@@ -4,6 +4,7 @@ Cobre os achados AUZ-01, AUZ-08, UPL-01 e UPL-02 (complementos) e EXM-06 (envio 
 documentos) da auditoria de segurança.
 """
 
+import base64
 import io
 import json
 import zlib
@@ -390,6 +391,186 @@ async def test_simple_pdfs_still_upload(client: AsyncClient, test_settings: Sett
         assert resp.json()["content_type"] == "application/pdf"
         assert resp.json()["size_bytes"] == len(content)  # PDF é guardado como veio
     assert len(_stored_files(test_settings)) == 3
+
+
+# --- Revisão externa: brechas da varredura de PDF ---------------------------------
+
+
+def _object_stream(raw: bytes, dictionary: bytes) -> bytes:
+    """Fluxo de objetos com o dicionário dado e os dados como vieram (sem comprimir)."""
+    return (
+        b"%PDF-1.5\n4 0 obj\n<< /Type /ObjStm /N 1 /First 4 "
+        + dictionary
+        + b" /Length "
+        + str(len(raw)).encode()
+        + b" >>\nstream\n"
+        + raw
+        + b"\nendstream\nendobj\n%%EOF\n"
+    )
+
+
+_HIDDEN_LAUNCH = b"5 0 << /S /Launch /F (calc.exe) >>"
+# Dados que a varredura não lê (LZW, por exemplo): nada de nome legível.
+_UNREADABLE = b"\x80\x0b\x60\x50\x22\x0c\x0c\x85\x01"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        # NUL é espaço em PDF: separa os nomes como um espaço comum.
+        _pdf(b"/OpenAction\x00<< /S /JavaScript\x00/JS (app.alert(1)) >>"),
+        _pdf_with_stream(b"<< /S /Launch\x00/F (calc.exe) >>", b"/Type /ObjStm "),
+        # Ações automáticas e formulários ativos que não usam /JavaScript nem /OpenAction.
+        _pdf(b"/AA << /O << /S /URI /URI (https://exemplo.org) >> >>"),
+        _pdf(b"/AA 12 0 R"),
+        _pdf(b"/AcroForm << /XFA 9 0 R >>"),
+        _pdf(b"/AcroForm << /XFA [ (template) 9 0 R ] >>"),
+        _pdf(b"/A << /S /GoToR /F (\\\\\\\\servidor\\\\pasta\\\\a.pdf) >>"),
+        _pdf(b"/A << /S /GoToE /T << /R /C >> >>"),
+        _pdf(b"/A << /S /SubmitForm /F (https://exemplo.org) >>"),
+        _pdf(b"/A << /S /ImportData /F (dados.fdf) >>"),
+        _pdf(b"/A << /S /Rendition /JS (app.alert(1)) >>"),
+        _pdf(b"/A << /JS (this.print()) >>"),
+        _pdf(b"/A << /JS <6170702E616C657274283129> >>"),
+        _pdf(b"/A << /JS 7 0 R >>"),
+        # Os mesmos nomes dentro de objetos comprimidos e com escape.
+        _pdf_with_stream(b"<< /AA << /O 3 0 R >> >>", b"/Type /ObjStm "),
+        _pdf_with_stream(b"<< /A#41 << /O 3 0 R >> >>", b"/Type /ObjStm "),
+        _pdf_with_stream(b"<< /S /Submit#46orm >>", b"/Type /ObjStm "),
+    ],
+    ids=[
+        "nul-no-texto",
+        "nul-comprimido",
+        "aa-dicionario",
+        "aa-referencia",
+        "xfa-referencia",
+        "xfa-lista",
+        "gotor",
+        "gotoe",
+        "submitform",
+        "importdata",
+        "rendition",
+        "js-texto",
+        "js-hexadecimal",
+        "js-referencia",
+        "aa-comprimido",
+        "aa-comprimido-escape",
+        "submitform-escape",
+    ],
+)
+def test_pdf_scan_catches_bypasses_from_external_review(content: bytes) -> None:
+    assert find_unsafe_pdf_feature(content) == "active"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        _object_stream(_HIDDEN_LAUNCH.hex().encode() + b">", b"/Filter /ASCIIHexDecode"),
+        _object_stream(_HIDDEN_LAUNCH.hex().encode() + b">", b"/Filter /AHx"),
+        _object_stream(
+            base64.a85encode(zlib.compress(_HIDDEN_LAUNCH)) + b"~>",
+            b"/Filter [/ASCII85Decode /FlateDecode]",
+        ),
+        _object_stream(
+            zlib.compress(_HIDDEN_LAUNCH.hex().encode()),
+            b"/Filter [/FlateDecode /ASCIIHexDecode]",
+        ),
+        _object_stream(_UNREADABLE, b"/Filter /LZWDecode"),
+        _object_stream(_UNREADABLE, b"/Filter /RunLengthDecode"),
+        _object_stream(
+            zlib.compress(zlib.compress(_HIDDEN_LAUNCH)),
+            b"/Filter [/FlateDecode /FlateDecode]",
+        ),
+        _object_stream(
+            zlib.compress(_HIDDEN_LAUNCH),
+            b"/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 4 >>",
+        ),
+        _object_stream(zlib.compress(_HIDDEN_LAUNCH), b"/Filter 9 0 R"),
+        _object_stream(zlib.compress(_HIDDEN_LAUNCH), b"/Filter /FlateDecode /DecodeParms 9 0 R"),
+        # Filtro escrito com escape e cabeçalho falso de "stream" dentro de um texto.
+        _object_stream(_HIDDEN_LAUNCH.hex().encode() + b">", b"/Filter /ASCIIHex#44ecode"),
+        _object_stream(
+            _HIDDEN_LAUNCH.hex().encode() + b">", b"/X (>> stream\n) /Filter /ASCIIHexDecode"
+        ),
+        # Diz que é zlib, mas os dados não são.
+        _object_stream(_UNREADABLE, b"/Filter /FlateDecode"),
+    ],
+    ids=[
+        "ascii-hex",
+        "ascii-hex-abreviado",
+        "ascii85-e-flate",
+        "flate-e-ascii-hex",
+        "lzw",
+        "run-length",
+        "flate-duas-vezes",
+        "preditor",
+        "filtro-indireto",
+        "parametros-indiretos",
+        "filtro-com-escape",
+        "stream-falso-em-texto",
+        "flate-sem-zlib",
+    ],
+)
+def test_object_stream_the_scanner_cannot_read_is_opaque(content: bytes) -> None:
+    assert find_unsafe_pdf_feature(content) == "opaque"
+
+
+def test_pdf_scan_keeps_accepting_common_pdfs() -> None:
+    # Fluxo de objetos zlib puro e tabela de referências com preditor (PDFs comprimidos
+    # do Ghostscript, do Acrobat e de "imprimir como PDF" costumam ter os dois).
+    objects = zlib.compress(b"5 0 << /Type /Page /Parent 2 0 R /Contents 6 0 R >>")
+    xref = zlib.compress(b"\x02\x01\x00\x10\x00" * 8)
+    common = (
+        b"%PDF-1.5\n4 0 obj\n<</Filter/FlateDecode\n/Type/ObjStm\n/N 1\n/First 4/Length "
+        + str(len(objects)).encode()
+        + b">>stream\n"
+        + objects
+        + b"\nendstream\nendobj\n9 0 obj\n<< /Type /XRef /W [1 2 2] /Filter /FlateDecode "
+        b"/DecodeParms << /Columns 5 /Predictor 12 >> /Length "
+        + str(len(xref)).encode()
+        + b" >>\nstream\n"
+        + xref
+        + b"\nendstream\nendobj\nstartxref\n0\n%%EOF\n"
+    )
+    assert find_unsafe_pdf_feature(common) is None
+    # Fluxo de objetos sem compressão: os objetos já são lidos como texto.
+    assert find_unsafe_pdf_feature(_object_stream(b"5 0 << /Type /Page >>", b"")) is None
+    # Nomes curtos sem o valor que os torna perigosos não são confundidos.
+    assert find_unsafe_pdf_feature(_pdf(b"/AAB << >> /JS (1) /XFA (x) /JSON 1")) is None
+    assert find_unsafe_pdf_feature(_pdf(b"/BaseFont /AAAAAB+Arial /AA#20 << >>")) is None
+    # Imagem comprimida com bytes que imitam os nomes curtos sem o valor certo.
+    image = b"\x10/AA\x05/JS\xff(\x01/XFA\x80" * 20_000
+    assert find_unsafe_pdf_feature(_pdf_with_stream(image)) is None
+
+
+def test_pdf_scan_overlap_covers_long_escaped_names_and_spaced_values() -> None:
+    chunk = storage_module._PDF_SCAN_CHUNK_BYTES
+    # `/EmbeddedFiles` só com escapes ocupa 40 bytes: cortado a 35 do fim do pedaço.
+    escaped = b"/#45#6d#62#65#64#64#65#64#46#69#6c#65#73"
+    assert len(escaped) == 40
+    crossing = b"A" * (chunk - 35) + escaped + b" 7 0 R"
+    assert find_unsafe_pdf_feature(_pdf_with_stream(crossing)) == "active"
+
+    # Nome curto no fim de um pedaço e o valor depois de muitos espaços, no seguinte.
+    spaced = b"A" * (chunk - 10) + b"/AA" + b" " * 5000 + b"<< /O 3 0 R >>"
+    assert find_unsafe_pdf_feature(_pdf_with_stream(spaced)) == "active"
+    spaced_ref = b"A" * (chunk - 10) + b"/AA" + b"\x00" * 3000 + b"12" + b" " * 3000 + b"0 R"
+    assert find_unsafe_pdf_feature(_pdf_with_stream(spaced_ref)) == "active"
+
+
+def test_pdf_scan_budget_is_smaller_and_still_fits_scanned_pages() -> None:
+    budget = storage_module._PDF_SCAN_BUDGET_BYTES
+    assert budget <= 128 * 1024 * 1024
+    # Quatro páginas A4 digitalizadas a 300 dpi, em cores, impressas em PDF: passam.
+    page = 2480 * 3508 * 3
+    pages = b"".join(
+        _pdf_with_stream(b"\xfa" * page).split(b"\n", 1)[1].rsplit(b"%%EOF", 1)[0]
+        for _ in range(4)
+    )
+    assert find_unsafe_pdf_feature(b"%PDF-1.5\n" + pages + b"%%EOF\n") is None
+    # Um fluxo que passa do orçamento é recusado sem ajustar nada.
+    bomb = _pdf_with_stream(b"\x00" * (budget + 1024 * 1024))
+    assert find_unsafe_pdf_feature(bomb) == "opaque"
 
 
 # ----------------------------------------------------------------------------
