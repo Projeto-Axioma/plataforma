@@ -13,6 +13,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.deps import AppSettings, CurrentUser, DbSession, require_roles
 from app.core.config import Settings
+from app.core.rate_limit import SlidingWindowLimiter
 from app.models.base import utc_now
 from app.models.selection import (
     Application,
@@ -57,6 +58,15 @@ EnrollmentReviewers = Annotated[
 _UPLOAD_MAX_FILES = 1
 _UPLOAD_MAX_FIELDS = 2
 _UPLOAD_MAX_FIELD_BYTES = 1024
+
+# Limite por conta para `POST /enrollments/me/documents`. Conferir um PDF ou regravar uma
+# imagem gasta processador; três documentos com algumas trocas cabem com folga.
+DOCUMENT_UPLOAD_LIMIT = 12
+DOCUMENT_UPLOAD_WINDOW_SECONDS = 10 * 60
+document_upload_limiter = SlidingWindowLimiter()
+
+# Só quem foi convocado (ou já está matriculado) envia documentos.
+_UPLOAD_STATUSES = (ApplicationStatus.CONVOCADO, ApplicationStatus.MATRICULADO)
 
 # Fila de matrículas: o que cabe em uma resposta.
 _QUEUE_MAX_LIMIT = 200
@@ -104,6 +114,31 @@ class ReviewerEnrollmentsListResponse(StrictSchema):
     items: list[ReviewerEnrollmentItemResponse]
 
 
+async def _enforce_upload_rate_limit(current_user: CurrentUser) -> User:
+    decision = document_upload_limiter.hit(
+        f"document-upload:{current_user.id}",
+        limit=DOCUMENT_UPLOAD_LIMIT,
+        window_seconds=DOCUMENT_UPLOAD_WINDOW_SECONDS,
+    )
+    if not decision.allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Muitos envios de documentos. Aguarde alguns minutos e tente novamente.",
+            headers={"Retry-After": str(max(1, decision.retry_after_seconds))},
+        )
+    return current_user
+
+
+RateLimitedUploader = Annotated[User, Depends(_enforce_upload_rate_limit)]
+
+
+def _forbid_upload_outside_convocation() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="O envio de documentos é liberado apenas após a convocação.",
+    )
+
+
 @router.get("/enrollments/me", response_model=EnrollmentMeResponse)
 async def get_my_enrollment(
     db: DbSession,
@@ -133,7 +168,9 @@ async def get_my_enrollment(
     docs = list(docs_res.scalars().all())
 
     return EnrollmentMeResponse(
-        application=serialize_application(application, courses_by_id),
+        application=serialize_application(
+            application, courses_by_id, reveal_results=edition.results_published
+        ),
         required_doc_types=REQUIRED_ENROLLMENT_DOC_TYPES,
         documents=[EnrollmentDocumentResponse.model_validate(d) for d in docs],
     )
@@ -220,7 +257,7 @@ def _ensure_can_replace(
 async def upload_my_enrollment_document(
     request: Request,
     db: DbSession,
-    current_user: CurrentUser,
+    current_user: RateLimitedUploader,
     settings: AppSettings,
 ) -> EnrollmentDocumentResponse:
     edition = await get_current_edition(db)
@@ -237,14 +274,8 @@ async def upload_my_enrollment_document(
             detail="Inscrição não encontrada nesta edição.",
         )
 
-    if application.status not in (
-        ApplicationStatus.CONVOCADO,
-        ApplicationStatus.MATRICULADO,
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="O envio de documentos é liberado apenas após a convocação.",
-        )
+    if application.status not in _UPLOAD_STATUSES:
+        raise _forbid_upload_outside_convocation()
 
     doc_type, raw_bytes, filename = await _read_upload_form(request, settings)
 
@@ -267,6 +298,10 @@ async def upload_my_enrollment_document(
                 .execution_options(populate_existing=True)
             )
         ).scalar_one()
+        # O status pode ter mudado enquanto o arquivo era conferido (desistência, por
+        # exemplo): vale o que está no banco agora.
+        if application.status not in _UPLOAD_STATUSES:
+            raise _forbid_upload_outside_convocation()
         document = await _get_document(db, application.id, doc_type, lock=True)
         _ensure_can_replace(application, document)
 
@@ -522,13 +557,25 @@ async def review_enrollment_document(
     db: DbSession,
     reviewer: EnrollmentReviewers,
 ) -> EnrollmentDocumentResponse:
-    res = await db.execute(
-        select(EnrollmentDocument)
-        .where(EnrollmentDocument.id == doc_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    document = res.scalar_one_or_none()
+    application_id = (
+        await db.execute(
+            select(EnrollmentDocument.application_id).where(EnrollmentDocument.id == doc_id)
+        )
+    ).scalar_one_or_none()
+    document = None
+    if application_id is not None:
+        # Mesma ordem de travas do envio e da confirmação: inscrição, depois documento.
+        # Assim a confirmação não lê um parecer antigo enquanto este é gravado.
+        await db.execute(
+            select(Application.id).where(Application.id == application_id).with_for_update()
+        )
+        res = await db.execute(
+            select(EnrollmentDocument)
+            .where(EnrollmentDocument.id == doc_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        document = res.scalar_one_or_none()
     if document is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -592,10 +639,14 @@ async def confirm_enrollment(
             detail="Apenas inscrições convocadas podem ter matrícula confirmada.",
         )
 
+    # Os documentos também travados (depois da inscrição, como no envio e na revisão):
+    # um parecer gravado agora termina antes, e a conferência lê o estado atual.
     docs_res = await db.execute(
         select(EnrollmentDocument)
         .where(EnrollmentDocument.application_id == application.id)
         .order_by(EnrollmentDocument.doc_type.asc())
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     docs = list(docs_res.scalars().all())
     if not _is_ready_to_confirm(docs):

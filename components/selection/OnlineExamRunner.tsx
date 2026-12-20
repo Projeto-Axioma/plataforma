@@ -10,6 +10,7 @@ import {
   type EditionPublic,
   type ExamAttemptStateResponse,
 } from "@/lib/api";
+import { attemptIsFinished, visibleExamScore } from "@/lib/exam-result";
 import { formatRemainingSeconds } from "@/lib/selection-labels";
 
 interface OnlineExamRunnerProps {
@@ -20,6 +21,9 @@ interface OnlineExamRunnerProps {
 }
 
 const OPTION_KEYS = ["A", "B", "C", "D", "E"] as const;
+
+// Se a atualização no fim do tempo falhar (rede instável), tenta de novo depois disto.
+const EXPIRED_REFRESH_RETRY_MS = 5000;
 
 // Tempo restante vem da API (remaining_seconds) e é contado com
 // performance.now(), que não acompanha mudanças no relógio do aparelho.
@@ -104,9 +108,19 @@ export default function OnlineExamRunner({
           .then((updated) => {
             setState(updated);
             setTimerBase(buildTimerBase(updated));
-            onAttemptSubmitted?.();
+            if (attemptIsFinished(updated)) {
+              onAttemptSubmitted?.();
+            } else {
+              // O servidor ainda não encerrou (relógios um pouco diferentes): o novo
+              // cronômetro pede outra atualização quando zerar.
+              expiredRefreshSentRef.current = false;
+            }
           })
-          .catch(() => undefined);
+          .catch(() => {
+            window.setTimeout(() => {
+              expiredRefreshSentRef.current = false;
+            }, EXPIRED_REFRESH_RETRY_MS);
+          });
       }
     }, 1000);
 
@@ -276,25 +290,38 @@ export default function OnlineExamRunner({
   }
 
   if (attempt.status !== "em_andamento") {
+    // Antes da publicação do resultado a API não manda a nota: nada de mostrar 0.0.
+    const score = visibleExamScore(state);
     return (
       <section className="rounded-tr-[2rem] border border-computacao/35 bg-background p-6 sm:p-8">
         <p className="text-sm font-medium text-computacao">
-          Prova finalizada e corrigida
+          {score === null ? "Prova enviada" : "Prova finalizada e corrigida"}
         </p>
         <h2 className="mt-2 font-display text-2xl font-semibold text-text">
-          Desempenho registrado na Chamada {edition.code}
+          {score === null
+            ? `Respostas registradas na Chamada ${edition.code}`
+            : `Desempenho registrado na Chamada ${edition.code}`}
         </h2>
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4">
-            <p className="text-sm text-secondary">
-              Pontuação obtida
-            </p>
-            <p className="mt-1 font-display text-3xl font-semibold text-text">
-              {(attempt.score ?? 0).toFixed(1)}{" "}
-              <span className="text-base font-normal text-secondary">
-                / {(state?.max_score ?? 0).toFixed(1)}
-              </span>
-            </p>
+            {score === null ? (
+              <>
+                <p className="text-sm text-secondary">Prova enviada</p>
+                <p className="mt-1 text-sm font-semibold text-secondary">
+                  Nota divulgada com o resultado
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-secondary">Pontuação obtida</p>
+                <p className="mt-1 font-display text-3xl font-semibold text-text">
+                  {score.toFixed(1)}{" "}
+                  <span className="text-base font-normal text-secondary">
+                    / {(state?.max_score ?? 0).toFixed(1)}
+                  </span>
+                </p>
+              </>
+            )}
           </div>
           <div className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4">
             <p className="text-sm text-secondary">
@@ -316,8 +343,9 @@ export default function OnlineExamRunner({
           </div>
         </div>
         <p className="mt-4 text-sm text-text">
-          Caso alguma questão seja anulada pela coordenação, sua pontuação é
-          recalculada automaticamente. Acompanhe sua situação no cartão acima.
+          {score === null
+            ? "Sua nota e sua classificação aparecem aqui quando a coordenação publicar o resultado da seleção."
+            : "Caso alguma questão seja anulada pela coordenação, sua pontuação é recalculada automaticamente. Acompanhe sua situação no cartão acima."}
         </p>
       </section>
     );

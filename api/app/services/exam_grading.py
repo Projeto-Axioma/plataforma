@@ -104,15 +104,23 @@ async def finalize_pending_attempts(
     contam como enviadas, como a tela da prova promete. Não faz commit.
     """
     current = now or utc_now()
+    # Trava as tentativas (sempre na mesma ordem, contra impasse) antes de ler as
+    # respostas: uma resposta sendo salva termina antes, e a nota já a inclui.
     attempts_res = await db.execute(
-        select(ExamAttempt).where(
+        select(ExamAttempt)
+        .where(
             ExamAttempt.edition_id == edition.id,
             ExamAttempt.status == ExamAttemptStatus.EM_ANDAMENTO,
         )
+        .order_by(ExamAttempt.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     finalize_all = include_unexpired or not edition.exam_open
     finalized = 0
     for attempt in attempts_res.scalars().all():
+        if attempt.status != ExamAttemptStatus.EM_ANDAMENTO:
+            continue
         if finalize_all or current >= attempt_deadline(attempt.expires_at, edition):
             await grade_attempt(db, attempt)
             finalized += 1

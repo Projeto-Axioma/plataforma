@@ -16,6 +16,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    false,
     true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -208,7 +209,10 @@ class ExamQuestion(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     correct_option: Mapped[str] = mapped_column(String(1), nullable=False)
     points: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     is_annulled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    is_published: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Padrão seguro: a questão nasce rascunho, inclusive se criada fora da API.
+    is_published: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
 
 
 class ExamAttempt(UUIDPrimaryKeyMixin, TimestampMixin, Base):

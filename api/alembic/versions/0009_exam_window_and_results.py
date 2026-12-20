@@ -1,9 +1,11 @@
 """Janela absoluta da prova, publicação do resultado e reingresso conferido.
 
-Só acrescenta colunas (todas anuláveis ou com valor padrão no banco) e troca o valor
-padrão de `editions.exam_open` para falso. Nenhuma linha existente muda de valor: uma
-edição com a prova aberta continua aberta. O código anterior continua funcionando sobre
-o esquema novo, então um rollback do deploy não exige downgrade.
+Só acrescenta colunas (todas anuláveis ou com valor padrão no banco), troca o valor
+padrão de `editions.exam_open` para falso e dá a `exam_questions.is_published` o padrão
+falso no banco (antes não tinha). Nenhuma linha existente muda de valor: uma edição com a
+prova aberta continua aberta e uma questão publicada continua publicada. O código
+anterior continua funcionando sobre o esquema novo, então um rollback do deploy não
+exige downgrade.
 
 Atenção no deploy: `results_published` começa falso em todas as edições, então nota e
 classificação deixam de aparecer para o candidato até o ADM publicar o resultado.
@@ -52,6 +54,14 @@ def upgrade() -> None:
             server_default=sa.false(),
         )
 
+    with op.batch_alter_table("exam_questions") as batch_op:
+        batch_op.alter_column(
+            "is_published",
+            existing_type=sa.Boolean(),
+            existing_nullable=False,
+            server_default=sa.false(),
+        )
+
     op.add_column(
         "applications",
         sa.Column("returning_verified", sa.Boolean(), nullable=True),
@@ -60,6 +70,13 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_column("applications", "returning_verified")
+    with op.batch_alter_table("exam_questions") as batch_op:
+        batch_op.alter_column(
+            "is_published",
+            existing_type=sa.Boolean(),
+            existing_nullable=False,
+            server_default=None,
+        )
     with op.batch_alter_table("editions") as batch_op:
         batch_op.alter_column(
             "exam_open",
