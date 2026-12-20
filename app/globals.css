@@ -682,6 +682,16 @@ li {
 }
 
 @media (scripting: none) {
+  .indicador-abstracao button {
+    display: none;
+  }
+
+  .indicador-abstracao [role="tooltip"] {
+    display: block;
+    position: static;
+    width: auto;
+  }
+
   .controles-slides {
     display: none;
   }
