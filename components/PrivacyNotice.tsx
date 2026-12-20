@@ -1,5 +1,5 @@
 import Friso from "@/components/Friso";
-import Reveal from "@/components/Reveal";
+import type { ReactNode } from "react";
 import { EDITION_CONFIG } from "@/config/edition";
 
 // Aviso de privacidade em linguagem simples (LGPD, art. 14, § 6º: o aviso para
@@ -51,7 +51,7 @@ const FINALIDADES = [
   {
     titulo: "Certificado",
     texto:
-      "Emitir o certificado de participação, que depende de frequência de pelo menos 75% e, se você pedir, traz a nota média.",
+      "Conferir sua participação nas aulas para emitir o certificado e incluir a nota média se você pedir.",
   },
 ];
 
@@ -64,9 +64,40 @@ const DIREITOS = [
   "retirar a autorização de uso de imagem, quando for o caso.",
 ];
 
+const TOPICOS = {
+  quem: "Quem cuida dos seus dados",
+  dados: "Quais dados coletamos",
+  "para-que": "Para que usamos",
+  "quem-acessa": "Quem pode ver",
+  prazo: "Por quanto tempo guardamos",
+  imagem: "Fotos e vídeos",
+  direitos: "Seus direitos e como pedir",
+};
+
+function Topico({
+  id,
+  children,
+}: {
+  id: keyof typeof TOPICOS;
+  children: ReactNode;
+}) {
+  return (
+    <section>
+      <h2
+        id={`privacidade-${id}`}
+        tabIndex={-1}
+        className="border-t-2 border-secondary pt-5 font-display text-2xl font-semibold sm:text-3xl"
+      >
+        {TOPICOS[id]}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
 export default function PrivacyNotice() {
   return (
-    <section
+    <article
       aria-labelledby="titulo-privacidade"
       className="px-4 pb-16 pt-10 sm:px-6 lg:px-12 lg:pb-24 lg:pt-14"
     >
@@ -87,15 +118,28 @@ export default function PrivacyNotice() {
           Proteção de Dados (LGPD, Lei nº 13.709/2018).
         </p>
 
-        <div className="mt-12 max-w-3xl space-y-12">
-          <Reveal>
-            <section aria-labelledby="privacidade-quem">
-              <h2
-                id="privacidade-quem"
-                className="border-t-2 border-secondary pt-5 font-display text-2xl font-semibold text-text sm:text-3xl"
-              >
-                Quem cuida dos seus dados
-              </h2>
+        <div className="mt-9 grid items-start gap-10 lg:mt-12 lg:grid-cols-[minmax(0,48rem)_minmax(16rem,1fr)] lg:gap-16">
+          <nav
+            aria-label="Neste aviso"
+            className="rounded-tr-[2rem] bg-background px-5 py-4 lg:top-24 lg:col-start-2 lg:px-7 lg:py-6 lg:[@media(min-height:38rem)]:sticky"
+          >
+            <p className="font-display text-xl font-semibold">Neste aviso</p>
+            <ul className="mt-2 grid gap-x-4 sm:grid-cols-2 lg:grid-cols-1">
+              {Object.entries(TOPICOS).map(([id, titulo]) => (
+                <li key={id}>
+                  <a
+                    className="link-texto inline-flex min-h-11 items-center"
+                    href={`#privacidade-${id}`}
+                  >
+                    {titulo}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <div className="min-w-0 max-w-3xl space-y-10 lg:col-start-1 lg:row-start-1">
+            <Topico id="quem">
               <p className="mt-4 text-[1.0625rem] leading-relaxed text-text">
                 Quem decide como os dados são usados é o{" "}
                 <strong className="font-semibold">Projeto Axioma</strong>, projeto
@@ -116,17 +160,9 @@ export default function PrivacyNotice() {
                 nuvem usados pela plataforma, sob responsabilidade da coordenação
                 do projeto.
               </p>
-            </section>
-          </Reveal>
+            </Topico>
 
-          <Reveal>
-            <section aria-labelledby="privacidade-dados">
-              <h2
-                id="privacidade-dados"
-                className="border-t-2 border-secondary pt-5 font-display text-2xl font-semibold text-text sm:text-3xl"
-              >
-                Quais dados coletamos
-              </h2>
+            <Topico id="dados">
               <p className="mt-4 text-[1.0625rem] leading-relaxed text-text">
                 Pedimos só o que é necessário para cada etapa:
               </p>
@@ -145,17 +181,9 @@ export default function PrivacyNotice() {
                   </div>
                 ))}
               </dl>
-            </section>
-          </Reveal>
+            </Topico>
 
-          <Reveal>
-            <section aria-labelledby="privacidade-para-que">
-              <h2
-                id="privacidade-para-que"
-                className="border-t-2 border-secondary pt-5 font-display text-2xl font-semibold text-text sm:text-3xl"
-              >
-                Para que usamos
-              </h2>
+            <Topico id="para-que">
               <p className="mt-4 text-[1.0625rem] leading-relaxed text-text">
                 Usamos os dados só para o que o projeto precisa fazer, e para mais
                 nada:
@@ -174,17 +202,9 @@ export default function PrivacyNotice() {
               <p className="mt-4 text-[1.0625rem] leading-relaxed text-text">
                 Os dados não são usados fora do projeto.
               </p>
-            </section>
-          </Reveal>
+            </Topico>
 
-          <Reveal>
-            <section aria-labelledby="privacidade-quem-acessa">
-              <h2
-                id="privacidade-quem-acessa"
-                className="border-t-2 border-secondary pt-5 font-display text-2xl font-semibold text-text sm:text-3xl"
-              >
-                Quem pode ver
-              </h2>
+            <Topico id="quem-acessa">
               <ul className="mt-4 list-disc space-y-3 pl-5 text-[1.0625rem] leading-relaxed text-text marker:text-primary">
                 <li>
                   Só a <strong className="font-semibold">coordenação</strong> do
@@ -199,33 +219,17 @@ export default function PrivacyNotice() {
                   Não repassamos os dados a pessoas de fora da equipe do projeto.
                 </li>
               </ul>
-            </section>
-          </Reveal>
+            </Topico>
 
-          <Reveal>
-            <section aria-labelledby="privacidade-prazo">
-              <h2
-                id="privacidade-prazo"
-                className="border-t-2 border-secondary pt-5 font-display text-2xl font-semibold text-text sm:text-3xl"
-              >
-                Por quanto tempo guardamos
-              </h2>
+            <Topico id="prazo">
               <p className="mt-4 text-[1.0625rem] leading-relaxed text-text">
                 Os dados ficam guardados por{" "}
                 <strong className="font-semibold">5 anos</strong>. Depois desse
                 prazo, são apagados por completo.
               </p>
-            </section>
-          </Reveal>
+            </Topico>
 
-          <Reveal>
-            <section aria-labelledby="privacidade-imagem">
-              <h2
-                id="privacidade-imagem"
-                className="border-t-2 border-secondary pt-5 font-display text-2xl font-semibold text-text sm:text-3xl"
-              >
-                Fotos e vídeos
-              </h2>
+            <Topico id="imagem">
               <p className="mt-4 text-[1.0625rem] leading-relaxed text-text">
                 Fotos e vídeos das atividades podem ser usados na divulgação do
                 Projeto Axioma, do IMPA e do IMPA Tech, inclusive no site e nas
@@ -235,17 +239,9 @@ export default function PrivacyNotice() {
                 a qualquer momento, a retirada da sua imagem dos meios digitais do
                 projeto.
               </p>
-            </section>
-          </Reveal>
+            </Topico>
 
-          <Reveal>
-            <section aria-labelledby="privacidade-direitos">
-              <h2
-                id="privacidade-direitos"
-                className="border-t-2 border-secondary pt-5 font-display text-2xl font-semibold text-text sm:text-3xl"
-              >
-                Seus direitos e como pedir
-              </h2>
+            <Topico id="direitos">
               <p className="mt-4 text-[1.0625rem] leading-relaxed text-text">
                 A LGPD garante que você, ou o seu responsável legal se você é
                 menor de idade, pode:
@@ -280,18 +276,16 @@ export default function PrivacyNotice() {
                 </a>
                 .
               </p>
-            </section>
-          </Reveal>
+            </Topico>
 
-          <Reveal>
             <p className="border-t border-secondary/30 pt-5 text-base leading-relaxed text-text">
               Este aviso segue as seções 9 (Tratamento dos dados pessoais) e 10
               (Uso de imagem) do Regulamento do Projeto Axioma e pode ser
               atualizado quando o regulamento mudar.
             </p>
-          </Reveal>
+          </div>
         </div>
       </div>
-    </section>
+    </article>
   );
 }

@@ -5,10 +5,9 @@ export const EDITION_CONFIG: EditionConfig = {
   registrationStatus: "em_breve",
   registrationBadge: "Inscrições 2027.1 em breve",
   scheduleSummary:
-    "Encontros aos sábados, das 8h30 às 12h30 · previsão para o Ciclo 2027.1",
-  vacanciesSummary: "25 vagas em minicursos + 10 por curso longo",
+    "Horário previsto para 2027.1 aos sábados, das 8h30 às 12h30.",
   vacanciesDetail:
-    "Previsão de 25 vagas nos minicursos e 10 vagas em cada curso longo (com indicação de 1ª e 2ª opção para equilíbrio das turmas), além de vagas adicionais para reingressantes. Datas e regras definitivas serão confirmadas na Chamada 2027.1.",
+    "Estão previstas 25 vagas nos minicursos e 10 em cada curso longo, além das vagas de reingresso. A Chamada 2027.1 confirmará as datas e as regras.",
   email: "extensao@impatech.edu.br",
   impaTechUrl: "https://impatech.edu.br",
   location: {

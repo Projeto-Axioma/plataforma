@@ -58,7 +58,7 @@ export default function RootLayout({
       <body className="flex min-h-full flex-col bg-surface font-sans text-text selection:bg-alternative selection:text-text">
         <a
           href="#conteudo-principal"
-          className="botao botao-principal botao-pequeno sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60]"
+          className="botao botao-principal botao-pequeno sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:max-w-[calc(100%-2rem)] focus:px-5 focus:py-2"
         >
           Pular para o conteúdo principal
         </a>

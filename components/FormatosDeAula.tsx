@@ -1,118 +1,98 @@
 import Peca from "@/components/Peca";
 import { MINICOURSE_PERIODS } from "@/data/schedule";
 
-/**
- * Explicação visual de como funciona um sábado em cada formato de curso.
- * Só mostra durações e estrutura; os horários de início e fim não entram aqui.
- */
+const HORARIO = {
+  aula: "border-secondary bg-secondary text-white",
+  segundo: "border-primary bg-primary text-text",
+  monitoria: "border-dashed border-secondary text-text",
+};
+
+function Horario({
+  titulo,
+  detalhe,
+  tipo,
+}: {
+  titulo: string;
+  detalhe: string;
+  tipo: keyof typeof HORARIO;
+}) {
+  return (
+    <li
+      className={`flex min-h-22 min-w-0 flex-1 flex-col justify-between rounded-tr-2xl border-2 p-3 ${HORARIO[tipo]}`}
+    >
+      <span className="font-display text-lg font-semibold sm:text-xl">
+        {titulo}
+      </span>
+      <span>{detalhe}</span>
+    </li>
+  );
+}
+
 export default function FormatosDeAula() {
   return (
-    <div className="mt-10">
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        {/* Extensivos: aula + monitoria opcional, mesmo tamanho */}
-        <section
-          aria-labelledby="formato-extensivo"
-          className="painel flex flex-col p-5 sm:p-6"
-        >
-          <h3
-            id="formato-extensivo"
-            className="flex items-center gap-2.5 font-display text-2xl font-semibold text-text"
-          >
-            <a href="#cursos-longos" className="group flex items-center gap-2.5 underline-offset-4 hover:underline">
-              <Peca forma="quarto" className="peca-gira h-4 w-4 shrink-0 text-secondary" />
+    <section aria-labelledby="formatos" className="mt-7">
+      <h2 id="formatos" className="sr-only">
+        Como funcionam as aulas aos sábados
+      </h2>
+      <div className="grid gap-6 md:grid-cols-2 lg:gap-10">
+        <div className="flex flex-col">
+          <h3 className="font-display text-2xl font-semibold">
+            <a
+              href="#cursos-longos"
+              className="group inline-flex min-h-11 items-center gap-3 underline decoration-2 underline-offset-4 hover:text-secondary"
+            >
+              <Peca
+                forma="quarto"
+                className="peca-gira size-4 text-secondary"
+              />
               Cursos longos
             </a>
           </h3>
-          <p className="mt-2 text-[1.0625rem] leading-relaxed text-text">
-            Duram um ciclo. Todo sábado, aula e monitoria opcional. Os do Ciclo 2027.2 ainda não estão definidos.
+          <p className="mt-1 max-w-[54ch] text-[1.0625rem] leading-normal">
+            Você estuda um tema durante todo o ciclo. A cada sábado, tem uma
+            aula e uma monitoria opcional.
           </p>
-          <ul
-            className="mt-5 flex flex-1 gap-1.5"
-            aria-label="Um sábado de curso longo, em duas partes de mesma duração"
-          >
-            <li
-              className="flex min-h-24 flex-1 flex-col justify-between border-2 border-secondary bg-secondary p-3 text-white"
-              style={{ borderTopRightRadius: "1.25rem" }}
-            >
-              <span className="font-display text-xl font-semibold">Aula</span>
-              <span className="text-base">1h45</span>
-            </li>
-            <li
-              className="flex min-h-24 flex-1 flex-col justify-between border-2 border-dashed border-secondary bg-transparent p-3 text-text"
-              style={{ borderTopRightRadius: "1.25rem" }}
-            >
-              <span className="font-display text-xl font-semibold">
-                Monitoria
-              </span>
-              <span className="text-base">1h45, opcional</span>
-            </li>
+          <ul className="mt-4 flex gap-2" aria-label="Um sábado de curso longo">
+            <Horario tipo="aula" titulo="Aula" detalhe="1h45" />
+            <Horario
+              tipo="monitoria"
+              titulo="Monitoria"
+              detalhe="1h45, opcional"
+            />
           </ul>
-        </section>
+        </div>
 
-        {/* Minicursos: duas aulas por sábado, monitoria só de vez em quando */}
-        <section
-          aria-labelledby="formato-minicurso"
-          className="painel flex flex-col p-5 sm:p-6"
-        >
-          <h3
-            id="formato-minicurso"
-            className="flex items-center gap-2.5 font-display text-2xl font-semibold text-text"
-          >
-            <a href="#minicursos" className="group flex items-center gap-2.5 underline-offset-4 hover:underline">
-              <Peca
-                forma="semicirculo"
-                className="h-2.5 w-5 shrink-0 text-secondary"
-              />
+        <div>
+          <h3 className="font-display text-2xl font-semibold">
+            <a
+              href="#minicursos"
+              className="group inline-flex min-h-11 items-center gap-3 underline decoration-2 underline-offset-4 hover:text-secondary"
+            >
+              <Peca forma="semicirculo" className="h-3 w-6 text-secondary" />
               Minicursos
             </a>
           </h3>
-          <p className="mt-2 text-[1.0625rem] leading-relaxed text-text">
-            Cada um dura um ciclo e foi pensado para dois ciclos
-            seguidos, mas dá para fazer só um. Dois horários de aula por
-            sábado, monitoria às vezes.
+          <p className="mt-1 max-w-[54ch] text-[1.0625rem] leading-normal">
+            Você explora vários temas em sequência. São duas aulas por sábado,
+            com monitoria em alguns encontros.
           </p>
-          <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[1.0625rem]">
+          <ul className="mt-4 flex gap-2" aria-label="Um sábado de minicursos">
+            <Horario tipo="aula" titulo="Aula" detalhe="1º horário" />
+            <Horario tipo="segundo" titulo="Aula" detalhe="2º horário" />
+          </ul>
+          <div className="mt-2 flex flex-wrap gap-x-6">
             {MINICOURSE_PERIODS.map((period) => (
               <a
                 key={period.id}
                 href={`#semestre-${period.id}`}
-                className="link-texto"
+                className="link-texto inline-flex min-h-11 items-center text-[1.0625rem]"
               >
                 {period.title}
               </a>
             ))}
-          </p>
-          <div
-            role="group"
-            aria-label="Um sábado de minicursos, com dois horários de aula e monitoria ocasional"
-            className="mt-auto pt-5"
-          >
-            <ul className="flex gap-1.5">
-              <li
-                className="flex min-h-24 flex-1 flex-col justify-between border-2 border-secondary bg-secondary p-3 text-white"
-                style={{ borderTopRightRadius: "1.25rem" }}
-              >
-                <span className="font-display text-xl font-semibold">Aula</span>
-                <span className="text-base">1º horário</span>
-              </li>
-              <li
-                className="flex min-h-24 flex-1 flex-col justify-between border-2 border-primary bg-primary p-3 text-text"
-                style={{ borderTopRightRadius: "1.25rem" }}
-              >
-                <span className="font-display text-xl font-semibold">Aula</span>
-                <span className="text-base">2º horário</span>
-              </li>
-            </ul>
-            <p
-              className="mt-1.5 border-2 border-dashed border-secondary px-3 py-2 text-base text-text"
-              style={{ borderTopRightRadius: "1.25rem" }}
-            >
-              <span className="font-display font-semibold">Monitoria</span>{" "}
-              ocasional, nos sábados em que houver
-            </p>
           </div>
-        </section>
+        </div>
       </div>
-    </div>
+    </section>
   );
 }

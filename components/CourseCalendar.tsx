@@ -1,18 +1,8 @@
 import Peca from "@/components/Peca";
-import {
-  allSaturdaysOf,
-  monthsOf,
-  saturdayIndex,
-  saturdaysOf,
-} from "@/lib/schedule";
+import { courseAnchor, timetableOf } from "@/lib/schedule";
 import type { CourseArea, CourseItem, MinicoursePeriod } from "@/types";
 
-/** Cor de cada área no calendário. O texto escolhido passa em contraste sobre a cor. */
-/** Abertura e testes têm cor própria, fora das cores das áreas. */
-const COR_ABERTURA = "bg-alternative text-text";
-const COR_TESTE = "bg-text text-background";
-
-const COR_DA_AREA: Record<CourseArea, { bloco: string; peca: string }> = {
+const CORES: Record<CourseArea, { bloco: string; peca: string }> = {
   Fundamentos: { bloco: "bg-fisica text-white", peca: "text-fisica" },
   "Álgebra e Números": {
     bloco: "bg-secondary text-white",
@@ -26,133 +16,115 @@ const COR_DA_AREA: Record<CourseArea, { bloco: string; peca: string }> = {
   "Análise e Cálculo": { bloco: "bg-primary text-text", peca: "text-primary" },
 };
 
+const diaEMes = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  timeZone: "UTC",
+});
+
 interface CourseCalendarProps {
   period: MinicoursePeriod;
   courses: Record<string, CourseItem>;
 }
 
-/**
- * Linha do tempo de um semestre: uma coluna por sábado com aula ou teste, duas linhas porque há
- * duas aulas por sábado. Só aparece em telas largas; no celular as mesmas
- * datas estão escritas na lista de minicursos.
- */
-export default function CourseCalendar({ period, courses }: CourseCalendarProps) {
-  // O cabeçalho mostra todos os sábados do semestre. As aulas ocupam só os
-  // sábados com aula; quando há sábados sem aula (2º semestre), os blocos são
-  // esticados para preencher a largura toda e ficam um pouco fora de sincronia
-  // com as datas de cima, de propósito: ainda não se sabe quais sábados serão.
-  const todos = allSaturdaysOf(period);
-  const colunasDeAula = saturdaysOf(period).length;
-  const meses = monthsOf(period);
-  const areas = [
-    ...new Set(
-      period.blocks
-        .map((bloco) => (bloco.slug ? courses[bloco.slug]?.area : undefined))
-        .filter((area): area is CourseArea => Boolean(area)),
-    ),
-  ];
+export default function CourseCalendar({
+  period,
+  courses,
+}: CourseCalendarProps) {
+  const dias = timetableOf(period);
+  const areas = new Set(
+    period.blocks
+      .map((b) => (b.slug ? courses[b.slug]?.area : undefined))
+      .filter((area): area is CourseArea => Boolean(area)),
+  );
 
   return (
-    <div className="hidden lg:block">
-      <div
-        role="img"
-        aria-label={`Calendário do ${period.title}, em linha do tempo. As datas de cada minicurso estão na lista abaixo.`}
+    <details className="mt-5 border-t border-secondary/30 open:pb-5">
+      <summary className="cursor-pointer py-4 font-display text-lg font-medium text-secondary underline-offset-4 hover:underline">
+        Calendário por sábado
+        <span className="sr-only"> do {period.title}</span>
+      </summary>
+
+      <ul
+        aria-label="Áreas dos minicursos"
+        className="mb-4 flex flex-wrap gap-x-6 gap-y-2"
       >
-        <div
-          className="grid gap-x-1"
-          style={{
-            gridTemplateColumns: `repeat(${todos.length}, minmax(0, 1fr))`,
-          }}
-        >
-          {meses.map((mes) => (
-            <div
-              key={mes.nome}
-              style={{ gridColumn: `span ${mes.sabados}`, gridRow: 1 }}
-              className="border-l-2 border-secondary pl-2 font-display text-base font-semibold capitalize text-text"
-            >
-              {mes.nome}
-            </div>
-          ))}
-          {todos.map((sabado) => (
-            <div
-              key={sabado.toISOString()}
-              style={{ gridRow: 2 }}
-              className="pb-1.5 pl-2 font-mono text-sm text-text"
-            >
-              {sabado.getUTCDate()}
-            </div>
-          ))}
-        </div>
-
-        <div
-          className="grid gap-x-1 gap-y-1.5"
-          style={{
-            gridTemplateColumns: `repeat(${colunasDeAula}, minmax(0, 1fr))`,
-          }}
-        >
-          {period.blocks.map((bloco) => {
-            const inicio = saturdayIndex(period, bloco.start);
-            // O último bloco de cada linha vai até o fim: a linha nunca termina com vazio.
-            const ultimoDaLinha = !period.blocks.some(
-              (outro) =>
-                outro.row === bloco.row &&
-                saturdayIndex(period, outro.start) > inicio,
-            );
-            const fim = ultimoDaLinha
-              ? colunasDeAula - 1
-              : saturdayIndex(period, bloco.end);
-            const duracao = fim - inicio + 1;
-            const curso = bloco.slug ? courses[bloco.slug] : undefined;
-            const cor = curso
-              ? COR_DA_AREA[curso.area].bloco
-              : bloco.kind === "abertura"
-                ? COR_ABERTURA
-                : COR_TESTE;
-            return (
-              <div
-                key={`${bloco.row}-${bloco.start}`}
-                lang="pt-BR"
-                style={{
-                  gridColumn: `${inicio + 1} / span ${duracao}`,
-                  gridRow: bloco.row + 1,
-                  borderTopRightRadius: "0.9rem",
-                }}
-                className={`min-h-[4.75rem] hyphens-auto break-words px-2 py-2 font-display text-[0.8125rem] font-medium leading-[1.15] ${cor}`}
-              >
-                {curso ? curso.title : bloco.label}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      <ul className="mt-5 flex flex-wrap gap-x-7 gap-y-2 text-base text-text">
-        {areas.map((area) => (
+        {[...areas].map((area) => (
           <li key={area} className="flex items-center gap-2">
-            <Peca
-              forma="quarto"
-              className={`h-4 w-4 shrink-0 ${COR_DA_AREA[area].peca}`}
-            />
+            <Peca forma="quarto" className={`size-4 ${CORES[area].peca}`} />
             {area}
           </li>
         ))}
-        <li className="flex items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="h-4 w-4 shrink-0 border border-secondary/40 bg-alternative"
-            style={{ borderTopRightRadius: "0.5rem" }}
-          />
-          Abertura
-        </li>
-        <li className="flex items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="h-4 w-4 shrink-0 bg-text"
-            style={{ borderTopRightRadius: "0.5rem" }}
-          />
-          Testes
-        </li>
       </ul>
-    </div>
+
+      <table className="w-full table-fixed border-separate border-spacing-1 text-left">
+        <caption className="sr-only">
+          Horários do {period.title}. Os nomes levam à descrição de cada
+          minicurso.
+        </caption>
+        <thead className="sticky top-[4.25rem] z-10 bg-surface font-display text-base sm:top-[4.75rem]">
+          <tr>
+            <th scope="col" className="w-14 py-2 sm:w-28">
+              Sábado
+            </th>
+            <th scope="col" className="px-2">
+              1º horário
+            </th>
+            <th scope="col" className="px-2">
+              2º horário
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {dias.map(({ iso, date, slots }) => (
+            <tr key={iso}>
+              <th
+                scope="row"
+                className="h-11 border-t border-secondary/25 font-mono text-base font-medium"
+              >
+                <time dateTime={iso}>{diaEMes.format(date)}</time>
+              </th>
+              {slots.map((slot, index) => {
+                if (!slot) return null;
+                const { block, span } = slot;
+                const curso = block?.slug ? courses[block.slug] : undefined;
+                if (!curso) {
+                  const cor =
+                    block?.kind === "avaliacao"
+                      ? "bg-text text-surface"
+                      : "bg-alternative text-text";
+                  return (
+                    <td
+                      key={index}
+                      rowSpan={span}
+                      className={`rounded-tr-xl px-2 py-2 font-display font-medium sm:px-4 ${block ? cor : ""}`}
+                    >
+                      {block?.label ?? (
+                        <span className="sr-only">Sem atividade prevista</span>
+                      )}
+                    </td>
+                  );
+                }
+                return (
+                  <td
+                    key={index}
+                    rowSpan={span}
+                    className={`relative rounded-tr-xl font-display font-medium ${CORES[curso.area].bloco}`}
+                  >
+                    <a
+                      href={`#${courseAnchor(curso.slug, period)}`}
+                      className="static flex min-h-11 scroll-mt-10 items-center hyphens-auto px-2 py-2 leading-tight underline underline-offset-4 [overflow-wrap:anywhere] before:absolute before:inset-0 hover:decoration-2 sm:px-4 sm:text-lg"
+                    >
+                      {curso.title}
+                      <span className="sr-only">, {curso.area}</span>
+                    </a>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
   );
 }

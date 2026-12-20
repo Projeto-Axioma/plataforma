@@ -12,7 +12,6 @@ export interface EditionConfig {
   registrationStatus: RegistrationStatus;
   registrationBadge: string;
   scheduleSummary: string;
-  vacanciesSummary: string;
   vacanciesDetail: string;
   email: string;
   impaTechUrl: string;
@@ -116,45 +115,6 @@ export interface MinicoursePeriod {
   skippedSaturdays?: string[];
   note?: string;
   blocks: ScheduleBlock[];
-}
-
-export type CarouselSlide =
-  | {
-      kind: "photo";
-      id: string;
-      eyebrow: string;
-      title: string;
-      description: string;
-      mediaSlot: MediaSlot;
-      ctaLabel?: string;
-      ctaHref?: string;
-    }
-  | {
-      kind: "info";
-      id: string;
-      eyebrow: string;
-      title: string;
-      description: string;
-      accent: MediaAccent;
-      metrics: Array<{ label: string; value: string }>;
-      highlights: string[];
-      ctaLabel?: string;
-      ctaHref?: string;
-    };
-
-export interface HowItWorksItem {
-  number: string;
-  title: string;
-  description: string;
-  detail: string;
-  accent: MediaAccent;
-}
-
-export interface SelectionStep {
-  number: number;
-  title: string;
-  description: string;
-  note: string;
 }
 
 /**

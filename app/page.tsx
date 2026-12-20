@@ -16,8 +16,8 @@ export default async function Home() {
     <>
       <main id="conteudo-principal" className="flex-1 bg-surface text-text">
         <Hero edition={edition} />
-        <FeaturedCarousel />
         <HowItWorks />
+        <FeaturedCarousel />
         <Eligibility edition={edition} />
         <PhotoGallery />
       </main>

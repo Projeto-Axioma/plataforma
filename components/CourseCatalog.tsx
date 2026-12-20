@@ -1,10 +1,12 @@
 import CourseCalendar from "@/components/CourseCalendar";
 import CourseFigure from "@/components/CourseFigure";
+import CourseIndex from "@/components/CourseIndex";
 import Friso from "@/components/Friso";
 import IndicadorAbstracao from "@/components/IndicadorAbstracao";
 import FormatosDeAula from "@/components/FormatosDeAula";
 import { MINICOURSE_PERIODS } from "@/data/schedule";
 import {
+  courseAnchor,
   datesOf,
   minicoursesInOrder,
   saturdayIndex,
@@ -64,6 +66,66 @@ function aberturaETestes(period: MinicoursePeriod): string {
   return frases.join(" ");
 }
 
+function VoltarAoIndice() {
+  return (
+    <a
+      href="#indice-cursos"
+      className="link-texto mt-6 inline-flex min-h-11 items-center"
+    >
+      Voltar ao índice de cursos
+    </a>
+  );
+}
+
+/** A ilustração acompanha o título sem estreitar a coluna da ementa no celular. */
+function Ficha({
+  curso,
+  ciclo,
+}: {
+  curso: CourseItem;
+  ciclo?: MinicoursePeriod;
+}) {
+  const Titulo = ciclo ? "h4" : "h3";
+  return (
+    <article
+      id={courseAnchor(curso.slug, ciclo)}
+      tabIndex={-1}
+      className="flex h-full min-w-0 flex-col border-t-2 border-secondary/20 pt-5 target:border-fisica"
+    >
+      <div className={`flex items-center gap-4 ${ciclo ? "" : "md:block"}`}>
+        <div
+          className={`flex size-20 shrink-0 items-center justify-center rounded-tr-3xl bg-background sm:size-24 ${ciclo ? "" : "md:mb-5 md:aspect-[2/1] md:h-auto md:w-full md:rounded-tr-[3rem]"}`}
+        >
+          <CourseFigure slug={curso.slug} className="h-[80%] w-auto" />
+        </div>
+        <div className="min-w-0">
+          {!ciclo && <p className="rotulo mb-1">{curso.area}</p>}
+          <Titulo
+            className={`font-display font-semibold leading-tight ${ciclo ? "text-2xl" : "text-[1.65rem] lg:text-3xl"}`}
+          >
+            {curso.title}
+          </Titulo>
+          {ciclo && (
+            <p className="mt-1 font-display text-base font-medium text-secondary">
+              {datesOf(ciclo, curso.slug)}
+            </p>
+          )}
+        </div>
+      </div>
+      <p className="mb-2 mt-4 text-[1.0625rem] leading-normal">
+        {curso.summary}
+      </p>
+      <div className="mt-auto">
+        <IndicadorAbstracao
+          curso={curso.title}
+          nota={curso.abstraction}
+          explicacao={curso.abstractionNote}
+        />
+      </div>
+    </article>
+  );
+}
+
 export default function CourseCatalog({ catalog }: CourseCatalogProps) {
   const porSlug: Record<string, CourseItem> = Object.fromEntries(
     catalog.courses.map((course) => [course.slug, course]),
@@ -71,114 +133,93 @@ export default function CourseCatalog({ catalog }: CourseCatalogProps) {
   const extensivos = catalog.courses.filter(
     (course) => course.modality === "extensivo",
   );
+  const ciclos = MINICOURSE_PERIODS.map((period) => ({
+    period,
+    courses: minicoursesInOrder(period)
+      .map((slug) => porSlug[slug])
+      .filter(Boolean),
+  }));
 
   return (
     <section
       id="catalogo"
-      className="px-4 pb-16 pt-10 sm:px-6 lg:px-12 lg:pb-24 lg:pt-14"
+      className="px-4 pb-12 pt-8 sm:px-6 lg:px-12 lg:pb-20 lg:pt-14"
     >
       <div className="mx-auto max-w-pagina">
         <Friso variante={0} />
-        <h1 className="mt-6 font-display text-4xl font-semibold leading-[1.06] tracking-tight text-text sm:text-6xl">
-          Cursos
+        <h1 className="mt-5 font-display text-4xl font-semibold leading-[1.06] tracking-tight sm:text-6xl">
+          Catálogo de cursos
         </h1>
+        <p className="mt-4 max-w-[62ch] text-lg leading-normal sm:text-xl">
+          Conheça os {extensivos.length} cursos longos e os{" "}
+          {catalog.courses.length - extensivos.length} minicursos do Axioma e
+          veja como são as aulas de sábado.
+        </p>
+        <CourseIndex grupos={[{ courses: extensivos }, ...ciclos]} />
         <FormatosDeAula />
 
-        {/* Cursos longos */}
         <h2
           id="cursos-longos"
-          className="mt-16 scroll-mt-24 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl">
+          className="mt-12 font-display text-4xl font-semibold tracking-tight sm:text-5xl"
+        >
           Cursos longos
         </h2>
-        <p className="mt-4 max-w-2xl text-lg leading-relaxed text-text">
-          Previstos para o Ciclo 2027.1. Os do Ciclo 2027.2 ainda não
-          estão definidos.
+        <p className="mt-4 max-w-[64ch] text-lg leading-normal">
+          Previstos para o Ciclo 2027.1. Os cursos longos do Ciclo 2027.2 ainda
+          não estão definidos.
         </p>
-        <div className="mt-9 grid grid-cols-1 gap-x-8 gap-y-12 md:grid-cols-3">
-          {extensivos.map((course) => (
-            <article key={course.slug}>
-              <div className="flex aspect-[4/3] items-center justify-center rounded-tr-[3.5rem] bg-background">
-                <CourseFigure slug={course.slug} className="h-[76%] w-auto" />
-              </div>
-              <p className="rotulo mt-5">{course.area}</p>
-              <h3 className="mt-2 font-display text-3xl font-semibold leading-tight text-text">
-                {course.title}
-              </h3>
-              <p className="mt-2.5 text-[1.0625rem] leading-relaxed text-text">
-                {course.summary}
-              </p>
-              <div className="mt-2">
-                <IndicadorAbstracao
-                  nota={course.abstraction}
-                  explicacao={course.abstractionNote}
-                />
-              </div>
-            </article>
+        <p className="mt-3 max-w-[70ch] text-base leading-normal text-secondary">
+          A escala de abstração compara os cursos entre si. Quanto maior o
+          número, mais teórico o enfoque. Selecione a nota de cada curso para
+          ler a explicação.
+        </p>
+        <div className="mt-7 grid gap-7 md:grid-cols-3 md:gap-6 lg:gap-9">
+          {extensivos.map((curso) => (
+            <Ficha key={curso.slug} curso={curso} />
           ))}
         </div>
+        <VoltarAoIndice />
 
-        {/* Minicursos, na ordem em que estão previstos */}
         <h2
           id="minicursos"
-          className="mt-20 scroll-mt-24 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl">
+          className="mt-12 font-display text-4xl font-semibold tracking-tight sm:text-5xl"
+        >
           Minicursos
         </h2>
-        <p className="mt-5 max-w-2xl text-lg leading-relaxed text-text">
-          Um depois do outro, na ordem abaixo. Cada ciclo tem temas
-          próprios: Probabilidade e Estatística, por exemplo, só entram no
-          Ciclo 2027.2. O Ciclo 2027.2 continua o 2027.1, mas não depende dele.
+        <p className="mt-4 max-w-[66ch] text-lg leading-normal">
+          Cada ciclo tem sua sequência de temas. Você pode fazer os dois ciclos
+          ou apenas um. O Ciclo 2027.2 continua o 2027.1, mas não depende dele.
         </p>
 
-        {MINICOURSE_PERIODS.map((period) => (
-          <div
+        {ciclos.map(({ period, courses }) => (
+          <section
             key={period.id}
             id={`semestre-${period.id}`}
-            className="mt-14 scroll-mt-24 border-t-2 border-secondary pt-7"
+            className="mt-10 border-t-2 border-secondary pt-6"
           >
-            <h3 className="font-display text-3xl font-semibold leading-tight text-text sm:text-4xl">
+            <h3 className="font-display text-3xl font-semibold leading-tight sm:text-4xl">
               {period.title}
             </h3>
-            <p className="mt-2 text-lg text-text">
-              De {period.monthsLabel}.{" "}
-              {aberturaETestes(period)}
-              {period.note ? ` ${period.note}` : ""}
+            <p className="mt-3 max-w-[76ch] text-lg leading-normal">
+              De {period.monthsLabel}. {aberturaETestes(period)}
             </p>
+            {period.note && (
+              <p className="mt-2 max-w-[76ch] text-base leading-normal text-secondary">
+                {period.note}
+              </p>
+            )}
 
-            <div className="mt-8">
-              <CourseCalendar period={period} courses={porSlug} />
-            </div>
+            <CourseCalendar period={period} courses={porSlug} />
 
-            <ol className="mt-10 grid grid-cols-1 gap-x-10 gap-y-9 md:grid-cols-2">
-              {minicoursesInOrder(period).map((slug) => {
-                const course = porSlug[slug];
-                if (!course) return null;
-                return (
-                  <li key={slug} className="flex items-start gap-5 sm:gap-6">
-                    <div className="flex h-28 w-28 shrink-0 items-center justify-center rounded-tr-[2rem] bg-background sm:h-36 sm:w-44">
-                      <CourseFigure slug={slug} className="h-[78%] w-auto" />
-                    </div>
-                    <div className="min-w-0">
-                      <h4 className="font-display text-2xl font-semibold leading-tight text-text max-sm:[overflow-wrap:break-word]">
-                        {course.title}
-                      </h4>
-                      <p className="mt-1 font-display text-base font-medium text-secondary">
-                        {datesOf(period, slug)}
-                      </p>
-                      <p className="mt-2 text-[1.0625rem] leading-relaxed text-text">
-                        {course.summary}
-                      </p>
-                      <div className="mt-3">
-                        <IndicadorAbstracao
-                          nota={course.abstraction}
-                          explicacao={course.abstractionNote}
-                        />
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
+            <ol className="grid gap-x-9 gap-y-7 md:grid-cols-2 lg:gap-x-14">
+              {courses.map((curso) => (
+                <li key={curso.slug}>
+                  <Ficha curso={curso} ciclo={period} />
+                </li>
+              ))}
             </ol>
-          </div>
+            <VoltarAoIndice />
+          </section>
         ))}
 
         {/* Status e requisitos para sincronização automática do catálogo (só em desenvolvimento) */}
@@ -190,12 +231,17 @@ export default function CourseCatalog({ catalog }: CourseCatalogProps) {
                   ? `Vitrine estática com ${catalog.courses.length} cursos (${catalog.repoName})`
                   : `Sincronizado com ${catalog.repoName}`}
               </span>
-              <span className="link-texto">Ver requisitos de sincronização</span>
+              <span className="link-texto">
+                Ver requisitos de sincronização
+              </span>
             </summary>
 
             <ul className="mt-4 grid grid-cols-1 gap-x-8 gap-y-3 md:grid-cols-2">
               {catalog.syncRequirements.map((req) => (
-                <li key={req.id} className="text-base leading-relaxed text-text">
+                <li
+                  key={req.id}
+                  className="text-base leading-relaxed text-text"
+                >
                   <strong className="font-semibold">{req.label}:</strong>{" "}
                   {req.detail}
                 </li>

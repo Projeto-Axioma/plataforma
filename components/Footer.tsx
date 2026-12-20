@@ -1,30 +1,26 @@
 import Image from "next/image";
-import Link from "next/link";
+import NavigationLink from "@/components/NavigationLink";
 import RodapeAssentado from "@/components/RodapeAssentado";
 import { EDITION_CONFIG } from "@/config/edition";
+import { PUBLIC_NAV_LINKS } from "@/config/navigation";
 
-const FOOTER_LINKS = [
-  { label: "Sobre", href: "/sobre" },
-  { label: "Cursos", href: "/catalogo" },
-  { label: "Equipe", href: "/equipe" },
-  { label: "Seleção", href: "/selecao" },
-  { label: "Contato", href: "/contato" },
-  { label: "Privacidade", href: "/privacidade" },
+const HOME_LINKS = [
   { label: "Como funciona", href: "/#como-funciona" },
+  { label: "Quem pode participar", href: "/#para-quem" },
   { label: "Destaques", href: "/#destaques" },
   { label: "Galeria", href: "/#galeria" },
 ];
 
 export default function Footer() {
   return (
-    <RodapeAssentado className="bg-background px-4 pb-10 pt-14 text-text sm:px-6 lg:px-12">
+    <RodapeAssentado className="border-t border-secondary/20 bg-background px-4 pb-8 pt-10 text-text sm:px-6 lg:px-12 lg:pt-14">
       <div className="mx-auto max-w-pagina">
-        <div className="flex flex-col justify-between gap-10 md:flex-row md:items-start">
+        <div className="grid items-start gap-8 md:grid-cols-[2fr_3fr] lg:grid-cols-2">
           <div>
-            <Link
+            <NavigationLink
               href="/"
               aria-label="Projeto Axioma, voltar ao início"
-              className="inline-flex transition-opacity hover:opacity-80"
+              className="inline-flex min-h-11 items-center transition-opacity hover:opacity-80"
             >
               <Image
                 src="/brand/axioma-wordmark.svg"
@@ -33,29 +29,34 @@ export default function Footer() {
                 height={40}
                 className="h-10 w-auto"
               />
-            </Link>
+            </NavigationLink>
             <p className="mt-4 max-w-xs text-base leading-relaxed text-text">
               Projeto de extensão do IMPA Tech. {EDITION_CONFIG.editionLabel}.
             </p>
           </div>
 
-          <nav aria-label="Links do rodapé">
-            <ul className="grid grid-cols-2 gap-x-10 gap-y-2.5 sm:grid-cols-4">
-              {FOOTER_LINKS.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    href={link.href}
-                    className="link-menu text-[1.0625rem]"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+          <nav
+            aria-label="Rodapé"
+            className="grid grid-cols-[2fr_3fr] gap-x-5 lg:grid-cols-2"
+          >
+            {[PUBLIC_NAV_LINKS, HOME_LINKS].map((links) => (
+              <ul key={links[0].href}>
+                {links.map((link) => (
+                  <li key={link.href}>
+                    <NavigationLink
+                      href={link.href}
+                      className="link-menu inline-flex min-h-11 items-center text-[1.0625rem]"
+                    >
+                      {link.label}
+                    </NavigationLink>
+                  </li>
+                ))}
+              </ul>
+            ))}
           </nav>
         </div>
 
-        <div className="mt-12 flex flex-col justify-between gap-3 border-t border-secondary/30 pt-6 text-base text-text sm:flex-row sm:items-center">
+        <div className="mt-8 flex flex-col items-start justify-between gap-3 border-t border-secondary/30 pt-5 text-base lg:flex-row lg:items-center lg:gap-6">
           <p>
             © {EDITION_CONFIG.copyrightYear} Projeto Axioma,{" "}
             <a
@@ -67,11 +68,17 @@ export default function Footer() {
               IMPA Tech
             </a>
           </p>
-          <p>
+          <p className="max-w-[60ch]">
             {EDITION_CONFIG.location.street},{" "}
             {EDITION_CONFIG.location.neighborhood},{" "}
             {EDITION_CONFIG.location.cityState}
           </p>
+          <NavigationLink
+            href="/privacidade"
+            className="link-texto inline-flex min-h-11 items-center"
+          >
+            Privacidade
+          </NavigationLink>
         </div>
       </div>
     </RodapeAssentado>

@@ -1,4 +1,4 @@
-import type { MinicoursePeriod } from "@/types";
+import type { MinicoursePeriod, ScheduleBlock } from "@/types";
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 
@@ -51,27 +51,38 @@ export function saturdaysOf(period: MinicoursePeriod): Date[] {
   ).filter((sabado) => !pulados.has(sabado.getTime()));
 }
 
-/** Todos os sábados do período, inclusive os que ficam sem aula (cabeçalho do calendário). */
-export function allSaturdaysOf(period: MinicoursePeriod): Date[] {
-  const inicio = paraData(period.firstSaturday).getTime();
-  return Array.from(
-    { length: period.saturdays },
-    (_, i) => new Date(inicio + i * 7 * DIA_MS),
-  );
+/** O mesmo minicurso pode aparecer nos dois ciclos. */
+export function courseAnchor(slug: string, period?: MinicoursePeriod): string {
+  return period ? `curso-${period.id}-${slug}` : `curso-${slug}`;
 }
 
-/** Meses do período, com quantos sábados cada um tem, contando todos (cabeçalho do calendário). */
-export function monthsOf(
-  period: MinicoursePeriod,
-): Array<{ nome: string; sabados: number }> {
-  const meses: Array<{ nome: string; sabados: number }> = [];
-  for (const sabado of allSaturdaysOf(period)) {
-    const nome = MESES[sabado.getUTCMonth()];
-    const ultimo = meses[meses.length - 1];
-    if (ultimo && ultimo.nome === nome) ultimo.sabados += 1;
-    else meses.push({ nome, sabados: 1 });
-  }
-  return meses;
+interface Slot {
+  span: number;
+  block?: ScheduleBlock;
+}
+
+/**
+ * Uma linha por sábado letivo, com uma célula por horário. Uma célula nula
+ * já está coberta pelo rowSpan anterior. Um horário vago fica em branco,
+ * inclusive quando a última atividade do ciclo ocupa só o primeiro horário.
+ */
+export function timetableOf(period: MinicoursePeriod) {
+  return saturdaysOf(period).map((date) => {
+    const iso = date.toISOString().slice(0, 10);
+    function slot(row: 0 | 1): Slot | null {
+      const block = period.blocks.find(
+        (b) => b.row === row && b.start <= iso && iso <= b.end,
+      );
+      if (!block) return { span: 1 };
+      if (block.start !== iso) return null;
+      const span =
+        saturdayIndex(period, block.end) -
+        saturdayIndex(period, block.start) +
+        1;
+      return { block, span };
+    }
+    return { iso, date, slots: [slot(0), slot(1)] };
+  });
 }
 
 function porExtenso(data: Date, comMes: boolean): string {
@@ -97,9 +108,7 @@ export function minicoursesInOrder(period: MinicoursePeriod): string[] {
     }
   }
   return [...primeiros.entries()]
-    .sort(
-      (a, b) => a[1].indice - b[1].indice || a[1].linha - b[1].linha,
-    )
+    .sort((a, b) => a[1].indice - b[1].indice || a[1].linha - b[1].linha)
     .map(([slug]) => slug);
 }
 
@@ -121,8 +130,14 @@ export function datesOf(period: MinicoursePeriod, slug: string): string {
   const trechos: Array<[number, number]> = [];
   for (const i of ordenados) {
     const ultimo = trechos[trechos.length - 1];
-    if (ultimo && i === ultimo[1] + 1) ultimo[1] = i;
-    else trechos.push([i, i]);
+    if (
+      ultimo &&
+      sabados[i].getTime() - sabados[ultimo[1]].getTime() === 7 * DIA_MS
+    ) {
+      ultimo[1] = i;
+    } else {
+      trechos.push([i, i]);
+    }
   }
   const textos = trechos.map(([a, b]) => intervalo(sabados[a], sabados[b]));
   if (textos.length <= 1) return textos.join("");

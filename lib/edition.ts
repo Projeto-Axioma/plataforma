@@ -10,7 +10,6 @@ export interface PublicEditionView {
   registrationOpen: boolean;
   examOpen: boolean;
   registrationBadge: string;
-  vacanciesSummary: string;
   vacanciesDetail: string;
   scheduleSummary: string;
   examDurationMinutes: number;
@@ -34,7 +33,6 @@ export function getFallbackPublicEdition(): PublicEditionView {
     registrationOpen: EDITION_CONFIG.registrationStatus === "aberto",
     examOpen: false,
     registrationBadge: EDITION_CONFIG.registrationBadge,
-    vacanciesSummary: EDITION_CONFIG.vacanciesSummary,
     vacanciesDetail: EDITION_CONFIG.vacanciesDetail,
     scheduleSummary: EDITION_CONFIG.scheduleSummary,
     examDurationMinutes: 180,
@@ -78,9 +76,8 @@ export async function getActivePublicEdition(): Promise<PublicEditionView> {
       registrationOpen: Boolean(ed.registration_open),
       examOpen: Boolean(ed.exam_open),
       registrationBadge: buildRegistrationBadge(ed),
-      vacanciesSummary: `${ed.minicursos_vacancies} vagas em minicursos + ${ed.extensivo_vacancies_each} por curso longo`,
-      vacanciesDetail: `${ed.minicursos_vacancies} vagas nos minicursos e ${ed.extensivo_vacancies_each} vagas em cada curso longo (com indicação de 1ª e 2ª opção para equilíbrio das turmas), além de vagas adicionais para reingressantes.`,
-      scheduleSummary: `Encontros aos sábados, das 8h30 às 12h30 · Ciclo ${ed.code}`,
+      vacanciesDetail: `São ${ed.minicursos_vacancies} vagas nos minicursos e ${ed.extensivo_vacancies_each} em cada curso longo. Há vagas adicionais para quem já participou do Axioma.`,
+      scheduleSummary: "Encontros aos sábados, das 8h30 às 12h30.",
       examDurationMinutes: ed.exam_duration_minutes ?? 180,
       fromApi: true,
     };
