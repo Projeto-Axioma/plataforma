@@ -25,7 +25,7 @@ def _make_mock_client(recorder: _Recorder, status_code: int = 200) -> AxiomaApiC
         return httpx.Response(200, json={"ok": True, "path": request.url.path, "body": body})
 
     return AxiomaApiClient(
-        base_url="http://api.local:5001",
+        base_url="https://api.local:5001",
         api_key="axm_test_key_123",
         transport=httpx.MockTransport(handler),
     )
@@ -74,7 +74,9 @@ async def test_all_11_mcp_tools() -> None:
         priority="alta",
     )
     assert created["path"] == "/api/v1/tasks"
-    assert created["body"]["title"] == "Nova tarefa"
+    # O servidor simulado devolve o corpo recebido; o título volta embrulhado como texto
+    # não confiável, o que confirma ao mesmo tempo o que foi enviado e a marcação.
+    assert created["body"]["title"] == {"texto_nao_confiavel": "Nova tarefa"}
 
     updated = await server.criar_ou_atualizar_tarefa(
         task_id="task-99",
