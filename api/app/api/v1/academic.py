@@ -1223,8 +1223,9 @@ async def get_my_grades(
         )
     ).all()
 
+    # O padrão vem do registro da matrícula; sem matrícula não há pedido de CR no certificado.
     include_cr = (
-        app_course_rows[0][0].include_cr_in_certificate if app_course_rows else True
+        app_course_rows[0][0].include_cr_in_certificate if app_course_rows else False
     )
     courses_out: list[StudentCourseGradesResponse] = []
 

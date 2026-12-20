@@ -716,7 +716,7 @@ function AttendanceStaffContent() {
                 {qrRenewFailed && (
                   <p
                     role="status"
-                    className="mt-3 rounded-lg border border-dados bg-dados/20 px-3 py-2 text-[11px] font-medium text-secondary"
+                    className="aviso aviso-atencao mt-3"
                   >
                     Sem conexão para renovar o código. O código exibido continua
                     valendo até o horário acima; a tela tenta de novo sozinha.

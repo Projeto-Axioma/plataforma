@@ -348,7 +348,7 @@ function DemographicGroup({
     <div className="rounded-tr-[1.25rem] border border-secondary/15 bg-background p-4">
       <h4 className="font-display text-sm font-semibold text-text">{title}</h4>
       {suppressed && (
-        <p className="mt-3 text-xs text-secondary">
+        <p className="mt-3 text-sm text-secondary">
           Dados ocultos: menos de 5 alunos
         </p>
       )}

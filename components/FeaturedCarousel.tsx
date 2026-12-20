@@ -54,7 +54,7 @@ const SLIDES: CarouselSlide[] = [
       { label: "Minicursos temáticos", value: "19 módulos" },
     ],
     highlights: [
-      "Cursos longos em Álgebra, Análise e Cálculo com Probabilidade para base estruturada.",
+      "Cursos longos de Álgebra, de Análise e de Probabilidade e Cálculo para base estruturada.",
       "Minicursos cobrindo de Provas Matemáticas a Martingais e Planos Projetivos.",
       "Materiais de apoio para as aulas.",
     ],

@@ -223,11 +223,13 @@ def compute_student_attendance_summary(
             absent_count += 1
 
     total_sessions = len(counted_statuses)
-    if total_sessions == 0:
+    # Regulamento 2027/1, 4.2: as faltas justificadas não entram no cálculo da frequência.
+    # Contam só as sessões com presença ou com falta sem justificativa: P / (P + F).
+    computable = present_count + absent_count
+    if computable == 0:
         frequency_pct = 100.0
     else:
-        attended = present_count + justified_count
-        frequency_pct = round((attended / total_sessions) * 100.0, 1)
+        frequency_pct = round((present_count / computable) * 100.0, 1)
 
     dropout_alert = (
         len(counted_statuses) >= 2
