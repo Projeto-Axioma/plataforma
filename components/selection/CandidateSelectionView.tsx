@@ -378,7 +378,7 @@ export default function CandidateSelectionView({
                   }
                   className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2.5 text-sm text-text"
                 >
-                  {(["9_ef", "1_em", "2_em", "3_em"] as GradeLevel[]).map(
+                  {(["8_ef", "9_ef", "1_em", "2_em", "3_em"] as GradeLevel[]).map(
                     (grade) => (
                       <option key={grade} value={grade}>
                         {GRADE_LEVEL_LABELS[grade]}
