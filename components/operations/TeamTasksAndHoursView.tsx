@@ -601,15 +601,15 @@ export default function TeamTasksAndHoursView({
             )}
           </div>
 
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="space-y-1">
+          <div className="flex max-w-full flex-wrap items-end gap-3">
+            <label className="max-w-full space-y-1">
               <span className="block text-sm font-medium text-alternative">
                 Ciclo / Edição
               </span>
               <select
                 value={selectedEditionId}
                 onChange={(event) => setSelectedEditionId(event.target.value)}
-                className="rounded-tr-[0.95rem] border-2 border-white/30 bg-surface px-3 py-2 text-sm font-semibold text-text focus:border-secondary"
+                className="max-w-full rounded-tr-[0.95rem] border-2 border-white/30 bg-surface px-3 py-2 text-sm font-semibold text-text focus:border-secondary"
               >
                 {editions.map((ed) => (
                   <option key={ed.id} value={ed.id}>

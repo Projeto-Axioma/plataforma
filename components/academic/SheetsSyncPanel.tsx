@@ -239,7 +239,7 @@ export default function SheetsSyncPanel({
                 setCsvText(await file.text());
               }
             }}
-            className="text-sm text-text file:mr-2 file:rounded-lg file:border file:border-secondary/20 file:bg-surface file:px-2.5 file:py-1 file:font-semibold file:text-secondary"
+            className="max-w-full text-sm text-text file:mr-2 file:rounded-lg file:border file:border-secondary/20 file:bg-surface file:px-2.5 file:py-1 file:font-semibold file:text-secondary"
           />
         </div>
 

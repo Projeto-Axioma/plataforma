@@ -158,7 +158,7 @@ export default function CourseCatalog({ catalog }: CourseCatalogProps) {
                       <CourseFigure slug={slug} className="h-[78%] w-auto" />
                     </div>
                     <div className="min-w-0">
-                      <h4 className="font-display text-2xl font-semibold leading-tight text-text">
+                      <h4 className="font-display text-2xl font-semibold leading-tight text-text max-sm:[overflow-wrap:break-word]">
                         {course.title}
                       </h4>
                       <p className="mt-1 font-display text-base font-medium text-secondary">
