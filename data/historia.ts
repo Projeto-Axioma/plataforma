@@ -25,7 +25,7 @@ export const HISTORIA_INTRODUCAO =
 export const HISTORIA_MARCOS: HistoriaMarco[] = [
   {
     id: "origem",
-    quando: "Outubro de 2025",
+    quando: "Julho de 2025",
     titulo: "A ideia vira projeto",
     texto:
       "Graduandos do IMPA Tech idealizam e estruturam o Projeto Axioma, com o acompanhamento de professores do IMPA e do IMPA Tech. A proposta é simples e ambiciosa: abrir as portas da faculdade aos sábados para que estudantes da escola conheçam a matemática que se estuda na universidade, de graça e em sala de aula.",
