@@ -208,3 +208,36 @@ export interface TeamMember {
   /** Ex-membros: peso da participação; a lista sai em ordem decrescente. Não aparece na tela. */
   participation?: number;
 }
+
+/** Marco da linha do tempo "Nossa história" (ver `data/historia.ts`). */
+export interface HistoriaMarco {
+  id: string;
+  /** Quando aconteceu, como aparece na página. Ex.: "Outubro de 2025". */
+  quando: string;
+  titulo: string;
+  texto: string;
+  accent: MediaAccent;
+  /** Marca o marco que ainda vai acontecer. */
+  proximo?: boolean;
+  /** Foto do marco. Com `src: null`, a página mostra um espaço reservado. */
+  imagem: HistoriaImagem;
+}
+
+/** Foto de um marco da história. */
+export interface HistoriaImagem {
+  /** Caminho em `public/`, por exemplo "/images/historia/piloto.jpg". */
+  src: string | null;
+  /** Descrição da foto para leitores de tela. */
+  alt: string;
+  /** Legenda curta embaixo da foto. */
+  legenda: string;
+}
+
+/** Número em destaque do bloco "O que já fizemos". */
+export interface HistoriaNumero {
+  id: string;
+  valor: string;
+  rotulo: string;
+  detalhe: string;
+  accent: MediaAccent;
+}

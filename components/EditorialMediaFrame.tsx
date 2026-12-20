@@ -3,7 +3,7 @@ import Peca from "@/components/Peca";
 import type { MediaSlot } from "@/types";
 
 interface EditorialMediaFrameProps {
-  slot: MediaSlot;
+  slot: Pick<MediaSlot, "src" | "alt" | "title" | "caption">;
   aspectClass?: string;
   priority?: boolean;
   sizes?: string;
@@ -12,6 +12,8 @@ interface EditorialMediaFrameProps {
   forma?: "gota" | "cheia";
   /** Posição do recorte, em classes `object-*`. */
   objectClass?: string;
+  /** Classes extras para a figura (por exemplo, altura cheia na linha). */
+  className?: string;
 }
 
 export default function EditorialMediaFrame({
@@ -22,6 +24,7 @@ export default function EditorialMediaFrame({
   compact = false,
   forma = "gota",
   objectClass = "object-center",
+  className = "",
 }: EditorialMediaFrameProps) {
   // Recorte em gota: a foto ganha a forma de uma peça do logo, com um canto reto.
   const recorte =
@@ -30,7 +33,7 @@ export default function EditorialMediaFrame({
       : "rounded-[clamp(2rem,6vw,4.5rem)] rounded-tr-none";
 
   return (
-    <figure className="group flex flex-col">
+    <figure className={`group flex flex-col ${className}`}>
       <div
         className={`relative w-full overflow-hidden bg-background ${recorte} ${aspectClass}`}
       >
