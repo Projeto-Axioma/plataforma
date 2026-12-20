@@ -30,6 +30,35 @@ const QR_TTL_MINUTES = 5;
 const QR_RENEW_INTERVAL_MS = 30_000;
 const QR_CLOCK_TICK_MS = 5_000;
 
+// O vencimento do código é contado a partir do tempo restante informado pela API e
+// medido com performance.now(), que não depende do relógio do computador da sala
+// (adiantado ou atrasado, ele esconderia um QR recém-gerado).
+type ShownQr = QRSessionResponse & { deadlineMs: number };
+
+function withDeadline(res: QRSessionResponse): ShownQr {
+  return {
+    ...res,
+    deadlineMs: performance.now() + res.remaining_seconds * 1000,
+  };
+}
+
+// Respostas que encerram a renovação automática (a tela volta a esperar um clique).
+function renewStopMessage(error: ApiError): string | null {
+  switch (error.status) {
+    case 400:
+      // A chamada foi encerrada (talvez em outro aparelho).
+      return error.message;
+    case 401:
+      return "Sua sessão expirou. Entre de novo para continuar a chamada por QR Code.";
+    case 403:
+      return "Você não tem permissão para renovar o QR Code desta aula.";
+    case 409:
+      return "O QR Code desta aula foi desativado. Clique em Gerar QR Code para abrir de novo.";
+    default:
+      return null;
+  }
+}
+
 function AttendanceStaffContent() {
   const [courses, setCourses] = useState<AcademicCourseSummary[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState("");
@@ -37,7 +66,7 @@ function AttendanceStaffContent() {
   const [selectedSessionId, setSelectedSessionId] = useState("");
   const [attendance, setAttendance] =
     useState<SessionAttendanceResponse | null>(null);
-  const [qrInfo, setQrInfo] = useState<QRSessionResponse | null>(null);
+  const [qrInfo, setQrInfo] = useState<ShownQr | null>(null);
   const [dropoutAlerts, setDropoutAlerts] = useState<CourseRosterStudent[]>([]);
 
   const [newDate, setNewDate] = useState("2027-03-20");
@@ -46,7 +75,7 @@ function AttendanceStaffContent() {
   const [closing, setClosing] = useState(false);
   const [qrBusy, setQrBusy] = useState(false);
   const [qrRenewFailed, setQrRenewFailed] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(() => performance.now());
   const [creatingAlertFor, setCreatingAlertFor] = useState<string | null>(null);
   const [createdAlertTasks, setCreatedAlertTasks] = useState<
     Record<string, true>
@@ -108,23 +137,30 @@ function AttendanceStaffContent() {
       if (inFlight) return;
       inFlight = true;
       try {
-        const res = await openSessionQr(sessionId, QR_TTL_MINUTES);
+        const res = await openSessionQr(sessionId, QR_TTL_MINUTES, true);
         if (cancelled) return;
-        setQrInfo(res);
+        setQrInfo(withDeadline(res));
         setQrRenewFailed(false);
       } catch (error) {
         if (cancelled) return;
-        if (error instanceof ApiError && error.status === 400) {
-          // A chamada foi encerrada (talvez em outro aparelho): para de renovar.
+        const stopMessage =
+          error instanceof ApiError ? renewStopMessage(error) : null;
+        if (stopMessage) {
+          // Chamada encerrada, QR desativado (talvez em outro aparelho) ou sessão
+          // sem permissão: para de renovar e avisa. Queda de rede e erro do servidor
+          // não entram aqui: a tela tenta de novo no próximo ciclo.
           setQrInfo(null);
           setQrRenewFailed(false);
-          setErrorMessage(error.message);
+          setErrorMessage(stopMessage);
+          if (error instanceof ApiError && error.status === 409) {
+            void loadAttendance(sessionId);
+          }
         } else {
           setQrRenewFailed(true);
         }
       } finally {
         inFlight = false;
-        if (!cancelled) setNowMs(Date.now());
+        if (!cancelled) setNowMs(performance.now());
       }
     }
 
@@ -133,7 +169,7 @@ function AttendanceStaffContent() {
       QR_RENEW_INTERVAL_MS,
     );
     const clockTimer = window.setInterval(
-      () => setNowMs(Date.now()),
+      () => setNowMs(performance.now()),
       QR_CLOCK_TICK_MS,
     );
     return () => {
@@ -141,7 +177,7 @@ function AttendanceStaffContent() {
       window.clearInterval(renewTimer);
       window.clearInterval(clockTimer);
     };
-  }, [qrSessionId]);
+  }, [qrSessionId, loadAttendance]);
 
   useEffect(() => {
     let active = true;
@@ -266,9 +302,9 @@ function AttendanceStaffContent() {
     setQrBusy(true);
     try {
       const res = await openSessionQr(selectedSessionId, QR_TTL_MINUTES);
-      setQrInfo(res);
+      setQrInfo(withDeadline(res));
       setQrRenewFailed(false);
-      setNowMs(Date.now());
+      setNowMs(performance.now());
       await loadAttendance(selectedSessionId);
       setFeedback(
         "QR Code gerado. Ele é renovado sozinho a cada 30 segundos enquanto esta tela estiver aberta.",
@@ -286,12 +322,17 @@ function AttendanceStaffContent() {
     if (!selectedSessionId) return;
     setErrorMessage(null);
     setQrBusy(true);
+    // Tira o QR da tela antes de chamar a API: a renovação automática para na hora e
+    // uma renovação em voo é descartada, em vez de reaparecer depois do fechamento.
+    const shownQr = qrInfo;
+    setQrInfo(null);
     try {
       await closeSessionQr(selectedSessionId);
-      setQrInfo(null);
       await loadAttendance(selectedSessionId);
       setFeedback("QR Code da aula desativado.");
     } catch (error) {
+      // Não desativou: o QR segue ativo no servidor, então a tela volta a exibi-lo.
+      setQrInfo(shownQr);
       setErrorMessage(
         error instanceof ApiError ? error.message : "Erro ao fechar QR Code.",
       );
@@ -352,8 +393,7 @@ function AttendanceStaffContent() {
     }
   }
 
-  const qrExpired =
-    qrInfo !== null && new Date(qrInfo.expires_at).getTime() <= nowMs;
+  const qrExpired = qrInfo !== null && qrInfo.deadlineMs <= nowMs;
 
   return (
     <div className="space-y-6">
@@ -649,7 +689,7 @@ function AttendanceStaffContent() {
               >
                 O código expirou e não foi possível renová-lo. Verifique a conexão:
                 a tela tenta de novo a cada 30 segundos, ou clique em{" "}
-                <strong>Gerar QR Code</strong>. Enquanto isso, marque a presença
+                <strong>Renovar QR Code agora</strong>. Enquanto isso, marque a presença
                 pela lista ao lado.
               </div>
             ) : qrInfo ? (

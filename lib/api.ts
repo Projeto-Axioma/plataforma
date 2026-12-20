@@ -357,6 +357,9 @@ export interface QRSessionResponse {
   session_id: string;
   short_code: string;
   expires_at: string;
+  // Segundos até expires_at pelo relógio do servidor: a tela da equipe conta o
+  // vencimento a partir daqui, sem depender do relógio do computador.
+  remaining_seconds: number;
   checkin_url: string;
   qr_svg_data_uri: string;
 }
@@ -1008,15 +1011,24 @@ export function updateSessionAttendance(
   );
 }
 
+/**
+ * Abre o QR da aula. Com `renew`, só prorroga um QR que a equipe já abriu: se ele
+ * foi desativado, a API responde 409 em vez de reabri-lo (renovação automática).
+ */
 export function openSessionQr(
   sessionId: string,
   ttlMinutes = 20,
+  renew = false,
 ): Promise<QRSessionResponse> {
   return apiRequest<QRSessionResponse>(
     `/api/v1/academic/sessions/${sessionId}/qr/open`,
     {
       method: "POST",
-      body: JSON.stringify({ ttl_minutes: ttlMinutes }),
+      body: JSON.stringify(
+        renew
+          ? { ttl_minutes: ttlMinutes, renew: true }
+          : { ttl_minutes: ttlMinutes },
+      ),
     },
   );
 }
