@@ -66,6 +66,53 @@ section[id] {
 }
 
 /*
+ * Alvos de toque. Em tela de toque, todo link e botão responde numa área de
+ * pelo menos 44 × 44 px. A área extra é um pseudo-elemento invisível, centrado
+ * no controle, então o desenho não muda. Links no meio de uma frase ficam de
+ * fora (a área invadiria as linhas vizinhas). Campos de formulário não aceitam
+ * pseudo-elemento e ganham altura mínima. Fica em `base` para que as classes
+ * de posição (`absolute`, `fixed`, `sticky`) continuem valendo.
+ */
+@layer base {
+  @media (pointer: coarse) {
+    :where(a[href]:not(p a), button, [role="button"], [role="tab"], summary) {
+      position: relative;
+    }
+
+    :where(
+        a[href]:not(p a),
+        button,
+        [role="button"],
+        [role="tab"],
+        summary
+      )::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: max(100%, 2.75rem);
+      height: max(100%, 2.75rem);
+      transform: translate(-50%, -50%);
+    }
+
+    :where(
+        input:not(
+            [type="checkbox"],
+            [type="radio"],
+            [type="hidden"],
+            [type="range"],
+            [type="color"],
+            [type="file"]
+          ),
+        select,
+        textarea
+      ) {
+      min-height: 2.75rem;
+    }
+  }
+}
+
+/*
  * Direção "Compasso": botões, campos e painéis têm um só canto arredondado,
  * em quarto de círculo, como as peças do logo. Sem sombra e sem gradiente.
  */
