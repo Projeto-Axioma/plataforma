@@ -299,10 +299,11 @@ export interface AcademicCourseSummary {
   name: string;
   modality: CourseModality;
   capacity: number;
-  github_path: string | null;
-  sheets_spreadsheet_id: string | null;
-  sheets_tab_name: string | null;
-  last_synced_at: string | null;
+  // Campos internos da equipe: a API os omite na resposta para o aluno.
+  github_path?: string | null;
+  sheets_spreadsheet_id?: string | null;
+  sheets_tab_name?: string | null;
+  last_synced_at?: string | null;
   enrolled_count: number;
   sessions_count: number;
   assessments_count: number;
