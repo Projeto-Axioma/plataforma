@@ -5,9 +5,10 @@ import unicodedata
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.audit import AuditLog
 from app.models.team import (
     TeamPhotoKind,
     TeamProfile,
@@ -70,6 +71,23 @@ async def unique_slug(
             return candidate
         candidate = f"{base}-{suffix}"
         suffix += 1
+
+
+async def scrub_profile_audit(db: AsyncSession, profile_id: UUID) -> None:
+    """Esvazia o `metadata_json` dos registros `equipe.*` de um perfil que será excluído.
+
+    A linha da auditoria fica (quem fez, o quê, quando), mas sem slug, seção, campos
+    nem textos antigos e novos que registros anteriores a esta regra ainda guardam.
+    """
+    await db.execute(
+        update(AuditLog)
+        .where(
+            AuditLog.target == str(profile_id),
+            AuditLog.action.startswith("equipe."),
+        )
+        .values(metadata_json={})
+        .execution_options(synchronize_session=False)
+    )
 
 
 def clean_text(value: str | None, limit: int) -> str:

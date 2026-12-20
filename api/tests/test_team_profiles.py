@@ -1,3 +1,4 @@
+import json
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -17,7 +18,7 @@ from app.main import create_app
 from app.models.audit import AuditLog
 from app.models.team import TeamProfile, TeamProfileSubmission, TeamSection
 from app.models.user import UserRole
-from app.services import team_photos
+from app.services import team_form_import, team_photos
 from app.services.seed import ensure_initial_data
 from app.services.team_form_import import (
     FORM_QUESTIONS,
@@ -35,6 +36,8 @@ from app.services.team_profiles import (
     normalize_url,
     suggest_section,
 )
+
+CONSENT_OPTION = "Autorizo o Projeto Axioma..."
 
 
 def _photo_with_gps_and_rotation() -> bytes:
@@ -78,7 +81,7 @@ def _response(
         titles["foto_institucional"]: FormAnswer(file_ids=[photo_id]),
     }
     if consent:
-        answers[titles["autorizacao"]] = FormAnswer(texts=["Autorizo o Projeto Axioma..."])
+        answers[titles["autorizacao"]] = FormAnswer(texts=[CONSENT_OPTION])
     return FormResponse(
         response_id=response_id,
         submitted_at=submitted_at or datetime(2026, 12, 18, 12, 0, tzinfo=UTC),
@@ -92,9 +95,17 @@ class FakeFormSource:
     responses: list[FormResponse] = field(default_factory=list)
     files: dict[str, bytes] = field(default_factory=dict)
     titles: list[str] = field(default_factory=lambda: list(FORM_QUESTIONS.values()))
+    # Como no Google Forms: a pergunta de autorização é de múltipla escolha.
+    options: dict[str, list[str]] = field(
+        default_factory=lambda: {FORM_QUESTIONS["autorizacao"]: [CONSENT_OPTION, "Não autorizo"]}
+    )
 
     async def fetch_snapshot(self) -> FormSnapshot:
-        return FormSnapshot(question_titles=self.titles, responses=list(self.responses))
+        return FormSnapshot(
+            question_titles=self.titles,
+            responses=list(self.responses),
+            question_options=dict(self.options),
+        )
 
     async def download_file(self, file_id: str) -> bytes:
         if file_id not in self.files:
@@ -285,7 +296,7 @@ async def test_review_publish_hide_and_public_payload(
     photo_path = entry["photo_institutional_path"]
     photo = await team_client.get(photo_path)
     assert photo.status_code == 200
-    assert photo.headers["cache-control"].startswith("public")
+    assert photo.headers["cache-control"] == "public, max-age=86400"
     cached = await team_client.get(photo_path, headers={"If-None-Match": photo.headers["etag"]})
     assert cached.status_code == 304
     wrong_version = photo_path.rsplit("/", 1)[0] + "/000000000000"
@@ -299,10 +310,8 @@ async def test_review_publish_hide_and_public_payload(
     audit = await _audit_actions(db_session_factory)
     edit_entry = next(entry for entry in audit if entry.action == "equipe.perfil_editado")
     assert edit_entry.channel == "web"
-    assert edit_entry.metadata_json["alteracoes"]["headline"] == {
-        "de": "Minicursos · 2025.2 a 2026.2",
-        "para": "Professora de Probabilidade · 2026.1 e 2026.2",
-    }
+    # A auditoria guarda só os nomes dos campos, nunca o texto antigo nem o novo.
+    assert edit_entry.metadata_json == {"campos": ["display_order", "headline"]}
     actions = {entry.action for entry in audit}
     assert {"equipe.perfil_publicado", "equipe.perfil_ocultado"} <= actions
 
@@ -428,7 +437,9 @@ async def test_manual_profile_photo_upload_and_removal_request(
 
     audit = await _audit_actions(db_session_factory)
     removal = next(entry for entry in audit if entry.action == "equipe.perfil_excluido")
-    assert removal.metadata_json == {"slug": "profa-cilene-rodrigues"}
+    assert removal.target == profile["id"]
+    assert removal.actor_id is not None
+    assert removal.metadata_json == {}
 
 
 def test_process_photo_enforces_size_pixel_bomb_limits_resize_and_icc_profile(
@@ -581,3 +592,325 @@ async def test_google_forms_source_wraps_http_errors_and_url_encodes_ids() -> No
         src_drive_404 = GoogleFormsSource("form-1", DummyCreds(), client=client)
         with pytest.raises(TeamFormError, match="erro 404"):
             await src_drive_404.download_file("file/2#y")
+
+
+# --- T-11: auditoria sem dado pessoal, cache da foto, consentimento e teto -----------------
+
+
+async def _import_and_publish(
+    team_client: AsyncClient, fake_source: FakeFormSource
+) -> tuple[str, dict]:
+    fake_source.responses = [_response()]
+    await _login(team_client, UserRole.ADM)
+    await team_client.post("/api/v1/admin/equipe/importar")
+    profile_id = (await team_client.get("/api/v1/admin/equipe")).json()["items"][0]["id"]
+    published = await team_client.post(f"/api/v1/admin/equipe/{profile_id}/publicar")
+    assert published.status_code == 200, published.text
+    entry = (await team_client.get("/api/v1/equipe")).json()[0]
+    return profile_id, entry
+
+
+async def test_profile_edit_audit_records_only_field_names(
+    team_client: AsyncClient,
+    fake_source: FakeFormSource,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    fake_source.responses = [_response()]
+    await _login(team_client, UserRole.ADM)
+    await team_client.post("/api/v1/admin/equipe/importar")
+    profile_id = (await team_client.get("/api/v1/admin/equipe")).json()["items"][0]["id"]
+
+    edited = await team_client.patch(
+        f"/api/v1/admin/equipe/{profile_id}",
+        json={
+            "display_name": "Ana S. Souza",
+            "axioma_bio": "Texto novo sobre a pessoa.",
+            "roles": ["Design do site"],
+            "portfolio_url": None,
+        },
+    )
+    assert edited.status_code == 200, edited.text
+
+    # Mesmo valor de novo: nada mudou, então não grava outra linha.
+    again = await team_client.patch(
+        f"/api/v1/admin/equipe/{profile_id}", json={"axioma_bio": "Texto novo sobre a pessoa."}
+    )
+    assert again.status_code == 200
+
+    audit = await _audit_actions(db_session_factory)
+    entries = [entry for entry in audit if entry.action == "equipe.perfil_editado"]
+    assert len(entries) == 1
+    assert entries[0].metadata_json == {
+        "campos": ["axioma_bio", "display_name", "portfolio_url", "roles"]
+    }
+    dumped = json.dumps(entries[0].metadata_json, ensure_ascii=False)
+    for personal_text in (
+        "Texto novo",
+        "Ana S.",
+        "Design do site",
+        "Dei o minicurso",
+        "Ana Souza",
+        "exemplo.org",
+    ):
+        assert personal_text not in dumped
+
+
+async def test_public_photo_cache_is_one_day_with_etag_revalidation(
+    team_client: AsyncClient,
+    fake_source: FakeFormSource,
+) -> None:
+    profile_id, entry = await _import_and_publish(team_client, fake_source)
+    path = entry["photo_institutional_path"]
+
+    photo = await team_client.get(path)
+    assert photo.status_code == 200
+    assert photo.headers["cache-control"] == "public, max-age=86400"
+    assert "immutable" not in photo.headers["cache-control"]
+    etag = photo.headers["etag"]
+    assert etag.startswith('"') and etag.endswith('"')
+
+    # A revalidação aceita o ETag como o navegador, um proxy ou uma lista o enviam.
+    for header in (etag, f"W/{etag}", f'"outro", {etag}', "*"):
+        cached = await team_client.get(path, headers={"If-None-Match": header})
+        assert cached.status_code == 304, header
+        assert cached.headers["etag"] == etag
+        assert cached.headers["cache-control"] == "public, max-age=86400"
+        assert cached.content == b""
+    stale = await team_client.get(path, headers={"If-None-Match": '"0000"'})
+    assert stale.status_code == 200
+    assert stale.content == photo.content
+
+    # A foto para revisão dos ADMs continua sem cache nenhum.
+    detail = (await team_client.get(f"/api/v1/admin/equipe/{profile_id}")).json()
+    reviewed = await team_client.get(detail["photos"][0]["admin_path"])
+    assert reviewed.headers["cache-control"] == "private, no-store"
+
+    # Revalidar um perfil que foi ocultado deixa de servir a foto.
+    await team_client.post(f"/api/v1/admin/equipe/{profile_id}/ocultar")
+    gone = await team_client.get(path, headers={"If-None-Match": etag})
+    assert gone.status_code == 404
+
+
+async def test_deleting_profile_clears_its_audit_metadata_and_nothing_else(
+    team_client: AsyncClient,
+    fake_source: FakeFormSource,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    profile_id, _entry = await _import_and_publish(team_client, fake_source)
+    await team_client.patch(
+        f"/api/v1/admin/equipe/{profile_id}", json={"axioma_bio": "Texto que será editado."}
+    )
+    await team_client.put(
+        f"/api/v1/admin/equipe/{profile_id}/fotos/livre",
+        files={"file": ("retrato.png", _png_bytes(), "image/png")},
+    )
+    other = await team_client.post(
+        "/api/v1/admin/equipe",
+        json={
+            "display_name": "Outra Pessoa",
+            "section": "organizacao",
+            "axioma_bio": "Texto de outra pessoa.",
+            "consent_confirmed": True,
+        },
+    )
+    other_id = other.json()["id"]
+
+    # Registro de antes da correção, com o texto antigo e o novo dentro.
+    async with db_session_factory() as session:
+        session.add(
+            AuditLog(
+                actor_id=None,
+                action="equipe.perfil_editado",
+                target=profile_id,
+                metadata_json={
+                    "alteracoes": {"axioma_bio": {"de": "texto antigo", "para": "texto novo"}}
+                },
+            )
+        )
+        session.add(
+            AuditLog(
+                actor_id=None,
+                action="admin.outra_coisa",
+                target=profile_id,
+                metadata_json={"manter": "sim"},
+            )
+        )
+        await session.commit()
+
+    def of_profile(entries: list[AuditLog], target: str, prefix: str = "equipe.") -> list[AuditLog]:
+        return [e for e in entries if e.target == target and e.action.startswith(prefix)]
+
+    before = await _audit_actions(db_session_factory)
+    assert {e.action for e in of_profile(before, profile_id)} >= {
+        "equipe.perfil_criado_pelo_formulario",
+        "equipe.perfil_publicado",
+        "equipe.perfil_editado",
+        "equipe.foto_trocada",
+    }
+    assert all(e.metadata_json for e in of_profile(before, profile_id))
+
+    deleted = await team_client.delete(f"/api/v1/admin/equipe/{profile_id}")
+    assert deleted.status_code == 204
+
+    after = await _audit_actions(db_session_factory)
+    mine = of_profile(after, profile_id)
+    assert len(mine) == len(of_profile(before, profile_id)) + 1  # + a própria exclusão
+    assert all(e.metadata_json == {} for e in mine)
+    assert any(e.action == "equipe.perfil_excluido" and e.actor_id for e in mine)
+    assert "texto antigo" not in json.dumps([e.metadata_json for e in after])
+    assert "ana-souza" not in json.dumps([e.metadata_json for e in after])
+
+    # O que não é do perfil excluído continua inteiro.
+    unrelated = of_profile(after, profile_id, prefix="admin.")
+    assert [e.metadata_json for e in unrelated] == [{"manter": "sim"}]
+    other_entries = of_profile(after, other_id)
+    assert other_entries and other_entries[0].metadata_json["slug"] == "outra-pessoa"
+    imports = [e for e in after if e.action == "equipe.importar_formulario"]
+    assert imports and all(e.metadata_json["respostas_lidas"] == 1 for e in imports)
+
+
+async def test_consent_requires_the_exact_affirmative_option(
+    team_client: AsyncClient,
+    fake_source: FakeFormSource,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    base = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
+
+    def answered(response_id: str, texts: list[str], minute: int) -> FormResponse:
+        response = _response(
+            response_id,
+            email=f"{response_id}@impatech.edu.br",
+            submitted_at=base + timedelta(minutes=minute),
+        )
+        response.answers[FORM_QUESTIONS["autorizacao"]] = FormAnswer(texts=texts)
+        return response
+
+    fake_source.responses = [
+        answered("outro-texto", ["Autorizo só o meu nome"], 0),  # "Outro:" digitado
+        answered("contraditoria", [CONSENT_OPTION, "Não autorizo"], 1),  # marcou as duas
+        answered("truncada", ["Autorizo o Projeto Axioma"], 2),  # não é a opção inteira
+        answered("exata", ["  autorizo o PROJETO axioma...  "], 3),  # só caixa e espaços
+    ]
+    await _login(team_client, UserRole.ADM)
+    result = (await team_client.post("/api/v1/admin/equipe/importar")).json()
+    assert result["skipped_without_consent"] == 3
+    assert result["created_profiles"] == 1
+    async with db_session_factory() as session:
+        stored = (await session.execute(select(TeamProfileSubmission))).scalars().all()
+        assert [item.response_id for item in stored] == ["exata"]
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        pytest.param({}, id="sem-opcoes"),
+        pytest.param({FORM_QUESTIONS["autorizacao"]: ["Não autorizo"]}, id="so-negativa"),
+        pytest.param(
+            {FORM_QUESTIONS["autorizacao"]: ["Autorizo tudo", "Autorizo só o nome", "Não"]},
+            id="duas-afirmativas",
+        ),
+    ],
+)
+async def test_import_stops_when_consent_question_has_no_single_affirmative_option(
+    team_client: AsyncClient,
+    fake_source: FakeFormSource,
+    db_session_factory: async_sessionmaker[AsyncSession],
+    options: dict[str, list[str]],
+) -> None:
+    fake_source.options = options
+    fake_source.responses = [_response()]
+    await _login(team_client, UserRole.ADM)
+    resp = await team_client.post("/api/v1/admin/equipe/importar")
+    assert resp.status_code == 502
+    assert FORM_QUESTIONS["autorizacao"] in resp.json()["detail"]
+    async with db_session_factory() as session:
+        assert (await session.execute(select(TeamProfile))).first() is None
+        assert (await session.execute(select(TeamProfileSubmission))).first() is None
+
+
+async def test_google_forms_source_reads_choice_options() -> None:
+    class DummyCreds:
+        valid = True
+        token = "fake-token"
+
+        def refresh(self, _request: object) -> None:
+            return None
+
+    form = {
+        "items": [
+            {
+                "title": FORM_QUESTIONS["nome"],
+                "questionItem": {"question": {"questionId": "q1", "textQuestion": {}}},
+            },
+            {
+                "title": FORM_QUESTIONS["autorizacao"],
+                "questionItem": {
+                    "question": {
+                        "questionId": "q9",
+                        "choiceQuestion": {
+                            "type": "RADIO",
+                            "options": [
+                                {"value": CONSENT_OPTION},
+                                {"isOther": True},
+                                {"value": "Não autorizo"},
+                            ],
+                        },
+                    }
+                },
+            },
+        ]
+    }
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/responses"):
+            return httpx.Response(200, json={})
+        return httpx.Response(200, json=form)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        snapshot = await GoogleFormsSource("form-1", DummyCreds(), client=client).fetch_snapshot()
+
+    assert snapshot.question_titles == [FORM_QUESTIONS["nome"], FORM_QUESTIONS["autorizacao"]]
+    assert snapshot.question_options == {
+        FORM_QUESTIONS["autorizacao"]: [CONSENT_OPTION, "Não autorizo"]
+    }
+
+
+async def test_import_processes_at_most_the_cap_and_leaves_the_rest_for_next_time(
+    team_client: AsyncClient,
+    fake_source: FakeFormSource,
+    db_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(team_form_import, "MAX_NEW_RESPONSES_PER_IMPORT", 2)
+    base = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
+    fake_source.responses = [
+        _response(
+            f"resp-{index}",
+            email=f"pessoa{index}@impatech.edu.br",
+            submitted_at=base + timedelta(minutes=index),
+        )
+        for index in (2, 0, 1)
+    ]
+    await _login(team_client, UserRole.ADM)
+
+    first = (await team_client.post("/api/v1/admin/equipe/importar")).json()
+    assert first["responses_seen"] == 3
+    assert first["new_submissions"] == 2
+    assert first["created_profiles"] == 2
+    async with db_session_factory() as session:
+        stored = (await session.execute(select(TeamProfileSubmission))).scalars().all()
+        # As mais antigas entram primeiro; a terceira continua só no formulário.
+        assert sorted(item.response_id for item in stored) == ["resp-0", "resp-1"]
+
+    audit = await _audit_actions(db_session_factory)
+    first_import = next(e for e in audit if e.action == "equipe.importar_formulario")
+    assert first_import.metadata_json["adiadas_pelo_limite"] == 1
+
+    second = (await team_client.post("/api/v1/admin/equipe/importar")).json()
+    assert second["skipped_duplicates"] == 2
+    assert second["new_submissions"] == 1
+    assert second["created_profiles"] == 1
+
+    third = (await team_client.post("/api/v1/admin/equipe/importar")).json()
+    assert third["skipped_duplicates"] == 3
+    assert third["new_submissions"] == 0
