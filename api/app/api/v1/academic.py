@@ -368,22 +368,26 @@ async def update_course_config(
             detail="Apenas ADM pode alterar a planilha e a aba do Google Sheets da turma.",
         )
 
-    if "github_path" in payload.model_fields_set:
-        course.github_path = payload.github_path
-    if "sheets_spreadsheet_id" in payload.model_fields_set:
-        course.sheets_spreadsheet_id = payload.sheets_spreadsheet_id
-    if "sheets_tab_name" in payload.model_fields_set:
-        course.sheets_tab_name = payload.sheets_tab_name or "Axioma"
+    # Pedido que não muda nada (corpo vazio ou valores iguais aos atuais) não grava nem
+    # entra na auditoria: sem isso, quem não pode alterar a configuração ainda mexeria
+    # no banco e encheria o registro de linhas vazias.
+    if changes:
+        if "github_path" in changes:
+            course.github_path = payload.github_path
+        if "sheets_spreadsheet_id" in changes:
+            course.sheets_spreadsheet_id = payload.sheets_spreadsheet_id
+        if "sheets_tab_name" in changes:
+            course.sheets_tab_name = payload.sheets_tab_name or "Axioma"
 
-    await record_audit(
-        db,
-        actor_id=actor.id,
-        action="academic.course_config_updated",
-        target=str(course.id),
-        metadata={"sheets_tab_name": course.sheets_tab_name, "changes": changes},
-    )
-    await db.commit()
-    await db.refresh(course)
+        await record_audit(
+            db,
+            actor_id=actor.id,
+            action="academic.course_config_updated",
+            target=str(course.id),
+            metadata={"sheets_tab_name": course.sheets_tab_name, "changes": changes},
+        )
+        await db.commit()
+        await db.refresh(course)
     return await _build_course_summary(db, course)
 
 

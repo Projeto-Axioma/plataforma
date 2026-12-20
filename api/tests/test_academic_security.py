@@ -185,6 +185,39 @@ async def test_course_config_audit_records_old_and_new_values(
     assert second == {"sheets_spreadsheet_id": {"old": SHEET_ID, "new": OTHER_SHEET_ID}}
 
 
+async def test_course_patch_without_changes_neither_writes_nor_audits(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    await _dev_login(client, UserRole.MEMBRO)
+    course_id = await _calc_course_id(client)
+    course = (
+        await db_session.execute(select(Course).where(Course.id == UUID(course_id)))
+    ).scalar_one()
+    course.sheets_tab_name = None
+    await db_session.commit()
+    url = f"/api/v1/academic/courses/{course_id}"
+
+    # MEMBRO manda corpo vazio e o texto padrão da aba (que equivale a "sem aba"): nada
+    # muda, então nada é gravado, nem a aba (de vazio para "Axioma"), nem a auditoria.
+    for body in ({}, {"sheets_tab_name": "Axioma"}, {"sheets_tab_name": ""}):
+        resp = await client.patch(url, json=body)
+        assert resp.status_code == 200, (body, resp.text)
+    assert (await _stored_course_fields(db_session, course_id))[1] is None
+    assert await _audit_rows(db_session, "academic.course_config_updated") == []
+
+    # ADM com uma mudança real continua gravando e auditando.
+    await _dev_login(client, UserRole.ADM)
+    changed = await client.patch(url, json={"sheets_tab_name": "Notas"})
+    assert changed.status_code == 200, changed.text
+    assert (await _stored_course_fields(db_session, course_id))[1] == "Notas"
+    rows = await _audit_rows(db_session, "academic.course_config_updated")
+    assert len(rows) == 1
+    assert rows[0].metadata_json["changes"] == {
+        "sheets_tab_name": {"old": None, "new": "Notas"}
+    }
+
+
 async def test_stored_spreadsheet_id_outside_the_pattern_never_reaches_google(
     client: AsyncClient,
     db_session: AsyncSession,
