@@ -66,6 +66,10 @@ _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 _TOKEN_TTL_SECONDS = 45 * 60
 
 
+class _GoogleTokenRejected(Exception):
+    """O Google respondeu 401: o token em cache venceu ou foi revogado."""
+
+
 @dataclass(frozen=True)
 class _CachedToken:
     token: str
@@ -309,6 +313,13 @@ async def _http_session(
         yield http
 
 
+def _raise_for_google_status(resp: httpx.Response, *, sa_email: str, tab: str) -> None:
+    if resp.status_code == 401:
+        raise _GoogleTokenRejected
+    if resp.status_code >= 400:
+        raise _translate_google_error(resp, sa_email=sa_email, tab=tab)
+
+
 async def _ensure_tabs_exist(
     http: httpx.AsyncClient,
     *,
@@ -330,8 +341,7 @@ async def _ensure_tabs_exist(
             detail="Falha de rede ao consultar abas da planilha no Google Sheets.",
         ) from exc
 
-    if meta_resp.status_code >= 400:
-        raise _translate_google_error(meta_resp, sa_email=sa_email, tab=fallback_tab)
+    _raise_for_google_status(meta_resp, sa_email=sa_email, tab=fallback_tab)
 
     existing_titles = {
         str(sheet.get("properties", {}).get("title", "")).strip()
@@ -354,8 +364,7 @@ async def _ensure_tabs_exist(
             detail="Falha de rede ao criar aba na planilha do Google Sheets.",
         ) from exc
 
-    if batch_resp.status_code >= 400:
-        raise _translate_google_error(batch_resp, sa_email=sa_email, tab=missing[0])
+    _raise_for_google_status(batch_resp, sa_email=sa_email, tab=missing[0])
 
 
 async def push_extension_hours_to_google_sheets(
@@ -388,20 +397,32 @@ async def push_extension_hours_to_google_sheets(
             ),
         )
 
+    async def push_once() -> ExtensionHoursSheetsPushResult:
+        return await _push_locked(
+            db,
+            edition,
+            settings,
+            spreadsheet_id=spreadsheet_id,
+            timeout=timeout,
+            client=client,
+        )
+
     async with _edition_lock(edition.id):
         try:
-            return await _push_locked(
-                db,
-                edition,
-                settings,
-                spreadsheet_id=spreadsheet_id,
-                timeout=timeout,
-                client=client,
-            )
-        except Exception:
-            # Pode ser token vencido ou revogado: o próximo envio pede um novo.
+            return await push_once()
+        except _GoogleTokenRejected:
+            # O Google recusou o token (vencido ou revogado antes dos 45 minutos): descarta
+            # o token em cache e refaz o envio uma vez com um token novo. Os demais erros
+            # (400, 403, 404, rede) não dizem nada sobre o token e o deixam no cache.
             _token_cache.clear()
-            raise
+        try:
+            return await push_once()
+        except _GoogleTokenRejected as exc:
+            _token_cache.clear()
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Erro ao comunicar com Google Sheets (401).",
+            ) from exc
 
 
 async def _push_locked(
@@ -458,8 +479,7 @@ async def _push_locked(
             )
             try:
                 clear_resp = await http.post(clear_url, headers=headers, json={})
-                if clear_resp.status_code >= 400:
-                    raise _translate_google_error(clear_resp, sa_email=sa_email, tab=tab_name)
+                _raise_for_google_status(clear_resp, sa_email=sa_email, tab=tab_name)
                 put_resp = await http.put(put_url, headers=headers, json={"values": values})
             except httpx.HTTPError as exc:
                 raise HTTPException(
@@ -467,8 +487,7 @@ async def _push_locked(
                     detail="Falha de rede ao enviar horas ao Google Sheets.",
                 ) from exc
 
-            if put_resp.status_code >= 400:
-                raise _translate_google_error(put_resp, sa_email=sa_email, tab=tab_name)
+            _raise_for_google_status(put_resp, sa_email=sa_email, tab=tab_name)
 
     synced_at = utc_now()
     edition.hours_last_synced_at = synced_at

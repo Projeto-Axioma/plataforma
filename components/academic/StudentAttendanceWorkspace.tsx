@@ -305,13 +305,23 @@ function StudentAttendanceContent({ urlToken }: { urlToken: string | null }) {
 }
 
 export default function StudentAttendanceWorkspace() {
-  // O token é lido uma vez, ao montar (o conteúdo só aparece depois de carregar a
-  // sessão no navegador, então o HTML do servidor não depende dele), e apagado da
-  // URL logo em seguida, antes de esperar a sessão.
-  const [urlToken] = useState(readTokenFromUrl);
+  // O token é lido ao montar (o conteúdo só aparece depois de carregar a sessão no
+  // navegador, então o HTML do servidor não depende dele), e apagado da URL logo em
+  // seguida, antes de esperar a sessão.
+  const [urlToken, setUrlToken] = useState(readTokenFromUrl);
 
   useEffect(() => {
     clearTokenFromUrl();
+    // Escanear outro QR com a página já aberta só troca o fragmento (#token=...), sem
+    // recarregar: lê o token novo e apaga o endereço de novo.
+    function handleHashChange() {
+      const next = readTokenFromUrl();
+      if (next === null) return;
+      setUrlToken(next);
+      clearTokenFromUrl();
+    }
+    window.addEventListener("hashchange", handleHashChange);
+    return () => window.removeEventListener("hashchange", handleHashChange);
   }, []);
 
   return (
@@ -321,7 +331,13 @@ export default function StudentAttendanceWorkspace() {
       title="Check-in por QR Code e Frequência"
       subtitle="Confirme sua presença aos sábados com o QR Code projetado em sala e acompanhe sua elegibilidade mínima de 75%."
     >
-      {() => <StudentAttendanceContent urlToken={urlToken} />}
+      {/* key: um token novo recomeça a tela (token usado, avisos e erros do código anterior). */}
+      {() => (
+        <StudentAttendanceContent
+          key={urlToken ?? "sem-token"}
+          urlToken={urlToken}
+        />
+      )}
     </PortalSectionFrame>
   );
 }

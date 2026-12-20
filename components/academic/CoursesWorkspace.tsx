@@ -92,7 +92,8 @@ function CoursesContent({ user }: { user: AuthUser }) {
 
   async function handleSaveConfig(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedCourseId) return;
+    // Só ADM muda a planilha, a aba e o caminho do GitHub (a API recusa os demais).
+    if (!selectedCourseId || !isAdm) return;
     setFeedback(null);
     setErrorMessage(null);
     setSavingConfig(true);
@@ -320,7 +321,12 @@ function CoursesContent({ user }: { user: AuthUser }) {
                     type="text"
                     value={sheetsIdInput}
                     onChange={(event) => setSheetsIdInput(event.target.value)}
-                    placeholder="Cole a URL completa ou o ID da planilha"
+                    readOnly={!isAdm}
+                    placeholder={
+                      isAdm
+                        ? "Cole a URL completa ou o ID da planilha"
+                        : "Nenhuma planilha vinculada"
+                    }
                     className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3.5 py-2 text-sm text-text"
                   />
                 </div>
@@ -337,6 +343,7 @@ function CoursesContent({ user }: { user: AuthUser }) {
                     type="text"
                     value={sheetsTabInput}
                     onChange={(event) => setSheetsTabInput(event.target.value)}
+                    readOnly={!isAdm}
                     placeholder="Axioma"
                     className="mt-1.5 w-full rounded-lg border border-secondary/20 bg-background px-3.5 py-2 text-sm text-text"
                   />
@@ -364,13 +371,20 @@ function CoursesContent({ user }: { user: AuthUser }) {
                 )}
               </div>
 
-              <button
-                type="submit"
-                disabled={savingConfig}
-                className="mt-4 rounded-lg bg-secondary px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary disabled:opacity-55"
-              >
-                {savingConfig ? "Salvando..." : "Salvar vínculo da turma"}
-              </button>
+              {isAdm ? (
+                <button
+                  type="submit"
+                  disabled={savingConfig}
+                  className="mt-4 rounded-lg bg-secondary px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary disabled:opacity-55"
+                >
+                  {savingConfig ? "Salvando..." : "Salvar vínculo da turma"}
+                </button>
+              ) : (
+                <p className="mt-4 text-xs text-text/70">
+                  Só quem tem perfil ADM altera a planilha e a aba desta
+                  turma.
+                </p>
+              )}
             </form>
           )}
         </div>

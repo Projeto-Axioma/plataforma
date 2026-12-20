@@ -5,6 +5,8 @@ validado, só ADM vincula a planilha, aluno sem campos internos da turma, avisos
 conteúdo de células, auditoria por aluno, limites de entrada e nome de arquivo seguro.
 """
 
+import csv
+import io
 import json
 import math
 from uuid import UUID, uuid4
@@ -18,7 +20,7 @@ from app.core.config import Settings
 from app.models.audit import AuditLog
 from app.models.base import utc_now
 from app.models.selection import Course
-from app.models.user import UserRole
+from app.models.user import User, UserRole
 from app.services import sheets_sync
 
 SHEET_ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-aBcD"  # 44 caracteres, como os reais
@@ -183,6 +185,39 @@ async def test_course_config_audit_records_old_and_new_values(
     assert second == {"sheets_spreadsheet_id": {"old": SHEET_ID, "new": OTHER_SHEET_ID}}
 
 
+async def test_course_patch_without_changes_neither_writes_nor_audits(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    await _dev_login(client, UserRole.MEMBRO)
+    course_id = await _calc_course_id(client)
+    course = (
+        await db_session.execute(select(Course).where(Course.id == UUID(course_id)))
+    ).scalar_one()
+    course.sheets_tab_name = None
+    await db_session.commit()
+    url = f"/api/v1/academic/courses/{course_id}"
+
+    # MEMBRO manda corpo vazio e o texto padrão da aba (que equivale a "sem aba"): nada
+    # muda, então nada é gravado, nem a aba (de vazio para "Axioma"), nem a auditoria.
+    for body in ({}, {"sheets_tab_name": "Axioma"}, {"sheets_tab_name": ""}):
+        resp = await client.patch(url, json=body)
+        assert resp.status_code == 200, (body, resp.text)
+    assert (await _stored_course_fields(db_session, course_id))[1] is None
+    assert await _audit_rows(db_session, "academic.course_config_updated") == []
+
+    # ADM com uma mudança real continua gravando e auditando.
+    await _dev_login(client, UserRole.ADM)
+    changed = await client.patch(url, json={"sheets_tab_name": "Notas"})
+    assert changed.status_code == 200, changed.text
+    assert (await _stored_course_fields(db_session, course_id))[1] == "Notas"
+    rows = await _audit_rows(db_session, "academic.course_config_updated")
+    assert len(rows) == 1
+    assert rows[0].metadata_json["changes"] == {
+        "sheets_tab_name": {"old": None, "new": "Notas"}
+    }
+
+
 async def test_stored_spreadsheet_id_outside_the_pattern_never_reaches_google(
     client: AsyncClient,
     db_session: AsyncSession,
@@ -313,6 +348,58 @@ async def test_pull_preview_caps_the_number_of_warnings(client: AsyncClient) -> 
     warnings = resp.json()["warnings"]
     assert len(warnings) == 51
     assert warnings[-1] == "Mais 30 aviso(s) não foram exibidos."
+
+
+async def test_pull_preview_flags_repeated_rows_and_columns_without_duplicate_changes(
+    client: AsyncClient,
+) -> None:
+    await _dev_login(client, UserRole.MEMBRO)
+    course_id = await _calc_course_id(client)
+
+    # "Lista 1" em duas colunas e o mesmo aluno em duas linhas.
+    csv_payload = (
+        "email;Lista 1;Lista 1;Prova 1\n"
+        "aluno@dev.axioma.example;9,25;8,75;7,5\n"
+        "aluno@dev.axioma.example;6,5;5,5;4,5\n"
+    )
+    resp = await client.post(
+        f"/api/v1/academic/courses/{course_id}/sheets/pull-preview",
+        json={"source": "csv", "csv_content": csv_payload},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+
+    # Vale a primeira coluna e a primeira linha; nada repetido chega às alterações.
+    pairs = [(c["student_user_id"], c["assessment_id"]) for c in body["changes"]]
+    assert len(pairs) == len(set(pairs))
+    assert {c["assessment_title"]: c["new_score"] for c in body["changes"]} == {
+        "Lista 1": 9.25,
+        "Prova 1": 7.5,
+    }
+    # Os avisos dizem onde está a repetição, sem repetir o conteúdo das células.
+    assert body["warnings"] == [
+        "Coluna C: o título desta avaliação já aparece na coluna B; a coluna repetida "
+        "foi ignorada.",
+        "Linha 3, coluna A: este aluno já aparece na linha 2; as notas repetidas desta "
+        "linha foram ignoradas.",
+    ]
+    assert "aluno@dev.axioma.example" not in " ".join(body["warnings"])
+
+    # A confirmação das alterações da prévia não esbarra mais na checagem de repetição.
+    applied = await client.post(
+        f"/api/v1/academic/courses/{course_id}/sheets/pull-apply",
+        json={
+            "changes": [
+                {
+                    "student_user_id": c["student_user_id"],
+                    "assessment_id": c["assessment_id"],
+                    "new_score": c["new_score"],
+                }
+                for c in body["changes"]
+            ]
+        },
+    )
+    assert applied.status_code == 200, applied.text
 
 
 # ----------------------------------------------------------------------------
@@ -661,3 +748,33 @@ async def test_csv_download_filename_cannot_carry_header_injection(
     disposition = resp.headers["content-disposition"]
     assert disposition == 'attachment; filename="axioma-evil-filename-x-Set-Cookie-a-b.csv"'
     assert "set-cookie" not in resp.headers
+
+
+async def test_course_csv_export_quotes_every_field(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    aluno = await _dev_login(client, UserRole.ALUNO)
+    nome = 'Maria;=HYPERLINK("https://atacante.example","ver")'
+    user = (
+        await db_session.execute(select(User).where(User.id == UUID(str(aluno["id"]))))
+    ).scalar_one()
+    user.full_name = nome
+    await db_session.commit()
+
+    await _dev_login(client, UserRole.MEMBRO)
+    course_id = await _calc_course_id(client)
+    resp = await client.get(f"/api/v1/academic/courses/{course_id}/sheets/export.csv")
+    assert resp.status_code == 200, resp.text
+    assert resp.headers["cache-control"] == "private, no-store"
+
+    raw = resp.content.decode("utf-8")
+    lines = [line for line in raw.splitlines() if line]
+    assert len(lines) == 2
+    for line in lines:
+        assert line.startswith('"') and line.endswith('"'), line
+    # O `;` do nome fica dentro de um campo entre aspas: o Excel em português não o parte.
+    assert '"Maria;=HYPERLINK(""https://atacante.example"",""ver"")"' in raw
+    rows = list(csv.reader(io.StringIO(raw)))
+    assert all(len(row) == len(rows[0]) for row in rows)
+    assert nome in {row[1] for row in rows[1:]}

@@ -486,6 +486,19 @@ async def list_mcp_certificate_eligibility(
         c_eligible = 0
         c_pending = 0
 
+        averages = {
+            app.user_id: compute_weighted_average(
+                assessments,
+                grades_by_course_student.get((course.id, app.user_id), {}),
+            )
+            for app in enrolled_apps
+        }
+        # Com menos de MIN_GROUP_SIZE alunos com nota, a média individual identificaria a
+        # nota de uma pessoa: o mesmo corte das rotas de resumo de notas e do dashboard.
+        publish_averages = (
+            sum(1 for value in averages.values() if value is not None) >= MIN_GROUP_SIZE
+        )
+
         for app in enrolled_apps:
             s_recs = {
                 s.id: rec
@@ -493,10 +506,7 @@ async def list_mcp_certificate_eligibility(
                 if (rec := recs_by_student_session.get((app.user_id, s.id))) is not None
             }
             att = compute_student_attendance_summary(sessions, s_recs)
-            avg = compute_weighted_average(
-                assessments,
-                grades_by_course_student.get((course.id, app.user_id), {}),
-            )
+            avg = averages[app.user_id] if publish_averages else None
             item = McpEligibilityRefItem(
                 student_ref=student_pseudonym(settings, course.id, app.user_id),
                 course_id=course.id,

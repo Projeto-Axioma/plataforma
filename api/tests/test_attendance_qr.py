@@ -429,6 +429,119 @@ def test_issue_session_qr_builds_fragment_url() -> None:
     assert session.qr_expires_at == T0 + timedelta(minutes=5)
 
 
+# --- Renovação automática separada da abertura ---------------------------------------
+
+
+async def _renew_qr(client: AsyncClient, session_id: str):
+    return await client.post(
+        f"/api/v1/academic/sessions/{session_id}/qr/open",
+        json={"ttl_minutes": 5, "renew": True},
+    )
+
+
+async def test_renewal_without_an_open_qr_returns_409_and_does_not_open_one(
+    client: AsyncClient, db_session: AsyncSession, clock: Clock
+) -> None:
+    await _login(client, UserRole.MEMBRO)
+    session_id = await _open_calc_session_id(client)
+
+    resp = await _renew_qr(client, session_id)
+    assert resp.status_code == 409, resp.text
+
+    stored = await _load_session(db_session, session_id)
+    assert stored.qr_token_hash is None and stored.qr_short_code is None
+    assert stored.qr_expires_at is None
+
+
+async def test_renewal_after_the_qr_was_closed_cannot_reopen_it(
+    client: AsyncClient, db_session: AsyncSession, clock: Clock
+) -> None:
+    """Outro aparelho (ou uma renovação em voo) não reativa um QR que a equipe desativou."""
+    await _login(client, UserRole.MEMBRO)
+    session_id = await _open_calc_session_id(client)
+    first = await _open_qr(client, session_id)
+    closed = await client.post(f"/api/v1/academic/sessions/{session_id}/qr/close")
+    assert closed.status_code == 200
+
+    clock.set(timedelta(seconds=30))
+    assert (await _renew_qr(client, session_id)).status_code == 409
+    stored = await _load_session(db_session, session_id)
+    assert stored.qr_token_hash is None and stored.qr_expires_at is None
+
+    await _login(client, UserRole.ALUNO)
+    assert (await client.post(CHECKIN, json={"short_code": first["short_code"]})).status_code == 400
+
+    # Abrir manualmente (sem `renew`) continua funcionando depois de desativar.
+    await _login(client, UserRole.MEMBRO)
+    reopened = await _open_qr(client, session_id)
+    assert reopened["short_code"] != first["short_code"]
+
+
+async def test_renewal_of_an_active_qr_keeps_the_secret_and_the_audit_quiet(
+    client: AsyncClient, db_session: AsyncSession, clock: Clock
+) -> None:
+    await _login(client, UserRole.MEMBRO)
+    session_id = await _open_calc_session_id(client)
+    first = await _open_qr(client, session_id)
+    secret_before = (await _load_session(db_session, session_id)).qr_token_hash
+
+    clock.set(timedelta(seconds=30))
+    renewed = await _renew_qr(client, session_id)
+    assert renewed.status_code == 200, renewed.text
+    assert (await _load_session(db_session, session_id)).qr_token_hash == secret_before
+
+    # O código emitido antes da renovação continua aceito.
+    await _login(client, UserRole.ALUNO)
+    scan = await client.post(CHECKIN, json={"short_code": first["short_code"]})
+    assert scan.status_code == 200, scan.text
+    opened = (
+        (
+            await db_session.execute(
+                select(AuditLog).where(AuditLog.action == "academic.qr_opened")
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(opened) == 1
+
+
+async def test_renewal_recovers_a_qr_that_only_expired_during_a_network_outage(
+    client: AsyncClient, db_session: AsyncSession, clock: Clock
+) -> None:
+    """Sem rede por mais de 5 minutos o QR vence, mas ninguém o desativou: a tela volta."""
+    await _login(client, UserRole.MEMBRO)
+    session_id = await _open_calc_session_id(client)
+    first = await _open_qr(client, session_id)
+    secret_before = (await _load_session(db_session, session_id)).qr_token_hash
+
+    clock.set(timedelta(minutes=12))
+    renewed = await _renew_qr(client, session_id)
+    assert renewed.status_code == 200, renewed.text
+    assert renewed.json()["short_code"] != first["short_code"]
+    # Segredo novo: nenhum código de antes da queda volta a valer.
+    assert (await _load_session(db_session, session_id)).qr_token_hash != secret_before
+
+    await _login(client, UserRole.ALUNO)
+    stale = await client.post(CHECKIN, json={"token": _token_of(first)})
+    assert stale.status_code == 400
+    fresh = await client.post(CHECKIN, json={"short_code": renewed.json()["short_code"]})
+    assert fresh.status_code == 200, fresh.text
+
+
+async def test_qr_response_tells_the_remaining_seconds_from_the_server_clock(
+    client: AsyncClient, clock: Clock
+) -> None:
+    await _login(client, UserRole.MEMBRO)
+    session_id = await _open_calc_session_id(client)
+    now = T0 + timedelta(seconds=7)
+    clock.set(timedelta(seconds=7))
+    qr = await _open_qr(client, session_id)
+    expires_at = datetime.fromisoformat(qr["expires_at"])
+    assert qr["remaining_seconds"] == int((expires_at - now).total_seconds())
+    assert 0 < qr["remaining_seconds"] <= 300
+
+
 # --- Revisão: corrida no check-in e abuso do bloqueio ---------------------------------
 
 
@@ -485,6 +598,69 @@ async def test_simultaneous_checkin_of_same_student_returns_200(
         .all()
     )
     assert len(records) == 1
+
+
+@pytest.mark.parametrize("staff_status", [AttendanceStatus.FALTA, AttendanceStatus.JUSTIFICADA])
+async def test_checkin_racing_a_staff_entry_is_refused_with_409(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    other_session: AsyncSession,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+    staff_status: AttendanceStatus,
+) -> None:
+    """A equipe lança falta/justificada entre a consulta e o commit do check-in.
+
+    O conflito na restrição única não pode virar "Presença confirmada": a resposta é 409,
+    como no caminho normal, e o lançamento da equipe fica como está.
+    """
+    aluno = await _login(client, UserRole.ALUNO)
+    student_id = UUID(str(aluno["id"]))
+    await _login(client, UserRole.MEMBRO)
+    session_id = await _open_calc_session_id(client)
+    qr = await _open_qr(client, session_id)
+
+    original = academic_module.record_audit
+
+    async def _racing(db: AsyncSession, **kwargs: object) -> object:
+        if kwargs.get("action") == "academic.qr_checkin":
+            other_session.add(
+                AttendanceRecord(
+                    session_id=UUID(session_id),
+                    student_user_id=student_id,
+                    status=staff_status,
+                    method=AttendanceMethod.MANUAL,
+                )
+            )
+            await other_session.commit()
+        return await original(db, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(academic_module, "record_audit", _racing)
+    await _login(client, UserRole.ALUNO)
+    resp = await client.post(CHECKIN, json={"short_code": qr["short_code"]})
+    assert resp.status_code == 409, resp.text
+
+    db_session.expire_all()
+    records = (
+        (
+            await db_session.execute(
+                select(AttendanceRecord).where(
+                    AttendanceRecord.session_id == UUID(session_id),
+                    AttendanceRecord.student_user_id == student_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert [(r.status, r.method) for r in records] == [(staff_status, AttendanceMethod.MANUAL)]
+    actions = set(
+        (await db_session.execute(select(AuditLog.action).where(AuditLog.actor_id == student_id)))
+        .scalars()
+        .all()
+    )
+    assert "academic.qr_checkin_blocked" in actions
+    assert "academic.qr_checkin" not in actions
 
 
 async def test_blocked_checkins_count_toward_the_attempt_limit(

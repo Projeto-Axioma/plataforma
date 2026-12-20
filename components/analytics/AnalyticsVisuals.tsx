@@ -106,7 +106,11 @@ export function GradeHistogramPanel({
         </div>
       ) : null}
 
-      {grades.sample_size === 0 ? (
+      {grades.suppressed ? (
+        <div className="mt-6 rounded-tr-[1.25rem] border border-dashed border-secondary/25 bg-surface p-6 text-sm text-secondary">
+          Dados ocultos: menos de 5 alunos
+        </div>
+      ) : grades.sample_size === 0 ? (
         <div className="mt-6 rounded-tr-[1.25rem] border border-dashed border-secondary/25 bg-surface p-6 text-sm text-secondary">
           Ainda não há avaliações com notas lançadas para o recorte selecionado.
           Assim que as notas forem registradas, as colunas serão atualizadas.
@@ -347,14 +351,21 @@ function DemographicGroup({
   title,
   slices,
   barColorClass,
+  suppressed = false,
 }: {
   title: string;
   slices: DemographicSlice[];
   barColorClass: string;
+  suppressed?: boolean;
 }) {
   return (
     <div className="rounded-tr-[1.25rem] border border-secondary/15 bg-background p-4">
       <h4 className="font-display text-sm font-semibold text-text">{title}</h4>
+      {suppressed && (
+        <p className="mt-3 text-xs text-secondary">
+          Dados ocultos: menos de 5 alunos
+        </p>
+      )}
       <div className="mt-3 space-y-2.5">
         {slices.map((slice) => (
           <div key={slice.key} className="space-y-1">
@@ -433,16 +444,19 @@ export function FunnelAndDemographicsPanelView({
             title="Rede de ensino"
             slices={funnel.school_type}
             barColorClass="bg-matematica"
+            suppressed={funnel.demographics_suppressed}
           />
           <DemographicGroup
             title="Série escolar"
             slices={funnel.grade_level}
             barColorClass="bg-computacao"
+            suppressed={funnel.demographics_suppressed}
           />
           <DemographicGroup
             title="Vínculo de ingresso"
             slices={funnel.entry_type}
             barColorClass="bg-primary"
+            suppressed={funnel.demographics_suppressed}
           />
         </div>
       </div>

@@ -1,5 +1,5 @@
 from collections import defaultdict
-from typing import Annotated
+from typing import Annotated, NoReturn
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import AppSettings, CurrentUser, DbSession, require_roles
+from app.core.security import ensure_utc
 from app.models.academic import (
     Assessment,
     AttendanceMethod,
@@ -367,22 +368,26 @@ async def update_course_config(
             detail="Apenas ADM pode alterar a planilha e a aba do Google Sheets da turma.",
         )
 
-    if "github_path" in payload.model_fields_set:
-        course.github_path = payload.github_path
-    if "sheets_spreadsheet_id" in payload.model_fields_set:
-        course.sheets_spreadsheet_id = payload.sheets_spreadsheet_id
-    if "sheets_tab_name" in payload.model_fields_set:
-        course.sheets_tab_name = payload.sheets_tab_name or "Axioma"
+    # Pedido que não muda nada (corpo vazio ou valores iguais aos atuais) não grava nem
+    # entra na auditoria: sem isso, quem não pode alterar a configuração ainda mexeria
+    # no banco e encheria o registro de linhas vazias.
+    if changes:
+        if "github_path" in changes:
+            course.github_path = payload.github_path
+        if "sheets_spreadsheet_id" in changes:
+            course.sheets_spreadsheet_id = payload.sheets_spreadsheet_id
+        if "sheets_tab_name" in changes:
+            course.sheets_tab_name = payload.sheets_tab_name or "Axioma"
 
-    await record_audit(
-        db,
-        actor_id=actor.id,
-        action="academic.course_config_updated",
-        target=str(course.id),
-        metadata={"sheets_tab_name": course.sheets_tab_name, "changes": changes},
-    )
-    await db.commit()
-    await db.refresh(course)
+        await record_audit(
+            db,
+            actor_id=actor.id,
+            action="academic.course_config_updated",
+            target=str(course.id),
+            metadata={"sheets_tab_name": course.sheets_tab_name, "changes": changes},
+        )
+        await db.commit()
+        await db.refresh(course)
     return await _build_course_summary(db, course)
 
 
@@ -556,15 +561,26 @@ async def open_session_qr(
 ) -> QRSessionResponse:
     """Abre o QR da aula ou, se já estiver ativo, renova o código exibido.
 
-    A tela da equipe chama esta rota a cada 30 segundos. A renovação mantém o segredo
-    da aula, então os códigos emitidos nos últimos 5 minutos continuam aceitos; abrir
-    depois de desativar ou de o QR vencer gera um segredo novo.
+    A tela da equipe chama esta rota a cada 30 segundos, com `renew=true`. A renovação
+    mantém o segredo da aula, então os códigos emitidos nos últimos 5 minutos continuam
+    aceitos; abrir depois de desativar ou de o QR vencer gera um segredo novo.
+
+    Uma renovação nunca reabre um QR que a equipe desativou: sem QR aberto na aula
+    (nunca aberto ou desativado) ela responde 409. Um QR que só venceu, por exemplo numa
+    queda de rede da sala, ainda pode ser renovado: a tela volta sozinha quando a conexão
+    volta.
     """
     session = await _get_session_or_404(db, session_id)
     if session.status != SessionStatus.ABERTA:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Não é possível abrir QR Code em uma chamada já encerrada.",
+        )
+
+    if payload.renew and not session.qr_token_hash:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="O QR Code desta aula foi desativado. Gere um novo para continuar.",
         )
 
     now = utc_now()
@@ -595,6 +611,9 @@ async def open_session_qr(
         session_id=session.id,
         short_code=issued.short_code,
         expires_at=issued.expires_at,
+        remaining_seconds=max(
+            0, int((ensure_utc(issued.expires_at) - ensure_utc(now)).total_seconds())
+        ),
         checkin_url=issued.checkin_url,
         qr_svg_data_uri=issued.svg_data_uri,
     )
@@ -816,6 +835,36 @@ async def _is_student_enrolled(db: DbSession, user_id: UUID, course_id: UUID) ->
     return app is not None
 
 
+async def _block_qr_checkin(
+    db: DbSession,
+    student_id: UUID,
+    session_id: UUID,
+    existing: AttendanceRecord,
+) -> NoReturn:
+    """Recusa o check-in de quem a equipe já marcou (falta ou justificada) nesta aula."""
+    # Conta como tentativa falha: sem isso, repetir o check-in gravaria uma linha de
+    # auditoria por requisição, sem limite.
+    _note_qr_checkin_failure(student_id)
+    await record_audit(
+        db,
+        actor_id=student_id,
+        action="academic.qr_checkin_blocked",
+        target=str(session_id),
+        metadata={
+            "existing_status": existing.status.value,
+            "existing_method": existing.method.value,
+        },
+    )
+    await db.commit()
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=(
+            "A equipe já registrou sua situação nesta aula. Se houver engano, "
+            "fale com a equipe do projeto."
+        ),
+    )
+
+
 @router.post("/attendance/qr-checkin", response_model=StudentAttendanceMeResponse)
 async def checkin_with_qr(
     payload: StudentQRCheckinRequest,
@@ -901,52 +950,48 @@ async def checkin_with_qr(
     if rec is not None:
         # O check-in por QR só cria registro novo: nunca desfaz o que a equipe lançou.
         if rec.status != AttendanceStatus.PRESENTE:
-            # Conta como tentativa falha: sem isso, repetir o check-in gravaria uma
-            # linha de auditoria por requisição, sem limite.
-            _note_qr_checkin_failure(student.id)
-            await record_audit(
-                db,
-                actor_id=student.id,
-                action="academic.qr_checkin_blocked",
-                target=str(session.id),
-                metadata={
-                    "existing_status": rec.status.value,
-                    "existing_method": rec.method.value,
-                },
-            )
-            await db.commit()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=(
-                    "A equipe já registrou sua situação nesta aula. Se houver engano, "
-                    "fale com a equipe do projeto."
-                ),
-            )
+            await _block_qr_checkin(db, student.id, session.id, rec)
         return await get_my_attendance(db, student)
 
+    # Guardados antes do commit: o rollback expira os objetos da sessão e ler `.id` depois
+    # faria IO fora do contexto assíncrono (erro 500).
+    session_id, student_id = session.id, student.id
     db.add(
         AttendanceRecord(
-            session_id=session.id,
-            student_user_id=student.id,
+            session_id=session_id,
+            student_user_id=student_id,
             status=AttendanceStatus.PRESENTE,
             method=AttendanceMethod.QR,
-            recorded_by_id=student.id,
+            recorded_by_id=student_id,
         )
     )
     await record_audit(
         db,
-        actor_id=student.id,
+        actor_id=student_id,
         action="academic.qr_checkin",
-        target=str(session.id),
+        target=str(session_id),
     )
     try:
         await db.commit()
     except IntegrityError:
-        # Dois check-ins simultâneos do mesmo aluno: o outro já gravou o registro.
+        # Outra requisição gravou o registro deste aluno nesta aula entre a consulta e o
+        # commit. Pode ser um segundo check-in do próprio aluno (já presente: nada a
+        # fazer) ou um lançamento da equipe (falta ou justificada), que não pode ser
+        # confirmado como presença.
         await db.rollback()
         # O rollback expira os objetos da sessão; sem recarregar o aluno, ler
         # `student.id` em seguida faz IO fora do contexto assíncrono (erro 500).
         await db.refresh(student)
+        winner = (
+            await db.execute(
+                select(AttendanceRecord).where(
+                    AttendanceRecord.session_id == session_id,
+                    AttendanceRecord.student_user_id == student_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if winner is not None and winner.status != AttendanceStatus.PRESENTE:
+            await _block_qr_checkin(db, student_id, session_id, winner)
     return await get_my_attendance(db, student)
 
 

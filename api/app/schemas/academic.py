@@ -148,12 +148,19 @@ class QRSessionOpenRequest(StrictSchema):
     # minutos ainda são aceitos (clientes antigos mandam 20), mas o servidor os reduz a
     # 5 minutos: a tela da equipe renova o código a cada 30 segundos.
     ttl_minutes: int = Field(default=5, ge=1, le=240)
+    # A renovação automática da tela da equipe manda `true`: ela só prorroga um QR que a
+    # equipe abriu e ainda não desativou. Depois de "Desativar QR" (ou numa aula sem QR) a
+    # resposta é 409 em vez de reabrir o QR. Abrir manualmente continua sendo `false`.
+    renew: bool = False
 
 
 class QRSessionResponse(StrictSchema):
     session_id: UUID
     short_code: str
     expires_at: datetime
+    # Segundos até `expires_at` segundo o relógio do servidor: a tela da equipe conta o
+    # vencimento a partir daqui, sem comparar `expires_at` com o relógio do computador.
+    remaining_seconds: int = Field(default=0, ge=0)
     checkin_url: str
     qr_svg_data_uri: str
 
