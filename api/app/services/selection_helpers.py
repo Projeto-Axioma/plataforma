@@ -128,6 +128,11 @@ def serialize_application(
         if app.assigned_course_id and not hide_outcome
         else None
     )
+    assigned_second = (
+        courses_by_id.get(app.assigned_second_course_id)
+        if app.assigned_second_course_id and not hide_outcome
+        else None
+    )
     return ApplicationResponse(
         id=app.id,
         edition_id=app.edition_id,
@@ -137,9 +142,12 @@ def serialize_application(
         first_choice_course_id=app.first_choice_course_id,
         second_choice_course_id=app.second_choice_course_id,
         assigned_course_id=None if hide_outcome else app.assigned_course_id,
+        wants_both_courses=bool(app.wants_both_courses),
+        assigned_second_course_id=None if hide_outcome else app.assigned_second_course_id,
         first_choice_name=first_course.name if first_course else None,
         second_choice_name=second_course.name if second_course else None,
         assigned_course_name=assigned_course.name if assigned_course else None,
+        assigned_second_course_name=assigned_second.name if assigned_second else None,
         school_name=app.school_name,
         school_type=app.school_type,
         grade_level=app.grade_level,

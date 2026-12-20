@@ -53,7 +53,12 @@ def test_migration_0011_up_down_up(tmp_path: Path) -> None:
     with sqlite3.connect(db_file) as conn:
         name, course_id = conn.execute("SELECT name, id FROM courses").fetchone()
         assert (name, course_id) == ("Probabilidade e Cálculo", "c1")
-        assert {"regulation_accepted_at", "guardian_consent_at"} <= _columns(
+        assert {
+            "regulation_accepted_at",
+            "guardian_consent_at",
+            "wants_both_courses",
+            "assigned_second_course_id",
+        } <= _columns(
             conn, "applications"
         )
 

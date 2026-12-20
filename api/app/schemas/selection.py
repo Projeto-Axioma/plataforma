@@ -81,6 +81,8 @@ class ApplicationCreateRequest(StrictSchema):
     is_returning_student: bool = False
     first_choice_course_id: UUID | None = None
     second_choice_course_id: UUID | None = None
+    # Cursos longos: deseja cursar a 1ª e a 2ª opção ao mesmo tempo (seção 3.2).
+    wants_both_courses: bool = False
     school_name: str = Field(min_length=2, max_length=180)
     school_type: SchoolType
     grade_level: GradeLevel
@@ -154,6 +156,11 @@ class ApplicationCreateRequest(StrictSchema):
                     "está ciente e de acordo com a inscrição."
                 )
 
+        if self.wants_both_courses and self.modality != CourseModality.EXTENSIVO:
+            raise ValueError(
+                "A opção de cursar dois cursos simultaneamente vale só para os cursos longos."
+            )
+
         if self.modality == CourseModality.EXTENSIVO:
             if self.first_choice_course_id is None or self.second_choice_course_id is None:
                 raise ValueError(
@@ -183,9 +190,12 @@ class ApplicationResponse(StrictORMResponse):
     first_choice_course_id: UUID | None
     second_choice_course_id: UUID | None
     assigned_course_id: UUID | None
+    wants_both_courses: bool = False
+    assigned_second_course_id: UUID | None = None
     first_choice_name: str | None = None
     second_choice_name: str | None = None
     assigned_course_name: str | None = None
+    assigned_second_course_name: str | None = None
     school_name: str
     school_type: SchoolType
     grade_level: GradeLevel
@@ -249,6 +259,8 @@ class ResultsPublicationRequest(StrictSchema):
 class AdminApplicationUpdateRequest(StrictSchema):
     status: ApplicationStatus | None = None
     assigned_course_id: UUID | None = None
+    # Segundo curso longo (dupla matrícula). Para retirar, envie o campo com `null`.
+    assigned_second_course_id: UUID | None = None
     admin_notes: str | None = Field(default=None, max_length=500)
 
     @field_validator("admin_notes", mode="before")
@@ -274,6 +286,8 @@ class RankingRunResponse(StrictSchema):
     tiebreak_seeds: dict[str, str] = Field(default_factory=dict)
     # Convocados e matriculados mantidos na vaga ao reexecutar a classificação.
     seat_holders_kept: int = 0
+    # Candidatos convocados nas duas opções de curso longo nesta execução.
+    double_course_allocations: int = 0
     # Tentativas que estavam "em andamento" e foram corrigidas antes de ranquear.
     attempts_finalized: int = 0
 

@@ -49,6 +49,7 @@ class RankingResultSummary:
     seeds_created: list[str] = field(default_factory=list)
     # Convocados e matriculados que a reexecução manteve na vaga.
     seat_holders_kept: int = 0
+    double_course_allocations: int = 0
 
 
 def draw_key(seed: str, application_id: UUID) -> str:
@@ -71,32 +72,45 @@ def _ordered(apps: list[Application], seed: str) -> list[Application]:
     return sorted(apps, key=lambda a: (-(a.exam_score or 0.0), draw_key(seed, a.id)))
 
 
-def _pick_balanced_extensivo_course(
+def allocate_long_course(
     app: Application,
     courses_by_id: dict[UUID, Course],
     course_counts: dict[UUID, int],
-) -> UUID | None:
-    """Aloca em 1ª opção, depois 2ª opção, senão no curso extensivo menos cheio."""
-    if not courses_by_id:
-        return None
+) -> list[UUID]:
+    """Cursos longos em que o candidato entra na sua vez (Regulamento, seção 3.4).
 
-    for preferred_id in (app.first_choice_course_id, app.second_choice_course_id):
-        if preferred_id is not None and preferred_id in courses_by_id:
-            course = courses_by_id[preferred_id]
-            if course_counts[preferred_id] < course.capacity:
-                return preferred_id
+    1. Quem pediu as duas opções e encontra vaga nas duas ganha as duas.
+    2. Senão, a 1ª opção se houver vaga; depois a 2ª; depois o curso que não indicou.
+    3. Sem vaga em nenhum curso longo, a lista é vazia (vai para a lista de espera).
 
-    def _sort_key(cid: UUID) -> tuple[int, int, int, str]:
-        course = courses_by_id[cid]
-        overflow = max(0, course_counts[cid] - course.capacity)
-        preference_rank = (
-            0
-            if cid == app.first_choice_course_id
-            else (1 if cid == app.second_choice_course_id else 2)
+    O limite de vagas de cada curso é estrito: nenhum curso passa da capacidade.
+    `courses_by_id` deve vir na ordem em que os cursos não indicados são tentados.
+    """
+
+    def has_seat(course_id: UUID) -> bool:
+        return (
+            course_id in courses_by_id
+            and course_counts[course_id] < courses_by_id[course_id].capacity
         )
-        return (overflow, course_counts[cid], preference_rank, course.slug)
 
-    return min(courses_by_id.keys(), key=_sort_key)
+    first = app.first_choice_course_id
+    second = app.second_choice_course_id
+    if (
+        app.wants_both_courses
+        and first is not None
+        and second is not None
+        and first != second
+        and has_seat(first)
+        and has_seat(second)
+    ):
+        return [first, second]
+    for preferred in (first, second):
+        if preferred is not None and has_seat(preferred):
+            return [preferred]
+    for course_id in courses_by_id:
+        if course_id not in (first, second) and has_seat(course_id):
+            return [course_id]
+    return []
 
 
 async def run_edition_ranking(
@@ -137,12 +151,11 @@ async def run_edition_ranking(
     # vagas à parte e não entram nesta conta).
     already_enrolled_counts: dict[UUID, int] = {c.id: 0 for c in active_courses}
     for app in all_apps:
-        if (
-            not app.is_returning_student
-            and app.status in SEAT_HOLDER_STATUSES
-            and app.assigned_course_id in already_enrolled_counts
-        ):
-            already_enrolled_counts[app.assigned_course_id] += 1
+        if app.is_returning_student or app.status not in SEAT_HOLDER_STATUSES:
+            continue
+        for course_id in {app.assigned_course_id, app.assigned_second_course_id}:
+            if course_id in already_enrolled_counts:
+                already_enrolled_counts[course_id] += 1
 
     rankable = [
         app
@@ -170,6 +183,7 @@ async def run_edition_ranking(
     convocados_extensivo = 0
     lista_espera = 0
     kept = 0
+    double_allocations = 0
 
     course_counts: dict[UUID, int] = dict(already_enrolled_counts)
 
@@ -203,32 +217,29 @@ async def run_edition_ranking(
         else:
             app.status = ApplicationStatus.LISTA_ESPERA
             app.assigned_course_id = None
+            app.assigned_second_course_id = None
             lista_espera += 1
 
-    # 2) Cursos longos
-    remaining_ext = sum(
-        max(0, c.capacity - already_enrolled_counts.get(c.id, 0))
-        for c in extensivo_courses
-    )
-
+    # 2) Cursos longos: lista única, alocada um a um na ordem de classificação.
     for idx, app in enumerate(ordered[CourseModality.EXTENSIVO]):
         app.ranking_position = idx + 1
         if app.status in SEAT_HOLDER_STATUSES:
             kept += 1
             continue
-        if remaining_ext > 0:
-            remaining_ext -= 1
-            chosen_cid = _pick_balanced_extensivo_course(
-                app, extensivo_by_id, course_counts
-            )
+        chosen = allocate_long_course(app, extensivo_by_id, course_counts)
+        if chosen:
             app.status = ApplicationStatus.CONVOCADO
-            app.assigned_course_id = chosen_cid
-            if chosen_cid is not None:
-                course_counts[chosen_cid] += 1
+            app.assigned_course_id = chosen[0]
+            app.assigned_second_course_id = chosen[1] if len(chosen) > 1 else None
+            for course_id in chosen:
+                course_counts[course_id] += 1
             convocados_extensivo += 1
+            if len(chosen) > 1:
+                double_allocations += 1
         else:
             app.status = ApplicationStatus.LISTA_ESPERA
             app.assigned_course_id = None
+            app.assigned_second_course_id = None
             lista_espera += 1
 
     allocations_by_slug = {
@@ -244,4 +255,5 @@ async def run_edition_ranking(
         tiebreak_seeds=seeds,
         seeds_created=seeds_created,
         seat_holders_kept=kept,
+        double_course_allocations=double_allocations,
     )

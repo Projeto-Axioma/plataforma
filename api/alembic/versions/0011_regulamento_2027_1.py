@@ -10,6 +10,10 @@ funcionando sobre o esquema novo, então um rollback do deploy não exige downgr
 - `applications.include_cr_in_certificate`: o valor padrão no banco passa a ser falso
   (nota no certificado só a pedido, Regulamento, seção 5). Registros existentes mantêm
   o valor que têm.
+- `applications.wants_both_courses` (padrão falso no banco): cursar a 1ª e a 2ª opção de
+  curso longo ao mesmo tempo (seção 3.2).
+- `applications.assigned_second_course_id`: segundo curso longo de quem ganhou vaga nas
+  duas opções ou do reingressante convocado em dois cursos (seções 3.4 e 3.7).
 - `editions.minicurso_draw_seed` e `editions.extensivo_draw_seed`: sementes do sorteio
   de desempate (seção 3.3), gravadas na primeira classificação de cada modalidade.
 - Dados: o curso longo "Cálculo com Probabilidade" passa a se chamar "Probabilidade e
@@ -57,6 +61,23 @@ def upgrade() -> None:
             existing_nullable=False,
             server_default=sa.false(),
         )
+    op.add_column(
+        "applications",
+        sa.Column(
+            "wants_both_courses", sa.Boolean(), nullable=False, server_default=sa.false()
+        ),
+    )
+    with op.batch_alter_table("applications") as batch_op:
+        batch_op.add_column(
+            sa.Column("assigned_second_course_id", sa.Uuid(), nullable=True)
+        )
+        batch_op.create_foreign_key(
+            "fk_applications_assigned_second_course",
+            "courses",
+            ["assigned_second_course_id"],
+            ["id"],
+            ondelete="SET NULL",
+        )
     op.add_column("editions", sa.Column("minicurso_draw_seed", sa.String(64), nullable=True))
     op.add_column("editions", sa.Column("extensivo_draw_seed", sa.String(64), nullable=True))
     _renomear_curso(NOME_ANTIGO, NOME_NOVO)
@@ -66,6 +87,10 @@ def downgrade() -> None:
     _renomear_curso(NOME_NOVO, NOME_ANTIGO)
     op.drop_column("editions", "extensivo_draw_seed")
     op.drop_column("editions", "minicurso_draw_seed")
+    with op.batch_alter_table("applications") as batch_op:
+        batch_op.drop_constraint("fk_applications_assigned_second_course", type_="foreignkey")
+        batch_op.drop_column("assigned_second_course_id")
+    op.drop_column("applications", "wants_both_courses")
     with op.batch_alter_table("applications") as batch_op:
         batch_op.alter_column(
             "include_cr_in_certificate",

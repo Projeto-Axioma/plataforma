@@ -154,6 +154,18 @@ class Application(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("courses.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # "Cursar as duas opções simultaneamente" (Regulamento, seção 3.2): depende da
+    # compatibilidade de horários dos cursos longos, sem garantia de que exista.
+    wants_both_courses: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    # Segundo curso longo, para quem ganhou vaga nas duas opções (seção 3.4, item 3)
+    # ou para o reingressante convocado em dois cursos longos (seção 3.7).
+    assigned_second_course_id: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("courses.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     school_name: Mapped[str] = mapped_column(String(180), nullable=False)
     school_type: Mapped[SchoolType] = mapped_column(
         _str_enum(SchoolType, length=24),

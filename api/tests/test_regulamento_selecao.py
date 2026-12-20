@@ -351,3 +351,131 @@ async def test_rerun_keeps_convoked_candidates(
     late = await _reload(db_session, late)
     assert late.status == ApplicationStatus.LISTA_ESPERA
     assert late.ranking_position == 1
+
+
+# --- Alocação nos cursos longos (seção 3.4) -----------------------------------------
+
+
+async def test_long_course_allocation_follows_regulation(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _set_capacity(
+        db_session, {"algebra": 2, "analise": 2, "calculo-probabilidade": 2}
+    )
+    edition = await _edition(db_session)
+    courses = await _courses(db_session, edition)
+    alg, ana, cal = courses["algebra"], courses["analise"], courses["calculo-probabilidade"]
+    ext = CourseModality.EXTENSIVO
+
+    both = await _make_app(
+        db_session, client, modality=ext, score=10, first=alg, second=ana, wants_both=True
+    )
+    b = await _make_app(db_session, client, modality=ext, score=9, first=alg, second=ana)
+    c = await _make_app(db_session, client, modality=ext, score=8, first=alg, second=ana)
+    # Pediu as duas, mas as duas estão completas: segue a regra normal (curso não indicado).
+    d = await _make_app(
+        db_session, client, modality=ext, score=7, first=alg, second=ana, wants_both=True
+    )
+    e = await _make_app(db_session, client, modality=ext, score=6, first=ana, second=alg)
+    f = await _make_app(db_session, client, modality=ext, score=5, first=cal, second=alg)
+
+    summary = await _run_ranking(client, db_session)
+    assert summary["course_allocations"] == {
+        "minicursos": 0,
+        "algebra": 2,
+        "analise": 2,
+        "calculo-probabilidade": 2,
+    }
+    assert summary["double_course_allocations"] == 1
+    assert summary["convocados_extensivo"] == 5
+    assert summary["lista_espera"] == 1
+
+    both = await _reload(db_session, both)
+    assert (both.assigned_course_id, both.assigned_second_course_id) == (alg.id, ana.id)
+    assert (await _reload(db_session, b)).assigned_course_id == alg.id
+    assert (await _reload(db_session, c)).assigned_course_id == ana.id
+    d = await _reload(db_session, d)
+    assert (d.assigned_course_id, d.assigned_second_course_id) == (cal.id, None)
+    assert (await _reload(db_session, e)).assigned_course_id == cal.id
+    f = await _reload(db_session, f)
+    assert f.status == ApplicationStatus.LISTA_ESPERA
+    assert f.assigned_course_id is None
+
+
+async def test_wants_both_with_one_full_course_takes_single_seat(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _set_capacity(
+        db_session, {"algebra": 1, "analise": 1, "calculo-probabilidade": 1}
+    )
+    edition = await _edition(db_session)
+    courses = await _courses(db_session, edition)
+    alg, ana = courses["algebra"], courses["analise"]
+    ext = CourseModality.EXTENSIVO
+    await _make_app(db_session, client, modality=ext, score=10, first=ana, second=alg)
+    both = await _make_app(
+        db_session, client, modality=ext, score=9, first=alg, second=ana, wants_both=True
+    )
+    summary = await _run_ranking(client, db_session)
+    assert summary["double_course_allocations"] == 0
+    both = await _reload(db_session, both)
+    assert (both.assigned_course_id, both.assigned_second_course_id) == (alg.id, None)
+
+
+async def test_wants_both_is_stored_and_only_for_long_courses(
+    client: AsyncClient,
+) -> None:
+    await _register(client, "duas@exemplo.org")
+    courses = (await client.get("/api/v1/selection/current")).json()["courses"]
+    ext = [c for c in courses if c["modality"] == "extensivo"]
+    mini = await client.post(
+        "/api/v1/selection/applications", json=_payload(wants_both_courses=True)
+    )
+    assert mini.status_code == 422
+
+    created = await client.post(
+        "/api/v1/selection/applications",
+        json=_payload(
+            modality="extensivo",
+            first_choice_course_id=ext[0]["id"],
+            second_choice_course_id=ext[1]["id"],
+            wants_both_courses=True,
+        ),
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["wants_both_courses"] is True
+
+
+# --- Reingresso (seção 3.7) ---------------------------------------------------------
+
+
+async def test_returning_student_gets_two_long_courses_outside_vacancies(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _set_capacity(db_session, {"algebra": 1, "analise": 1})
+    edition = await _edition(db_session)
+    courses = await _courses(db_session, edition)
+    alg, ana = courses["algebra"], courses["analise"]
+    ext = CourseModality.EXTENSIVO
+    returning = await _make_app(
+        db_session, client, modality=ext, first=alg, second=ana,
+        wants_both=True, returning=True,
+    )
+    regular = await _make_app(db_session, client, modality=ext, score=3, first=alg, second=ana)
+
+    await _dev_login(client, UserRole.ADM)
+    resp = await client.patch(
+        f"/api/v1/admin/selection/applications/{returning.id}",
+        json={"status": "convocado"},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["assigned_course_id"] == str(alg.id)
+    assert body["assigned_second_course_id"] == str(ana.id)
+
+    # Vagas à parte: o reingressante não tira a vaga de Álgebra do candidato regular.
+    summary = await _run_ranking(client, db_session)
+    regular = await _reload(db_session, regular)
+    assert regular.status == ApplicationStatus.CONVOCADO
+    assert regular.assigned_course_id == alg.id
+    assert summary["course_allocations"]["algebra"] == 1

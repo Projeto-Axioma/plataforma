@@ -253,6 +253,7 @@ async def create_application(
         returning_verified=returning_verified,
         first_choice_course_id=first_choice_id,
         second_choice_course_id=second_choice_id,
+        wants_both_courses=payload.wants_both_courses,
         school_name=payload.school_name,
         school_type=payload.school_type,
         grade_level=payload.grade_level,
@@ -275,6 +276,7 @@ async def create_application(
             metadata={
                 "edition_code": edition.code,
                 "modality": payload.modality.value,
+                "wants_both_courses": payload.wants_both_courses,
                 "is_returning_student": payload.is_returning_student,
                 "returning_verified": returning_verified,
                 "regulation_version": REGULATION_VERSION,
@@ -500,16 +502,52 @@ async def update_admin_application(
             )
         application.assigned_course_id = course.id
 
+    if "assigned_second_course_id" in payload.model_fields_set:
+        second_id = payload.assigned_second_course_id
+        if second_id is not None:
+            second = courses_by_id.get(second_id)
+            if (
+                second is None
+                or not second.is_active
+                or second.modality != CourseModality.EXTENSIVO
+                or second.id == application.assigned_course_id
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        "O segundo curso deve ser um curso longo desta edição, "
+                        "diferente da turma atribuída."
+                    ),
+                )
+        application.assigned_second_course_id = second_id
+
     if payload.status is not None:
         if payload.status == ApplicationStatus.CONVOCADO and application.assigned_course_id is None:
             if application.first_choice_course_id in courses_by_id:
                 application.assigned_course_id = application.first_choice_course_id
+                # Reingressante que pediu dois cursos longos: ocupa vagas à parte e
+                # não está sujeito ao limite de cada curso (seção 3.7).
+                if (
+                    application.is_returning_student
+                    and application.wants_both_courses
+                    and application.assigned_second_course_id is None
+                    and application.second_choice_course_id in courses_by_id
+                ):
+                    application.assigned_second_course_id = (
+                        application.second_choice_course_id
+                    )
             else:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Informe a turma atribuída ao convocar o candidato.",
                 )
         application.status = payload.status
+
+    if (
+        application.assigned_second_course_id is not None
+        and application.assigned_second_course_id == application.assigned_course_id
+    ):
+        application.assigned_second_course_id = None
 
     if "admin_notes" in payload.model_fields_set:
         application.admin_notes = payload.admin_notes
@@ -524,6 +562,11 @@ async def update_admin_application(
             "assigned_course_id": (
                 str(application.assigned_course_id)
                 if application.assigned_course_id
+                else None
+            ),
+            "assigned_second_course_id": (
+                str(application.assigned_second_course_id)
+                if application.assigned_second_course_id
                 else None
             ),
             "is_returning_student": application.is_returning_student,
@@ -576,6 +619,7 @@ async def execute_ranking(
             "course_allocations": summary.course_allocations,
             "attempts_finalized": summary.attempts_finalized,
             "seat_holders_kept": summary.seat_holders_kept,
+            "double_course_allocations": summary.double_course_allocations,
             # Sorteio de desempate: com a semente, qualquer pessoa refaz a ordem
             # (SHA-256 de "<semente>:<id da inscrição>", do menor para o maior).
             "tiebreak_method": "sha256(seed:application_id)",
@@ -593,6 +637,7 @@ async def execute_ranking(
         attempts_finalized=summary.attempts_finalized,
         tiebreak_seeds=summary.tiebreak_seeds,
         seat_holders_kept=summary.seat_holders_kept,
+        double_course_allocations=summary.double_course_allocations,
     )
 
 
