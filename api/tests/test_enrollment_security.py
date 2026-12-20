@@ -9,6 +9,7 @@ import io
 import json
 import zlib
 from pathlib import Path
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
@@ -22,8 +23,10 @@ import app.services.storage as storage_module
 from app.api.v1 import enrollments as enrollments_module
 from app.core.config import Settings
 from app.models.audit import AuditLog
+from app.models.selection import Application, ApplicationStatus
 from app.models.user import UserRole
 from app.services.storage import find_unsafe_pdf_feature
+from tests.sql_locks import capture_selects, locked_selects
 
 PASSWORD = "senha-candidato-123"
 SIMPLE_PDF = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"
@@ -951,3 +954,137 @@ async def test_enrollment_queue_is_paginated(client: AsyncClient) -> None:
 
     for query in ("limit=0", "limit=201", "offset=-1", "limit=abc"):
         assert (await client.get(f"/api/v1/admin/enrollments?{query}")).status_code == 422, query
+
+
+# ----------------------------------------------------------------------------
+# Revisão externa: travas, status durante o envio, resultado e limite de envios
+# ----------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def _reset_upload_limiter() -> None:
+    enrollments_module.document_upload_limiter.reset()
+
+
+async def test_review_and_confirm_lock_application_before_documents(
+    client: AsyncClient,
+) -> None:
+    application_id = await _convocar(client, "ordem.travas@exemplo.org", "Candidata Travas")
+    await _login(client, "ordem.travas@exemplo.org")
+    doc_ids = []
+    for doc_type in DOC_TYPES:
+        with capture_selects() as upload_sql:
+            sent = await _upload(client, doc_type, SIMPLE_PDF + doc_type.encode())
+        assert sent.status_code == 200, sent.text
+        doc_ids.append(sent.json()["id"])
+    app_lock = locked_selects(upload_sql, "applications")
+    doc_lock = locked_selects(upload_sql, "enrollment_documents")
+    assert app_lock and doc_lock
+    assert upload_sql.index(app_lock[0]) < upload_sql.index(doc_lock[0])
+
+    await _dev_login(client, UserRole.MEMBRO)
+    for doc_id in doc_ids:
+        with capture_selects() as review_sql:
+            reviewed = await client.patch(
+                f"/api/v1/admin/enrollments/documents/{doc_id}",
+                json={"review_status": "aprovado"},
+            )
+        assert reviewed.status_code == 200, reviewed.text
+        app_lock = locked_selects(review_sql, "applications")
+        doc_lock = locked_selects(review_sql, "enrollment_documents")
+        assert app_lock and doc_lock
+        assert review_sql.index(app_lock[0]) < review_sql.index(doc_lock[0])
+
+    with capture_selects() as confirm_sql:
+        confirmed = await client.post(f"/api/v1/admin/enrollments/{application_id}/confirm")
+    assert confirmed.status_code == 200, confirmed.text
+    app_lock = locked_selects(confirm_sql, "applications")
+    doc_lock = locked_selects(confirm_sql, "enrollment_documents")
+    assert app_lock and doc_lock
+    assert confirm_sql.index(app_lock[0]) < confirm_sql.index(doc_lock[0])
+
+    missing = await client.patch(
+        f"/api/v1/admin/enrollments/documents/{uuid4()}", json={"review_status": "aprovado"}
+    )
+    assert missing.status_code == 404
+
+
+async def test_status_change_during_upload_is_rechecked_under_lock(
+    client: AsyncClient,
+    test_settings: Settings,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    application_id = await _convocar(client, "desistiu.envio@exemplo.org", "Candidata Envio")
+    await _login(client, "desistiu.envio@exemplo.org")
+    original = enrollments_module.run_in_threadpool
+
+    async def _withdraw_while_processing(func, *args, **kwargs):  # type: ignore[no-untyped-def]
+        result = await original(func, *args, **kwargs)
+        # A equipe registra a desistência enquanto o arquivo era conferido.
+        application = (
+            await db_session.execute(
+                select(Application).where(Application.id == UUID(application_id))
+            )
+        ).scalar_one()
+        application.status = ApplicationStatus.DESISTENTE
+        await db_session.commit()
+        return result
+
+    monkeypatch.setattr(enrollments_module, "run_in_threadpool", _withdraw_while_processing)
+    resp = await _upload(client, "identidade", SIMPLE_PDF)
+    assert resp.status_code == 403, resp.text
+    assert "convocação" in resp.json()["detail"]
+    assert _stored_files(test_settings) == []
+    mine = (await client.get("/api/v1/enrollments/me")).json()
+    assert mine["documents"] == []
+
+
+async def test_enrollment_me_shows_result_only_after_publication(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    application_id = await _convocar(client, "resultado.matricula@exemplo.org", "Candidata Nota")
+    application = (
+        await db_session.execute(select(Application).where(Application.id == UUID(application_id)))
+    ).scalar_one()
+    application.exam_score = 8.5
+    application.ranking_position = 3
+    await db_session.commit()
+    edition = (await client.get("/api/v1/selection/current")).json()["edition"]
+    results_url = f"/api/v1/admin/selection/editions/{edition['id']}/results"
+
+    await _login(client, "resultado.matricula@exemplo.org")
+    hidden = (await client.get("/api/v1/enrollments/me")).json()["application"]
+    assert hidden["exam_score"] is None and hidden["ranking_position"] is None
+
+    await _dev_login(client, UserRole.ADM)
+    assert (await client.post(results_url, json={"published": True})).status_code == 200
+    await _login(client, "resultado.matricula@exemplo.org")
+    shown = (await client.get("/api/v1/enrollments/me")).json()["application"]
+    assert shown["exam_score"] == 8.5
+    assert shown["ranking_position"] == 3
+
+    await _dev_login(client, UserRole.ADM)
+    assert (await client.post(results_url, json={"published": False})).status_code == 200
+    await _login(client, "resultado.matricula@exemplo.org")
+    again = (await client.get("/api/v1/enrollments/me")).json()["application"]
+    assert again["exam_score"] is None
+
+
+async def test_document_upload_is_rate_limited_per_account(client: AsyncClient) -> None:
+    await _convocar(client, "taxa.envio@exemplo.org", "Candidata Taxa")
+    await _login(client, "taxa.envio@exemplo.org")
+    statuses = [
+        (await _upload(client, "identidade", SIMPLE_PDF + str(i).encode())).status_code
+        for i in range(enrollments_module.DOCUMENT_UPLOAD_LIMIT + 1)
+    ]
+    assert set(statuses[:-1]) == {200}
+    limited = await _upload(client, "identidade", SIMPLE_PDF)
+    assert statuses[-1] == 429 and limited.status_code == 429
+    assert int(limited.headers["Retry-After"]) >= 1
+    assert "Muitos envios" in limited.json()["detail"]
+
+    # Outra conta não é afetada.
+    await _convocar(client, "taxa.envio2@exemplo.org", "Outra Candidata")
+    await _login(client, "taxa.envio2@exemplo.org")
+    assert (await _upload(client, "identidade", SIMPLE_PDF)).status_code == 200
