@@ -5,6 +5,8 @@ validado, só ADM vincula a planilha, aluno sem campos internos da turma, avisos
 conteúdo de células, auditoria por aluno, limites de entrada e nome de arquivo seguro.
 """
 
+import csv
+import io
 import json
 import math
 from uuid import UUID, uuid4
@@ -18,7 +20,7 @@ from app.core.config import Settings
 from app.models.audit import AuditLog
 from app.models.base import utc_now
 from app.models.selection import Course
-from app.models.user import UserRole
+from app.models.user import User, UserRole
 from app.services import sheets_sync
 
 SHEET_ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-aBcD"  # 44 caracteres, como os reais
@@ -661,3 +663,33 @@ async def test_csv_download_filename_cannot_carry_header_injection(
     disposition = resp.headers["content-disposition"]
     assert disposition == 'attachment; filename="axioma-evil-filename-x-Set-Cookie-a-b.csv"'
     assert "set-cookie" not in resp.headers
+
+
+async def test_course_csv_export_quotes_every_field(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    aluno = await _dev_login(client, UserRole.ALUNO)
+    nome = 'Maria;=HYPERLINK("https://atacante.example","ver")'
+    user = (
+        await db_session.execute(select(User).where(User.id == UUID(str(aluno["id"]))))
+    ).scalar_one()
+    user.full_name = nome
+    await db_session.commit()
+
+    await _dev_login(client, UserRole.MEMBRO)
+    course_id = await _calc_course_id(client)
+    resp = await client.get(f"/api/v1/academic/courses/{course_id}/sheets/export.csv")
+    assert resp.status_code == 200, resp.text
+    assert resp.headers["cache-control"] == "private, no-store"
+
+    raw = resp.content.decode("utf-8")
+    lines = [line for line in raw.splitlines() if line]
+    assert len(lines) == 2
+    for line in lines:
+        assert line.startswith('"') and line.endswith('"'), line
+    # O `;` do nome fica dentro de um campo entre aspas: o Excel em português não o parte.
+    assert '"Maria;=HYPERLINK(""https://atacante.example"",""ver"")"' in raw
+    rows = list(csv.reader(io.StringIO(raw)))
+    assert all(len(row) == len(rows[0]) for row in rows)
+    assert nome in {row[1] for row in rows[1:]}

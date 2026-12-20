@@ -1,7 +1,9 @@
 """KEY-05: grupos pequenos suprimidos e pseudônimos calculados com segredo do servidor."""
 
+import csv
 import hashlib
 import hmac
+import io
 import json
 import re
 import statistics
@@ -359,6 +361,38 @@ async def test_report_csv_does_not_publish_small_group_statistics(
     for forbidden in ("4.25", "8.75", "6.5"):
         assert forbidden not in text
     assert f"oculto: menos de {MIN_GROUP_SIZE} alunos com nota" in text
+
+
+async def test_report_csv_quotes_every_field_and_sanitizes_the_download_name(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    cohort = await _seed_cohort(
+        db_session_factory,
+        slug="csv-aspas",
+        scores=[4.0, 6.0],
+        edition_code='e"1;x/y\r\nSet: a=b',
+    )
+
+    await _login(client, UserRole.SUPERVISOR)
+    resp = await client.get(
+        f"/api/v1/analytics/report.csv?edition_id={cohort['edition_id']}"
+        f"&course_id={cohort['course_id']}"
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.headers["cache-control"] == "private, no-store"
+    disposition = resp.headers["content-disposition"]
+    assert disposition == 'attachment; filename="relatorio-axioma-e-1-x-y-Set-a-b.csv"'
+    assert "set-cookie" not in resp.headers
+
+    raw = resp.content.decode("utf-8-sig")
+    rows = list(csv.reader(io.StringIO(raw)))
+    assert len(rows) > 1
+    # Reescrito com todas as células entre aspas, o texto tem de sair idêntico ao recebido: o
+    # `;` do detalhe e do nome não parte a coluna no Excel em português.
+    rewritten = io.StringIO()
+    csv.writer(rewritten, quoting=csv.QUOTE_ALL).writerows(rows)
+    assert rewritten.getvalue() == raw
 
 
 async def test_mcp_grades_summary_hides_small_assessment_average(

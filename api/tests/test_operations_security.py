@@ -312,6 +312,8 @@ async def test_hours_csv_quotes_every_field(client: AsyncClient) -> None:
 
     resp = await client.get("/api/v1/extension-hours/export.csv")
     assert resp.status_code == 200
+    # Nomes e e-mails da equipe: o navegador e proxies não guardam o arquivo.
+    assert resp.headers["cache-control"] == "private, no-store"
     raw = resp.content.decode("utf-8-sig")
     lines = [line for line in raw.splitlines() if line]
     assert len(lines) == 4

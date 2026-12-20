@@ -65,6 +65,7 @@ from app.services.attendance import compute_student_attendance_summary
 from app.services.audit import record_audit
 from app.services.grades import compute_weighted_average
 from app.services.selection_helpers import get_current_edition
+from app.services.sheets_sync import safe_filename_part
 
 analytics_router = APIRouter(prefix="/analytics", tags=["analytics"])
 audit_router = APIRouter(prefix="/admin/audit-logs", tags=["auditoria"])
@@ -752,7 +753,9 @@ async def export_institutional_report_csv(
 
     buffer = io.StringIO()
     buffer.write("\ufeff")
-    writer = csv.writer(buffer)
+    # Todas as células entre aspas: um `;` dentro do detalhe ou do nome não parte a coluna no
+    # Excel em português.
+    writer = csv.writer(buffer, quoting=csv.QUOTE_ALL)
 
     def write_row(cells: list[Any]) -> None:
         writer.writerow([_sanitize_csv_cell(str(c)) for c in cells])
@@ -874,8 +877,10 @@ async def export_institutional_report_csv(
         media_type="text/csv; charset=utf-8",
         headers={
             "Content-Disposition": (
-                f'attachment; filename="relatorio-axioma-{data.edition.code}.csv"'
+                'attachment; filename="relatorio-axioma-'
+                f'{safe_filename_part(data.edition.code, fallback="edicao")}.csv"'
             ),
+            "Cache-Control": "private, no-store",
         },
     )
 

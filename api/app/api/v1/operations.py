@@ -926,7 +926,10 @@ async def export_extension_hours_csv(
     return Response(
         content=csv_content.encode("utf-8"),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="horas-extensao.csv"'},
+        headers={
+            "Content-Disposition": 'attachment; filename="horas-extensao.csv"',
+            "Cache-Control": "private, no-store",
+        },
     )
 
 

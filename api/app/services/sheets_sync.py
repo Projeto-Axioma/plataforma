@@ -260,7 +260,9 @@ async def build_course_table(
 
 def export_course_csv(rows: list[list[str]]) -> str:
     buffer = io.StringIO()
-    writer = csv.writer(buffer)
+    # Todas as células entre aspas: um `;` dentro de um nome não parte a coluna no Excel em
+    # português e deixa o resto do texto virar fórmula.
+    writer = csv.writer(buffer, quoting=csv.QUOTE_ALL)
     writer.writerows(rows)
     return buffer.getvalue()
 
