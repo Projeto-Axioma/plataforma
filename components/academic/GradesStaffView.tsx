@@ -341,7 +341,7 @@ export default function GradesStaffView() {
                         <td className="py-2.5 pr-4 font-semibold text-secondary">
                           {row.full_name}
                         </td>
-                        <td className="py-2.5 pr-4 font-mono font-semibold text-secondary">
+                        <td className="py-2.5 pr-4 font-semibold tabular-nums text-secondary">
                           {row.weighted_average !== null
                             ? row.weighted_average.toFixed(2)
                             : "—"}
@@ -349,7 +349,7 @@ export default function GradesStaffView() {
                         {gradebook.assessments.map((assess) => {
                           const g = row.grades[assess.id];
                           return (
-                            <td key={assess.id} className="py-2.5 pr-4 font-mono">
+                            <td key={assess.id} className="py-2.5 pr-4 tabular-nums">
                               {g ? g.score.toFixed(1) : "—"}
                             </td>
                           );
@@ -440,7 +440,7 @@ export default function GradesStaffView() {
                             (_, idx) => `Q${idx + 1}`,
                           ).map((qKey) => (
                             <label key={qKey} className="text-sm">
-                              <span className="mr-1 font-mono text-secondary/80">
+                              <span className="mr-1 font-medium text-secondary/80">
                                 {qKey}
                               </span>
                               <input

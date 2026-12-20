@@ -239,7 +239,7 @@ export default function SheetsSyncPanel({
                 setCsvText(await file.text());
               }
             }}
-            className="text-sm text-text file:mr-2 file:rounded-lg file:border file:border-secondary/20 file:bg-surface file:px-2.5 file:py-1 file:font-semibold file:text-secondary"
+            className="text-sm text-text file:mr-2 file:rounded-tr-[0.75rem] file:border file:border-secondary/20 file:bg-surface file:px-2.5 file:py-1 file:font-semibold file:text-secondary"
           />
         </div>
 
@@ -302,12 +302,12 @@ export default function SheetsSyncPanel({
                           {change.student_name}
                         </td>
                         <td className="py-2 pr-3">{change.assessment_title}</td>
-                        <td className="py-2 pr-3 font-mono text-text/75">
+                        <td className="py-2 pr-3 tabular-nums text-text/75">
                           {change.old_score !== null
                             ? change.old_score.toFixed(2)
                             : "—"}
                         </td>
-                        <td className="py-2 font-mono font-semibold text-computacao">
+                        <td className="py-2 font-semibold tabular-nums text-computacao">
                           {change.new_score.toFixed(2)}
                         </td>
                       </tr>

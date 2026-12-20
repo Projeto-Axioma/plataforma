@@ -457,7 +457,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
               {mcpSnippet}
             </pre>
             {needsManualUrl ? (
-              <p className="mt-2 text-xs font-semibold text-fisica">
+              <p className="mt-2 text-sm font-semibold text-fisica">
                 O endereço público da API não está configurado neste ambiente.
                 Troque <code className="font-mono">{API_URL_PLACEHOLDER}</code>{" "}
                 pelo endereço da API antes de usar o JSON.
@@ -600,21 +600,21 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                           : "Sem prazo (chave antiga)"}
                       </p>
                       {!item.expires_at && !item.is_revoked ? (
-                        <p className="mt-1 text-[11px] font-semibold text-fisica">
+                        <p className="mt-1 text-sm font-semibold text-fisica">
                           Emitida antes da regra de prazo: revogue e emita outra.
                         </p>
                       ) : null}
                     </td>
-                    <td className="px-4 py-3 text-xs text-secondary">
+                    <td className="px-4 py-3 text-sm text-secondary">
                       <p className="tabular-nums">
                         {item.use_count} uso(s) · {item.origin_count} origem(ns)
                       </p>
-                      <p className="font-mono text-[11px]">
+                      <p className="tabular-nums">
                         {item.last_used_ip ?? "Nunca usada"}
                       </p>
                       {item.anomaly_count > 0 ? (
                         <p
-                          className="mt-1 inline-block rounded-full border border-fisica/35 bg-fisica/10 px-2 py-0.5 text-[11px] font-semibold text-fisica"
+                          className="etiqueta mt-1 border-fisica/35 bg-fisica/10 text-fisica"
                           title={`Último alerta em ${formatDateTimeBr(item.last_anomaly_at)}`}
                         >
                           {item.anomaly_count} alerta(s):{" "}
@@ -625,7 +625,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                         type="button"
                         aria-expanded={isExpanded}
                         onClick={() => handleToggleUsage(item.id)}
-                        className="mt-1 block text-[11px] font-medium text-secondary underline hover:text-text"
+                        className="mt-1 block text-sm font-medium text-secondary underline hover:text-text"
                       >
                         {isExpanded ? "Ocultar detalhes" : "Ver detalhes"}
                       </button>
@@ -644,7 +644,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                         <span className="text-sm text-secondary">
                           {formatDateTimeBr(item.revoked_at)}
                           {item.revoked_reason ? (
-                            <span className="block text-[11px]">
+                            <span className="block text-sm">
                               {Object.hasOwn(REVOKED_REASON_LABELS, item.revoked_reason)
                                 ? REVOKED_REASON_LABELS[item.revoked_reason]
                                 : item.revoked_reason}
@@ -656,7 +656,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                   </tr>
                   {isExpanded ? (
                     <tr className="bg-surface/40">
-                      <td colSpan={columnCount} className="px-4 py-4 text-xs text-secondary">
+                      <td colSpan={columnCount} className="px-4 py-4 text-sm text-secondary">
                         {usageLoadingId === item.id || !usage ? (
                           <p>Carregando o uso da chave...</p>
                         ) : (
@@ -672,9 +672,9 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                                   {usage.origins.map((origin) => (
                                     <li
                                       key={origin.ip}
-                                      className="rounded-lg border border-secondary/15 bg-background p-2"
+                                      className="rounded-tr-[1.25rem] border border-secondary/15 bg-background p-3"
                                     >
-                                      <p className="font-mono text-text">
+                                      <p className="tabular-nums text-text">
                                         {origin.ip}
                                         {origin.network ? ` · rede ${origin.network}` : ""}
                                       </p>
@@ -702,14 +702,14 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                                   {usage.alerts.map((alert, index) => (
                                     <li
                                       key={`${alert.created_at}-${index}`}
-                                      className="rounded-lg border border-fisica/25 bg-fisica/5 p-2"
+                                      className="rounded-tr-[1.25rem] border border-fisica/25 bg-fisica/5 p-3"
                                     >
                                       <p className="font-semibold text-fisica">
                                         {describeAnomalies(alert.kinds)}
                                       </p>
                                       <p className="tabular-nums">
                                         {formatDateTimeBr(alert.created_at)} ·{" "}
-                                        <span className="font-mono">{alert.ip}</span>
+                                        <span>{alert.ip}</span>
                                       </p>
                                       <p className="break-all">{alert.user_agent}</p>
                                     </li>

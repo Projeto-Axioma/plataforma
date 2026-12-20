@@ -200,7 +200,7 @@ export default function GradesStudentView() {
                                   ? item.score.toFixed(1)
                                   : "Pendente"}
                               </span>
-                              <span className="ml-1 font-mono text-sm text-secondary/70">
+                              <span className="ml-1 text-sm tabular-nums text-secondary/70">
                                 / {item.max_score.toFixed(1)}
                               </span>
                             </div>

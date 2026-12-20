@@ -244,11 +244,11 @@ function CoursesContent({ user }: { user: AuthUser }) {
                             {student.email}
                           </p>
                         </td>
-                        <td className="py-3 pr-4 font-mono text-secondary">
+                        <td className="py-3 pr-4 tabular-nums text-secondary">
                           {student.present_count}P · {student.justified_count}J ·{" "}
                           {student.absent_count}F (de {student.total_sessions})
                         </td>
-                        <td className="py-3 pr-4 font-mono font-semibold text-secondary">
+                        <td className="py-3 pr-4 font-semibold tabular-nums text-secondary">
                           {student.frequency_pct.toFixed(1)}%
                         </td>
                         <td className="py-3">
