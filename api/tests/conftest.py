@@ -76,6 +76,14 @@ async def client(
 
 
 @pytest.fixture(autouse=True)
+def _reset_sheets_runtime_state() -> None:
+    """Token em cache, travas e fila do espelhamento de horas também vivem no processo."""
+    from app.services.extension_hours_sheets import reset_sheets_runtime_state
+
+    reset_sheets_runtime_state()
+
+
+@pytest.fixture(autouse=True)
 def _reset_rate_limiters() -> None:
     """Os limitadores vivem na memória do processo; cada teste começa do zero."""
     from app.core.rate_limit import reset_all_limiters

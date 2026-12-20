@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -739,12 +740,15 @@ async def test_token_is_reused_and_dropped_after_a_google_failure(
     # Três envios, uma só autenticação na conta de serviço
     assert token_calls == ["token"]
 
-    # Falha do Google: o token guardado é descartado e o próximo envio pede outro
+    # 401 do Google: o token guardado é descartado e o envio é refeito uma vez com um token
+    # novo (segunda autenticação); como o Google segue recusando, o envio falha e o token
+    # novo também é descartado, então o próximo envio pede outro (terceira autenticação).
     failing["on"] = True
     assert (await client.post("/api/v1/extension-hours/sheets/push")).status_code >= 400
+    assert token_calls == ["token", "token"]
     failing["on"] = False
     assert (await client.post("/api/v1/extension-hours/sheets/push")).status_code == 200
-    assert token_calls == ["token", "token"]
+    assert token_calls == ["token", "token", "token"]
 
     # Trocar a credencial invalida o token guardado
     test_settings.google_service_account_json_b64 = base64.b64encode(
@@ -758,7 +762,7 @@ async def test_token_is_reused_and_dropped_after_a_google_failure(
         ).encode()
     ).decode()
     assert (await client.post("/api/v1/extension-hours/sheets/push")).status_code == 200
-    assert len(token_calls) == 3
+    assert len(token_calls) == 4
     await mock_http.aclose()
 
 
@@ -814,3 +818,146 @@ async def test_pushes_for_the_same_edition_do_not_overlap(
     assert state["max_active"] == 1
     await mock_http.aclose()
 
+
+
+# --- Token do Google: 401 refaz o envio uma vez; outros erros não descartam o token ----
+
+
+def _sheets_handler(
+    seen: list[str], respond: Callable[[str, httpx.Request], httpx.Response | None]
+) -> Callable[[httpx.Request], httpx.Response]:
+    def handler(request: httpx.Request) -> httpx.Response:
+        auth = request.headers["authorization"]
+        seen.append(auth)
+        custom = respond(auth, request)
+        if custom is not None:
+            return custom
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "sheets": [
+                        {"properties": {"title": "Página1"}},
+                        {"properties": {"title": "Resumo"}},
+                    ]
+                },
+            )
+        return httpx.Response(200, json={})
+
+    return handler
+
+
+async def _push_with(
+    factory: async_sessionmaker[AsyncSession],
+    edition: Edition,
+    settings: Settings,
+    handler: Callable[[httpx.Request], httpx.Response],
+) -> object:
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as mock_http:
+        async with factory() as session:
+            fresh = await session.get(Edition, edition.id)
+            assert fresh is not None
+            return await svc.push_extension_hours_to_google_sheets(
+                session, fresh, settings, client=mock_http
+            )
+
+
+async def test_push_retries_once_with_a_new_token_after_a_google_401(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    issued: list[str] = []
+    tokens = iter(["token-vencido", "token-novo"])
+
+    async def fake_token(_settings: Settings) -> tuple[str, str]:
+        token = next(tokens)
+        issued.append(token)
+        return token, SA_EMAIL
+
+    monkeypatch.setattr(svc, "get_sheets_access_token", fake_token)
+    edition = await _seed_entries(db_session_factory, client, 1)
+    seen: list[str] = []
+
+    def respond(auth: str, _request: httpx.Request) -> httpx.Response | None:
+        if auth == "Bearer token-vencido":
+            return httpx.Response(401, json={"error": {"message": "Invalid Credentials"}})
+        return None
+
+    result = await _push_with(
+        db_session_factory, edition, test_settings, _sheets_handler(seen, respond)
+    )
+
+    assert result.entries_count == 1  # type: ignore[attr-defined]
+    assert issued == ["token-vencido", "token-novo"]
+    assert seen[0] == "Bearer token-vencido"
+    assert seen[1:] and set(seen[1:]) == {"Bearer token-novo"}
+    # O token novo fica no cache para os próximos envios.
+    assert [cached.token for cached in svc._token_cache.values()] == ["token-novo"]
+
+
+async def test_push_gives_up_after_a_second_google_401(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    issued: list[str] = []
+
+    async def fake_token(_settings: Settings) -> tuple[str, str]:
+        issued.append("token")
+        return f"token-{len(issued)}", SA_EMAIL
+
+    monkeypatch.setattr(svc, "get_sheets_access_token", fake_token)
+    edition = await _seed_entries(db_session_factory, client, 1)
+
+    def respond(_auth: str, _request: httpx.Request) -> httpx.Response | None:
+        return httpx.Response(401, json={})
+
+    with pytest.raises(HTTPException) as caught:
+        await _push_with(
+            db_session_factory, edition, test_settings, _sheets_handler([], respond)
+        )
+    assert caught.value.status_code == 502
+    # Uma tentativa a mais com token novo e nada além disso.
+    assert len(issued) == 2
+    assert svc._token_cache == {}
+
+
+@pytest.mark.parametrize("google_status", [400, 403, 404, 500])
+async def test_push_keeps_the_cached_token_on_non_auth_errors(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    google_status: int,
+) -> None:
+    issued: list[str] = []
+
+    async def fake_token(_settings: Settings) -> tuple[str, str]:
+        issued.append("token")
+        return "token-valido", SA_EMAIL
+
+    monkeypatch.setattr(svc, "get_sheets_access_token", fake_token)
+    edition = await _seed_entries(db_session_factory, client, 1)
+
+    def refuse(_auth: str, _request: httpx.Request) -> httpx.Response | None:
+        return httpx.Response(google_status, json={"error": {"message": "x"}})
+
+    with pytest.raises(HTTPException) as caught:
+        await _push_with(
+            db_session_factory, edition, test_settings, _sheets_handler([], refuse)
+        )
+    assert caught.value.status_code != 401
+    assert len(issued) == 1
+    assert [cached.token for cached in svc._token_cache.values()] == ["token-valido"]
+
+    # Uma edição com erro de permissão não faz as outras pedirem token de novo.
+    await _push_with(
+        db_session_factory,
+        edition,
+        test_settings,
+        _sheets_handler([], lambda _a, _r: None),
+    )
+    assert len(issued) == 1
