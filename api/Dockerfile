@@ -1,6 +1,9 @@
-FROM python:3.12-slim AS base
+# python 3.12 (linha 3.12, slim). Digest lido do Docker Hub em 19/12/2026.
+# Ao atualizar, troque a tag e o digest juntos.
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS base
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+# uv 0.14.0 (era o :latest em 19/12/2026). Digest lido do ghcr.io na mesma data.
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /uvx /bin/
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
