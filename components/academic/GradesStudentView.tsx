@@ -40,7 +40,7 @@ export default function GradesStudentView() {
   }, []);
 
   async function handleToggleCertificateCr(nextValue: boolean) {
-    const previousValue = data?.include_cr_in_certificate ?? true;
+    const previousValue = data?.include_cr_in_certificate ?? false;
     setFeedback(null);
     setErrorMessage(null);
     setData((prev) =>
@@ -52,8 +52,8 @@ export default function GradesStudentView() {
       setData(updated);
       setFeedback(
         updated.include_cr_in_certificate
-          ? "Sua nota média (CR) será incluída no certificado."
-          : "Sua nota média (CR) será omitida do certificado.",
+          ? "Pedido registrado: sua nota média (CR) aparecerá no certificado."
+          : "Pedido retirado: sua nota média (CR) não aparecerá no certificado.",
       );
     } catch (error) {
       setData((prev) =>
@@ -103,11 +103,12 @@ export default function GradesStudentView() {
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 className="font-display text-xl font-semibold text-text">
-                  Preferência do certificado (Seção 7 do Regulamento)
+                  Nota média no certificado (Seções 5 e 8 do Regulamento)
                 </h2>
                 <p className="mt-1 text-sm text-text/80">
-                  Escolha se deseja exibir sua nota média (CR) no certificado
-                  emitido ao fim da edição.
+                  Você pode pedir que a sua nota média (CR) apareça no certificado
+                  de participação. Sem o pedido, o certificado traz só a
+                  frequência.
                 </p>
               </div>
               <label className="flex cursor-pointer items-center gap-3 rounded-tr-[1.25rem] border border-secondary/20 bg-surface px-4 py-2.5 text-sm font-semibold text-secondary">
@@ -120,7 +121,7 @@ export default function GradesStudentView() {
                   }
                   className="h-4 w-4 accent-primary"
                 />
-                Incluir CR no certificado
+                Pedir CR no certificado
               </label>
             </div>
           </section>
