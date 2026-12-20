@@ -5,8 +5,8 @@ import type { HistoriaMarco, HistoriaNumero } from "@/types";
  * (components/Historia.tsx) só desenha o que estiver neste arquivo.
  *
  * Fontes de cada fato: ver o relatório 2026-12-19-historia-resultado.md.
- * Ciclos (2025.2, 2026.1, 2026.2): pastas do Drive citadas em planejamento.md
- * e docs/orientacoes-drive-nicholas.md. Números de estudantes e da equipe:
+ * Ciclos: piloto de 2025.2 a 2025.3 (confirmado pelo Theo em 19/12/2026),
+ * 2026.1 e 2026.2 (pastas do Drive em docs/orientacoes-drive-nicholas.md). Números de estudantes e da equipe:
  * texto do LinkedIn aprovado pelo Theo (a conferir antes de publicar).
  */
 
@@ -25,8 +25,8 @@ export const HISTORIA_MARCOS: HistoriaMarco[] = [
     accent: "fisica",
   },
   {
-    id: "ciclo-2025-2",
-    quando: "Ciclo 2025.2",
+    id: "ciclo-piloto",
+    quando: "2025.2 a 2025.3",
     titulo: "O primeiro ciclo, o piloto",
     texto:
       "A primeira turma testa o formato: aulas gratuitas de matemática avançada, para estudantes do 9º ano do ensino fundamental ao 3º ano do ensino médio.",
@@ -92,7 +92,7 @@ export const HISTORIA_NUMEROS: HistoriaNumero[] = [
     id: "ciclos",
     valor: "3",
     rotulo: "ciclos de aulas",
-    detalhe: "2025.2, 2026.1 e 2026.2",
+    detalhe: "o piloto (2025.2 a 2025.3), 2026.1 e 2026.2",
     accent: "dados",
   },
   {
