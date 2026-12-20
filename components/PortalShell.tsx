@@ -137,14 +137,27 @@ export default function PortalShell() {
     setLoading(true);
     setErrorMessage(null);
     try {
+      // As edições não dependem do perfil e saem junto com a sessão. A lista de
+      // contas é rota de administração: só é pedida depois de a sessão dizer
+      // que é ADM, e já em paralelo com as edições que ainda estiverem a
+      // caminho. Os `.catch` vazios só evitam "unhandled rejection" se outra
+      // chamada falhar antes; cada erro continua sendo tratado no seu `await`,
+      // na mesma ordem de antes (sessão, edições, contas).
+      const editionsRequest = listEditions();
+      editionsRequest.catch(() => undefined);
+
       const session = await getCurrentSession();
       setUser(session.user);
 
-      const editionList = await listEditions();
+      const usersRequest =
+        session.user.role === "ADM" ? listAdminUsers() : null;
+      usersRequest?.catch(() => undefined);
+
+      const editionList = await editionsRequest;
       setEditions(editionList);
 
-      if (session.user.role === "ADM") {
-        const usersResp = await listAdminUsers();
+      if (usersRequest) {
+        const usersResp = await usersRequest;
         setAdminUsers(usersResp.items);
       }
     } catch (error) {
