@@ -2,10 +2,12 @@
 
 import {
   AnimatePresence,
+  LazyMotion,
   MotionConfig,
-  motion,
+  domAnimation,
   useReducedMotion,
 } from "framer-motion";
+import * as m from "framer-motion/m";
 import Link from "next/link";
 import {
   useCallback,
@@ -363,9 +365,11 @@ export default function FeaturedCarousel() {
               </div>
             ))}
             <div className="[grid-area:1/1]">
+              {/* Só o necessário do framer (animação e saída), carregado junto. */}
+              <LazyMotion features={domAnimation} strict>
               <MotionConfig reducedMotion="user">
                 <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
+                  <m.div
                     key={currentSlide.id}
                     initial={{ opacity: 0, x: 18 }}
                     animate={{
@@ -380,9 +384,10 @@ export default function FeaturedCarousel() {
                     }}
                   >
                     {conteudoDoSlide(currentSlide)}
-                  </motion.div>
+                  </m.div>
                 </AnimatePresence>
               </MotionConfig>
+              </LazyMotion>
             </div>
           </div>
 
