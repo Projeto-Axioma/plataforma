@@ -63,6 +63,8 @@ export interface AuthConfig {
   google_oauth_enabled: boolean;
   dev_auth_bypass: boolean;
   institutional_domain: string;
+  /** Endereço público da API (`PUBLIC_API_URL`). Ausente quando não configurado. */
+  public_api_url?: string | null;
 }
 
 export interface AuthSessionResponse {

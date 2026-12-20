@@ -9,8 +9,8 @@ import {
   type ApiKeyUsageResponse,
   type AuthUser,
   createApiKey,
-  getApiBaseUrl,
   getApiKeyUsage,
+  getAuthConfig,
   listApiKeys,
   revokeAllApiKeys,
   revokeApiKey,
@@ -72,6 +72,23 @@ function getKeyStatus(item: ApiKeyPublic): {
   };
 }
 
+// Trecho de configuração do cliente MCP: o cliente roda fora do navegador, então
+// o endereço tem de ser o da API (`PUBLIC_API_URL`), nunca o proxy `/api/backend`.
+const LOCAL_API_URL = "http://localhost:5001";
+const API_URL_PLACEHOLDER = "https://COLE-AQUI-A-URL-DA-API";
+
+function resolveSnippetApiUrl(publicApiUrl: string | null): {
+  url: string;
+  needsManualUrl: boolean;
+} {
+  if (publicApiUrl) return { url: publicApiUrl, needsManualUrl: false };
+  const host = typeof window === "undefined" ? "" : window.location.hostname;
+  if (host === "localhost" || host === "127.0.0.1") {
+    return { url: LOCAL_API_URL, needsManualUrl: false };
+  }
+  return { url: API_URL_PLACEHOLDER, needsManualUrl: true };
+}
+
 const inputClass =
   "w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2 text-sm text-text focus:border-secondary";
 
@@ -100,6 +117,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
 
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const [copiedFlag, setCopiedFlag] = useState<"key" | "mcp" | null>(null);
+  const [publicApiUrl, setPublicApiUrl] = useState<string | null>(null);
 
   const loadKeys = useCallback(async () => {
     setErrorMessage(null);
@@ -122,6 +140,20 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
   useEffect(() => {
     loadKeys();
   }, [loadKeys]);
+
+  useEffect(() => {
+    let active = true;
+    getAuthConfig()
+      .then((config) => {
+        if (active) setPublicApiUrl(config.public_api_url ?? null);
+      })
+      .catch(() => {
+        // Sem a configuração, o trecho usa um marcador que a pessoa precisa trocar.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -219,7 +251,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
   const activeKeyCount = keys.filter((item) => !item.is_revoked).length;
   const columnCount = showAllUsers ? 8 : 7;
 
-  const apiBase = getApiBaseUrl() || "http://localhost:5001";
+  const { url: apiBase, needsManualUrl } = resolveSnippetApiUrl(publicApiUrl);
   const mcpSnippet = revealedKey
     ? JSON.stringify(
         {
@@ -400,6 +432,13 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
             <pre className="overflow-x-auto rounded-lg border border-secondary/15 bg-surface p-3 font-mono text-xs text-text">
               {mcpSnippet}
             </pre>
+            {needsManualUrl ? (
+              <p className="mt-2 text-xs font-semibold text-fisica">
+                O endereço público da API não está configurado neste ambiente.
+                Troque <code className="font-mono">{API_URL_PLACEHOLDER}</code>{" "}
+                pelo endereço da API antes de usar o JSON.
+              </p>
+            ) : null}
           </div>
         </section>
       ) : null}
