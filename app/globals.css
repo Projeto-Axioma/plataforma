@@ -174,6 +174,105 @@ section[id] {
   .rotulo {
     @apply flex items-center gap-2.5 font-display text-base font-medium text-secondary;
   }
+
+  /*
+   * Painel (área logada). Mesma gramática da parte pública, em escala de
+   * ferramenta: um só canto arredondado, sem sombra, rótulos em caixa normal.
+   */
+
+  /* Bloco de conteúdo do painel: fundo areia sobre a página clara. */
+  .cartao {
+    @apply border border-secondary/15 bg-background;
+    border-top-right-radius: 2rem;
+  }
+
+  /* Item dentro de um cartão (linha de lista, caixa de detalhe). */
+  .cartao-item {
+    @apply border border-secondary/15 bg-surface;
+    border-top-right-radius: 1.25rem;
+  }
+
+  /* Botão de linha de tabela ou de lista (Presente, Falta, Revogar...). */
+  .botao-mini {
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 px-3.5 py-1.5 text-center font-display text-[0.9375rem] font-medium leading-tight;
+    transition:
+      background-color 0.2s,
+      color 0.2s,
+      border-color 0.2s,
+      border-radius 0.35s var(--ease-assenta);
+  }
+
+  .botao-mini:active {
+    transform: translateY(1px);
+  }
+
+  .botao-mini.botao-principal {
+    border-top-left-radius: 0.7rem;
+  }
+
+  .botao-mini.botao-contorno {
+    border-top-right-radius: 0.7rem;
+  }
+
+  .botao-mini.botao-principal:hover {
+    border-top-left-radius: 1.1rem;
+  }
+
+  .botao-mini.botao-contorno:hover {
+    border-top-right-radius: 1.1rem;
+  }
+
+  /* Rótulo de campo de formulário: texto normal, um passo menor. */
+  .rotulo-campo {
+    @apply block text-sm font-medium text-secondary;
+  }
+
+  /* Campo de filtro e de tabela: o mesmo `.campo`, mais baixo. */
+  .campo-compacto {
+    @apply w-full border-2 border-secondary/45 bg-surface px-3 py-2 text-[0.9375rem] text-text transition-colors placeholder:text-text/50 focus:border-secondary disabled:cursor-not-allowed disabled:opacity-60;
+    border-top-right-radius: 0.75rem;
+  }
+
+  /* Etiqueta de estado (perfil, situação, tipo): canto da folha, sem pílula. */
+  .etiqueta {
+    @apply inline-flex items-center gap-1.5 border px-2.5 py-0.5 text-sm font-medium leading-snug;
+    border-top-left-radius: 0.6rem;
+  }
+
+  /* Avisos: erro, sucesso e atenção. */
+  .aviso {
+    @apply border px-4 py-3 text-sm font-medium;
+    border-top-right-radius: 1.25rem;
+  }
+
+  .aviso-erro {
+    @apply border-fisica/35 bg-fisica/10 text-fisica;
+  }
+
+  .aviso-ok {
+    @apply border-computacao/40 bg-computacao/12 text-secondary;
+  }
+
+  .aviso-atencao {
+    @apply border-dados/50 bg-dados/12 text-secondary;
+  }
+
+  /* Tabela do painel: cabeçalho em texto normal, linhas finas. */
+  .tabela-painel {
+    @apply w-full border-collapse text-left text-[0.9375rem];
+  }
+
+  .tabela-painel thead tr {
+    @apply border-b-2 border-secondary text-sm text-secondary;
+  }
+
+  .tabela-painel th {
+    @apply py-3 pr-4 font-medium;
+  }
+
+  .tabela-painel tbody tr {
+    @apply border-b border-secondary/10;
+  }
 }
 
 /*

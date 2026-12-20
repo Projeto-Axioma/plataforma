@@ -7,14 +7,14 @@ const SELECTION_STEPS = [
   {
     title: "Inscrição online",
     description:
-      "Na abertura do ciclo, os candidatos preenchem o formulário de inscrição, indicando 1ª e 2ª opção nos cursos longos. Egressos podem solicitar reingresso em vagas adicionais.",
+      "Na abertura das inscrições, os candidatos preenchem o formulário e indicam 1ª e 2ª opção nos cursos longos. Ex-alunos podem pedir retorno em vagas adicionais.",
     fundo: "text-secondary",
     numero: "text-white",
   },
   {
     title: "Prova classificatória online",
     description:
-      "Quando necessário para compor as turmas, os candidatos realizam uma avaliação objetiva online com questões estruturadas de raciocínio matemático.",
+      "Quando necessário para compor as turmas, os candidatos fazem uma prova objetiva online de raciocínio matemático.",
     fundo: "text-computacao",
     numero: "text-text",
   },
@@ -28,7 +28,7 @@ const SELECTION_STEPS = [
   {
     title: "Início das aulas no campus",
     description:
-      "Os matriculados iniciam os encontros presenciais aos sábados no Porto Maravalley, acompanhando materiais e frequência ao longo do semestre.",
+      "Os matriculados iniciam os encontros presenciais aos sábados no Porto Maravalley, acompanhando materiais e frequência ao longo do ciclo.",
     fundo: "text-fisica",
     numero: "text-white",
   },
@@ -45,7 +45,7 @@ export default function Selection({
         <div className="lg:col-span-5">
           <Friso variante={1} />
           <h1 className="mt-6 font-display text-4xl font-semibold leading-[1.06] tracking-tight text-text sm:text-6xl">
-            Etapas para ingressar
+            Como participar da seleção
           </h1>
           <p className="mt-5 text-lg leading-relaxed text-text">
             O processo seletivo foi desenhado para ser claro e acessível a
@@ -67,10 +67,10 @@ export default function Selection({
               <div className="mt-6 space-y-4">
                 <div className="flex flex-wrap items-center gap-3">
                   <Link href="/cadastro" className="botao botao-principal">
-                    Criar conta e inscrever-se
+                    Criar conta e fazer inscrição
                   </Link>
                   <Link href="/painel/selecao" className="botao botao-contorno">
-                    Já tenho conta · Ir à seleção
+                    Já tenho conta · Acompanhar inscrição
                   </Link>
                 </div>
                 <p className="text-base text-text">
@@ -82,7 +82,7 @@ export default function Selection({
             ) : edition.examOpen ? (
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Link href="/painel/selecao" className="botao botao-principal">
-                  Acessar prova on-line
+                  Acessar prova online
                 </Link>
                 <Link href="/contato" className="botao botao-contorno">
                   Tirar dúvidas por e-mail

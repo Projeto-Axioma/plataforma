@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent.parent
 BRAND_DIR = ROOT_DIR / "public" / "brand"
 AXIOMA_WORDMARK = (BRAND_DIR / "axioma-wordmark.svg").as_uri()
-IMPATECH_LOGO = (BRAND_DIR / "impatech-logo.svg").as_uri()
+IMPATECH_LOGO = (BRAND_DIR / "impatech-logo-oficial.png").as_uri()
 
 SHARED_CSS = """
 @page {

@@ -159,14 +159,14 @@ export default function ExtensionHoursSheetsPanel({
     <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-secondary/15 pb-4">
         <div>
-          <p className="text-xs font-medium text-secondary">
-            Espelho no Google Drive (03_Equipe_e_Horas) &middot; Edição{" "}
-            {editionCode}
-          </p>
-          <h3 className="mt-1 font-display text-lg font-semibold text-text">
+          <h3 className="font-display text-lg font-semibold text-text">
             Sincronização com Google Sheets
           </h3>
-          <p className="mt-1 text-xs text-text/75">
+          <p className="mt-1 text-sm font-medium text-secondary">
+            Espelho no Google Drive (03_Equipe_e_Horas), Edição{" "}
+            {editionCode}
+          </p>
+          <p className="mt-1 text-sm text-text/75">
             {status?.spreadsheet_id ? (
               <>
                 Planilha:{" "}
@@ -189,7 +189,7 @@ export default function ExtensionHoursSheetsPanel({
 
         {badge && (
           <span
-            className={`rounded-tr-[0.75rem] border px-3 py-1 text-xs font-semibold ${badge.className}`}
+            className={`rounded-tr-[0.75rem] border px-3 py-1 text-sm font-semibold ${badge.className}`}
           >
             {badge.label}
           </span>
@@ -221,20 +221,20 @@ export default function ExtensionHoursSheetsPanel({
       ) : (
         <div className="mt-5 space-y-5">
           {status?.service_account_email && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-tr-[1.25rem] border border-secondary/15 bg-surface px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-tr-[1.25rem] border border-secondary/15 bg-surface px-4 py-3 text-sm">
               <div className="min-w-0">
                 <p className="font-semibold text-secondary">
                   Compartilhe a planilha em <code>03_Equipe_e_Horas/</code> como
                   Editor com:
                 </p>
-                <p className="mt-0.5 truncate font-mono text-text">
+                <p className="mt-0.5 truncate text-text">
                   {status.service_account_email}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleCopyEmail}
-                className="rounded-tr-[0.75rem] border border-secondary/25 bg-background px-3 py-1.5 text-xs font-semibold text-secondary transition-colors hover:border-secondary"
+                className="font-display rounded-tr-[0.75rem] border border-secondary/25 bg-background px-3 py-1.5 text-sm font-medium text-secondary transition-colors hover:border-secondary"
               >
                 {copiedEmail ? "E-mail copiado" : "Copiar e-mail"}
               </button>
@@ -247,7 +247,7 @@ export default function ExtensionHoursSheetsPanel({
               className="grid gap-3 rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-end"
             >
               <label className="space-y-1">
-                <span className="block text-xs font-semibold text-secondary">
+                <span className="block text-sm font-semibold text-secondary">
                   Link ou ID da planilha (Google Sheets)
                 </span>
                 <input
@@ -256,12 +256,12 @@ export default function ExtensionHoursSheetsPanel({
                   value={spreadsheetInput}
                   onChange={(event) => setSpreadsheetInput(event.target.value)}
                   placeholder="Cole a URL ou o ID da planilha no Google Drive"
-                  className="w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3 py-2 text-sm text-text focus:border-secondary"
+                  className="w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2 text-sm text-text focus:border-secondary"
                 />
               </label>
 
               <label className="space-y-1">
-                <span className="block text-xs font-semibold text-secondary">
+                <span className="block text-sm font-semibold text-secondary">
                   Aba principal (formato equipe)
                 </span>
                 <input
@@ -270,7 +270,7 @@ export default function ExtensionHoursSheetsPanel({
                   value={tabInput}
                   onChange={(event) => setTabInput(event.target.value)}
                   placeholder="Página1"
-                  className="w-full rounded-tr-[0.95rem] border border-secondary/20 bg-background px-3 py-2 text-sm text-text focus:border-secondary"
+                  className="w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2 text-sm text-text focus:border-secondary"
                 />
               </label>
 
@@ -285,7 +285,7 @@ export default function ExtensionHoursSheetsPanel({
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="max-w-2xl text-xs leading-relaxed text-text/75">
+            <p className="max-w-2xl text-sm leading-relaxed text-text/75">
               Novos lançamentos e exclusões disparam atualização automática em
               segundo plano quando a planilha estiver vinculada. Você também pode
               forçar o envio completo agora.

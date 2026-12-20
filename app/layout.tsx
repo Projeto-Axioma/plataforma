@@ -32,11 +32,11 @@ const atkinsonMono = Atkinson_Hyperlegible_Mono({
 export const metadata: Metadata = {
   title: "Projeto Axioma — IMPA Tech",
   description:
-    "Projeto de extensão do IMPA Tech com aulas gratuitas e presenciais de matemática universitária para estudantes do ensino médio no Rio de Janeiro.",
+    "Projeto de extensão do IMPA Tech com aulas gratuitas de matemática universitária aos sábados para estudantes do 8º ano do fundamental ao 3º ano do médio no Rio de Janeiro.",
   openGraph: {
     title: "Projeto Axioma — IMPA Tech",
     description:
-      "Projeto de extensão do IMPA Tech com aulas gratuitas e presenciais de matemática universitária para estudantes do ensino médio no Rio de Janeiro.",
+      "Projeto de extensão do IMPA Tech com aulas gratuitas de matemática universitária aos sábados para estudantes do 8º ano do fundamental ao 3º ano do médio no Rio de Janeiro.",
     locale: "pt_BR",
     type: "website",
     siteName: "Projeto Axioma — IMPA Tech",

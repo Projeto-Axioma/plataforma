@@ -100,7 +100,7 @@ function DashboardContent() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="grid flex-1 gap-4 sm:grid-cols-3">
             <label className="space-y-1.5">
-              <span className="block text-xs font-semibold text-secondary">
+              <span className="block text-sm font-semibold text-secondary">
                 Edição
               </span>
               <select
@@ -120,7 +120,7 @@ function DashboardContent() {
             </label>
 
             <label className="space-y-1.5">
-              <span className="block text-xs font-semibold text-secondary">
+              <span className="block text-sm font-semibold text-secondary">
                 Modalidade
               </span>
               <select
@@ -138,7 +138,7 @@ function DashboardContent() {
             </label>
 
             <label className="space-y-1.5">
-              <span className="block text-xs font-semibold text-secondary">
+              <span className="block text-sm font-semibold text-secondary">
                 Turma
               </span>
               <select
@@ -196,66 +196,65 @@ function DashboardContent() {
             className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5"
           >
             <div className="rounded-tr-[1.5rem] border border-secondary/15 bg-background p-5">
-              <p className="text-xs font-semibold text-secondary">
+              <p className="text-sm font-semibold text-secondary">
                 Inscritos / Matriculados
               </p>
               <p className="mt-2 font-display text-2xl font-semibold tabular-nums text-text">
                 {data.kpis.total_applicants} / {data.kpis.total_enrolled}
               </p>
-              <p className="mt-1 text-xs text-secondary">
+              <p className="mt-1 text-sm text-secondary">
                 {data.kpis.total_convoked} convocado(s) ·{" "}
                 {data.kpis.total_dropouts_explicit} desistência(s)
               </p>
             </div>
 
             <div className="rounded-tr-[1.5rem] border border-secondary/15 bg-background p-5">
-              <p className="text-xs font-semibold text-secondary">
+              <p className="text-sm font-semibold text-secondary">
                 Frequência média
               </p>
               <p className="mt-2 font-display text-2xl font-semibold tabular-nums text-text">
                 {formatMetric(data.kpis.attendance_rate_pct, 1)}%
               </p>
-              <p className="mt-1 text-xs text-secondary">
-                {data.kpis.eligible_certificate_count} apto(s) ·{" "}
-                {data.kpis.dropout_alert_count} em alerta
+              <p className="mt-1 text-sm text-secondary">
+                {data.kpis.dropout_alert_count} com 2 faltas seguidas
               </p>
             </div>
 
             <div className="rounded-tr-[1.5rem] border border-secondary/15 bg-background p-5">
-              <p className="text-xs font-semibold text-secondary">
+              <p className="text-sm font-semibold text-secondary">
                 Média / Mediana notas
               </p>
               <p className="mt-2 font-display text-2xl font-semibold tabular-nums text-text">
                 {formatMetric(data.kpis.grade_average, 2)} /{" "}
                 {formatMetric(data.kpis.grade_median, 2)}
               </p>
-              <p className="mt-1 text-xs text-secondary">
+              <p className="mt-1 text-sm text-secondary">
                 DP: {formatMetric(data.kpis.grade_stddev, 2)} ·{" "}
                 {data.grades.sample_size} avaliado(s)
               </p>
             </div>
 
             <div className="rounded-tr-[1.5rem] border border-secondary/15 bg-background p-5">
-              <p className="text-xs font-semibold text-secondary">
+              <p className="text-sm font-semibold text-secondary">
                 Horas de extensão
               </p>
               <p className="mt-2 font-display text-2xl font-semibold tabular-nums text-text">
                 {formatMetric(data.kpis.total_extension_hours, 1)} h
               </p>
-              <p className="mt-1 text-xs text-secondary">
+              <p className="mt-1 text-sm text-secondary">
                 {data.extension_hours.total_logs} registro(s) na edição
               </p>
             </div>
 
             <div className="rounded-tr-[1.5rem] border border-secondary/15 bg-background p-5">
-              <p className="text-xs font-semibold text-secondary">
+              <p className="text-sm font-semibold text-secondary">
                 Operação da equipe
               </p>
               <p className="mt-2 font-display text-2xl font-semibold tabular-nums text-text">
                 {data.kpis.tasks_completed} /{" "}
                 {data.kpis.tasks_open + data.kpis.tasks_completed}
               </p>
-              <p className="mt-1 text-xs text-secondary">
+              <p className="mt-1 text-sm text-secondary">
                 {data.kpis.tasks_open} em aberto · {data.kpis.tasks_overdue} em
                 atraso
               </p>
@@ -281,10 +280,10 @@ export default function DashboardWorkspace() {
     <PortalRoleGate
       allowedRoles={["ADM", "SUPERVISOR"]}
       loadingLabel="Carregando dashboard consolidado..."
-      eyebrow="Fase 3 · Bloco 3B · Indicadores Institucionais"
-      title="Dashboard Consolidado"
-      subtitle="Análise em tempo real das notas, frequência aos sábados, funil de seleção, horas de extensão e histórico entre edições — sem exposição de dados pessoais dos alunos."
-      deniedHeading="Apenas coordenação e supervisão acessam o Dashboard Consolidado"
+      friso={0}
+      title="Dashboard"
+      subtitle="Análise em tempo real das notas, frequência aos sábados, funil de seleção, horas de extensão e histórico entre edições."
+      deniedHeading="Apenas coordenação e supervisão acessam o Dashboard"
     >
       {() => <DashboardContent />}
     </PortalRoleGate>

@@ -119,16 +119,16 @@ export default function SheetsSyncPanel({
   );
 
   return (
-    <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm">
+    <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-secondary/15 pb-4">
         <div>
-          <p className="font-mono text-xs uppercase tracking-wider text-primary">
-            Espelho Bidirecional · PostgreSQL ↔ Google Sheets / CSV
-          </p>
-          <h3 className="mt-1 font-display text-xl font-bold text-secondary">
+          <h3 className="font-display text-xl font-semibold text-text">
             Sincronização de notas ({course.name})
           </h3>
-          <p className="mt-1 text-xs text-text/75">
+          <p className="mt-1 text-sm text-secondary">
+            Espelho Bidirecional · PostgreSQL ↔ Google Sheets / CSV
+          </p>
+          <p className="mt-1 text-sm text-text/75">
             {course.sheets_spreadsheet_id ? (
               <>
                 Planilha vinculada:{" "}
@@ -146,9 +146,9 @@ export default function SheetsSyncPanel({
                 Nenhuma planilha vinculada ainda.{" "}
                 <Link
                   href="/painel/turmas"
-                  className="font-semibold text-primary underline underline-offset-4"
+                  className="font-semibold text-secondary underline underline-offset-4"
                 >
-                  Vincular na aba Turmas →
+                  Vincular na aba Turmas
                 </Link>
               </>
             )}
@@ -157,7 +157,7 @@ export default function SheetsSyncPanel({
 
         {status && (
           <span
-            className={`rounded-full border px-3 py-0.5 font-mono text-xs font-semibold ${
+            className={`rounded-tl-[0.6rem] border px-3 py-0.5 text-sm font-medium ${
               status.configured
                 ? "border-computacao/40 bg-computacao/15 text-secondary"
                 : "border-dados/45 bg-dados/15 text-secondary"
@@ -173,7 +173,7 @@ export default function SheetsSyncPanel({
       {feedback && (
         <div
           role="status"
-          className="mt-4 rounded-xl border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
+          className="mt-4 rounded-tr-[1.25rem] border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
         >
           {feedback}
         </div>
@@ -182,7 +182,7 @@ export default function SheetsSyncPanel({
       {errorMessage && (
         <div
           role="alert"
-          className="mt-4 rounded-xl border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
+          className="mt-4 rounded-tr-[1.25rem] border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
         >
           {errorMessage}
         </div>
@@ -193,18 +193,18 @@ export default function SheetsSyncPanel({
           type="button"
           disabled={!sheetsReady || busyAction !== null}
           onClick={handlePushSheets}
-          className="rounded-lg bg-secondary px-4 py-2 text-xs font-semibold text-white hover:bg-primary disabled:cursor-not-allowed disabled:opacity-50"
+          className="font-display rounded-tl-[0.95rem] bg-secondary px-4 py-2 text-sm font-medium text-white hover:bg-text disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
         >
           {busyAction === "push"
             ? "Enviando..."
-            : "Sincronizar → Google Sheets"}
+            : "Sincronizar com o Google Sheets"}
         </button>
 
         <button
           type="button"
           disabled={!sheetsReady || busyAction !== null}
           onClick={() => handlePreview("google_sheets")}
-          className="rounded-lg border border-secondary/25 bg-background px-4 py-2 text-xs font-semibold text-secondary hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+          className="font-display rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-4 py-2 text-sm font-medium text-secondary hover:border-secondary disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
         >
           {busyAction === "preview-google_sheets"
             ? "Lendo planilha..."
@@ -215,17 +215,17 @@ export default function SheetsSyncPanel({
           href={getCourseSheetsCsvUrl(course.id)}
           target="_blank"
           rel="noopener noreferrer"
-          className="rounded-lg border border-secondary/25 bg-background px-4 py-2 text-xs font-semibold text-secondary hover:border-primary"
+          className="font-display rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-4 py-2 text-sm font-medium text-secondary hover:border-secondary transition-colors"
         >
           Baixar planilha CSV
         </a>
       </div>
 
-      <div className="mt-5 rounded-xl border border-secondary/15 bg-background p-4">
+      <div className="mt-5 rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label
             htmlFor="csv-import-input"
-            className="text-xs font-semibold uppercase tracking-wider text-secondary/80"
+            className="text-sm font-semibold text-secondary/80"
           >
             Importar / conferir diff por CSV local
           </label>
@@ -239,7 +239,7 @@ export default function SheetsSyncPanel({
                 setCsvText(await file.text());
               }
             }}
-            className="text-xs text-text file:mr-2 file:rounded-lg file:border file:border-secondary/20 file:bg-surface file:px-2.5 file:py-1 file:font-semibold file:text-secondary"
+            className="text-sm text-text file:mr-2 file:rounded-lg file:border file:border-secondary/20 file:bg-surface file:px-2.5 file:py-1 file:font-semibold file:text-secondary"
           />
         </div>
 
@@ -251,14 +251,14 @@ export default function SheetsSyncPanel({
           placeholder={
             "email;aluno;Lista 1;Prova 1\naluno@dev.axioma.example;Aluno;9,5;8,0"
           }
-          className="mt-2 w-full rounded-lg border border-secondary/20 bg-surface px-3 py-2 font-mono text-xs text-text"
+          className="mt-2 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2 font-mono text-sm text-text focus:border-secondary"
         />
 
         <button
           type="button"
           disabled={!csvText.trim() || busyAction !== null}
           onClick={() => handlePreview("csv")}
-          className="mt-2.5 rounded-lg border border-secondary/25 bg-surface px-4 py-1.5 text-xs font-semibold text-secondary hover:border-primary disabled:opacity-50"
+          className="font-display mt-2.5 rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-4 py-1.5 text-sm font-medium text-secondary hover:border-secondary disabled:opacity-50 transition-colors"
         >
           {busyAction === "preview-csv"
             ? "Analisando CSV..."
@@ -267,14 +267,14 @@ export default function SheetsSyncPanel({
       </div>
 
       {preview && (
-        <div className="mt-5 rounded-xl border border-primary/40 bg-background p-5">
-          <h4 className="font-display text-base font-bold text-secondary">
+        <div className="mt-5 rounded-tr-[1.25rem] border border-primary/40 bg-surface p-5">
+          <h4 className="font-display text-base font-semibold text-text">
             Pré-visualização do Diff ({preview.changes.length} alteração(ões),{" "}
             {preview.unchanged_count} sem mudança)
           </h4>
 
           {preview.warnings.length > 0 && (
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-fisica">
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-fisica">
               {preview.warnings.map((w) => (
                 <li key={w}>{w}</li>
               ))}
@@ -284,9 +284,9 @@ export default function SheetsSyncPanel({
           {preview.changes.length > 0 ? (
             <>
               <div className="mt-3 overflow-x-auto">
-                <table className="w-full border-collapse text-left text-xs">
+                <table className="w-full border-collapse text-left text-sm">
                   <thead>
-                    <tr className="border-b border-secondary/15 font-mono uppercase text-secondary/75">
+                    <tr className="border-b border-secondary/15 text-secondary/75">
                       <th className="py-2 pr-3">Estudante</th>
                       <th className="py-2 pr-3">Avaliação</th>
                       <th className="py-2 pr-3">Atual</th>
@@ -307,7 +307,7 @@ export default function SheetsSyncPanel({
                             ? change.old_score.toFixed(2)
                             : "—"}
                         </td>
-                        <td className="py-2 font-mono font-bold text-computacao">
+                        <td className="py-2 font-mono font-semibold text-computacao">
                           {change.new_score.toFixed(2)}
                         </td>
                       </tr>
@@ -321,7 +321,7 @@ export default function SheetsSyncPanel({
                   type="button"
                   disabled={busyAction !== null}
                   onClick={handleApplyImport}
-                  className="rounded-lg bg-computacao px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-55"
+                  className="font-display rounded-tl-[0.95rem] bg-computacao px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-55 transition-colors"
                 >
                   {busyAction === "apply"
                     ? "Aplicando..."
@@ -330,14 +330,14 @@ export default function SheetsSyncPanel({
                 <button
                   type="button"
                   onClick={() => setPreview(null)}
-                  className="rounded-lg border border-secondary/20 bg-surface px-3 py-2 text-xs font-semibold text-secondary"
+                  className="font-display rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2 text-sm font-medium text-secondary transition-colors"
                 >
                   Descartar
                 </button>
               </div>
             </>
           ) : (
-            <p className="mt-2 text-xs text-text/75">
+            <p className="mt-2 text-sm text-text/75">
               Todas as células conferidas já estão idênticas ao banco atual.
             </p>
           )}

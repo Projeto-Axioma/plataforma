@@ -7,7 +7,7 @@ import { EDITION_CONFIG } from "@/config/edition";
 export const metadata: Metadata = {
   title: "Cadastro — Projeto Axioma",
   description:
-    "Crie sua conta de candidato ou visitante para acompanhar o processo seletivo e as atividades do Projeto Axioma.",
+    "Crie sua conta para se inscrever e acompanhar o processo seletivo do Projeto Axioma.",
 };
 
 export default function CadastroPage() {
@@ -32,7 +32,7 @@ export default function CadastroPage() {
             Criar conta na plataforma
           </h1>
           <p className="mt-3 text-base leading-relaxed text-text">
-            Sua conta inicia com perfil público/candidato e passa para a área do
+            Você começa com acesso de candidato e passa para a área do
             aluno automaticamente após confirmação de matrícula.
           </p>
 

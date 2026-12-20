@@ -15,6 +15,14 @@ import {
   type EditionPublic,
   type UserRole,
 } from "@/lib/api";
+import Peca from "@/components/Peca";
+import {
+  CabecalhoPainel,
+  PainelAvisoSessao,
+  PainelCarregando,
+  PainelPagina,
+} from "@/components/painel/PainelUI";
+import { ROLE_LABELS } from "@/config/navigation";
 
 const ALL_ROLES: UserRole[] = [
   "ADM",
@@ -87,7 +95,7 @@ const ROLE_DESCRIPTION: Record<
   ALUNO: {
     title: "Área do Aluno",
     summary:
-      "Acompanhamento individual de frequência (régua 75%), boletim detalhado e materiais da turma.",
+      "Acompanhamento individual de frequência, boletim detalhado e materiais da turma.",
     nextModules: [
       "Bloco 2C ativo: check-in por QR aos sábados, notas detalhadas e materiais liberados.",
       "Escolha opcional para exibir ou omitir sua nota média no certificado final.",
@@ -219,39 +227,15 @@ export default function PortalShell() {
   }
 
   if (loading) {
-    return (
-      <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-        <p className="text-sm text-secondary">
-          Carregando painel autenticado...
-        </p>
-      </div>
-    );
+    return <PainelCarregando texto="Carregando o seu painel..." />;
   }
 
   if (!user) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
-        <div className="rounded-tr-[2rem] border border-dados/45 bg-dados/12 p-6 text-sm text-secondary">
-          <p className="font-semibold">
-            {errorMessage ?? "Sessão não encontrada."}
-          </p>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={loadPortal}
-              className="rounded-tl-[0.95rem] bg-secondary px-4 py-2 font-display font-medium text-white hover:bg-text"
-            >
-              Tentar novamente
-            </button>
-            <Link
-              href="/entrar"
-              className="rounded-tr-[0.95rem] border border-secondary/25 bg-background px-4 py-2 font-semibold text-secondary"
-            >
-              Ir para login
-            </Link>
-          </div>
-        </div>
-      </div>
+      <PainelAvisoSessao
+        mensagem={errorMessage ?? "Sessão não encontrada."}
+        aoTentar={loadPortal}
+      />
     );
   }
 
@@ -259,116 +243,105 @@ export default function PortalShell() {
   const currentEdition = editions[0] ?? null;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:py-16">
-      <div className="border-b border-secondary/15 pb-8">
-        <p className="text-sm font-medium text-secondary">
-          Painel autenticado · {roleMeta.title}
-        </p>
-        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-text sm:text-4xl">
-          Olá, {user.full_name}
-        </h1>
-        <div className="mt-3 flex flex-wrap items-center gap-2.5 text-sm text-text">
-          <span className="text-sm text-secondary/85">
-            {user.email}
-          </span>
-          <span className="rounded-full border border-primary/35 bg-primary/15 px-3 py-0.5 text-sm font-semibold text-secondary">
-            {user.role}
-          </span>
-          <span className="rounded-full border border-secondary/15 bg-background px-3 py-0.5 text-sm text-secondary">
-            {user.auth_provider === "google" ? "Google OAuth" : "Conta local"}
-          </span>
-        </div>
-      </div>
+    <PainelPagina>
+      <CabecalhoPainel
+        titulo={`Olá, ${user.full_name}`}
+        descricao={roleMeta.title}
+        friso={0}
+        direita={
+          <div className="flex flex-wrap items-center gap-2.5 text-base">
+            <span className="text-secondary">{user.email}</span>
+            <span className="etiqueta border-primary/40 bg-primary/15 text-secondary">
+              {ROLE_LABELS[user.role]}
+            </span>
+            <span className="etiqueta border-secondary/25 bg-surface text-secondary">
+              {user.auth_provider === "google" ? "Google institucional" : "Conta local"}
+            </span>
+          </div>
+        }
+      />
 
       {errorMessage && (
-        <div
-          role="alert"
-          className="mt-6 rounded-tr-[1.25rem] border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
-        >
+        <div role="alert" className="aviso aviso-erro mb-6">
           {errorMessage}
         </div>
       )}
 
       {feedbackMessage && (
-        <div
-          role="status"
-          className="mt-6 rounded-tr-[1.25rem] border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
-        >
+        <div role="status" className="aviso aviso-ok mb-6">
           {feedbackMessage}
         </div>
       )}
 
-      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 lg:col-span-7">
-          <p className="text-sm font-medium text-secondary">
-            Escopo do seu perfil
-          </p>
-          <h2 className="mt-2 font-display text-xl font-semibold text-text">
-            {roleMeta.title}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <section className="cartao p-6 sm:p-8 lg:col-span-7">
+          <h2 className="font-display text-2xl font-semibold text-text">
+            O que o seu perfil faz aqui
           </h2>
-          <p className="mt-2 text-sm leading-relaxed text-text sm:text-base">
+          <p className="mt-3 text-base leading-relaxed text-text">
             {roleMeta.summary}
           </p>
 
-          <ul className="mt-5 space-y-2.5 border-t border-secondary/10 pt-4">
+          <ul className="mt-6 space-y-3">
             {roleMeta.nextModules.map((item) => (
               <li
                 key={item}
-                className="flex items-start gap-2.5 text-sm text-text"
+                className="flex items-start gap-3 text-base leading-relaxed text-text"
               >
-                <span
-                  aria-hidden="true"
-                  className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
+                <Peca
+                  forma="quarto"
+                  className="mt-1.5 h-3.5 w-3.5 shrink-0 text-primary"
                 />
                 <span>{item}</span>
               </li>
             ))}
           </ul>
 
-          <div className="mt-6 flex flex-wrap gap-3 border-t border-secondary/10 pt-4">
+          <h3 className="mt-8 border-t-2 border-secondary pt-6 font-display text-lg font-semibold text-text">
+            Atalhos
+          </h3>
+          <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {roleMeta.actions.map((action) => (
-              <Link
-                key={action.href}
-                href={action.href}
-                className="inline-flex items-center rounded-tl-[0.95rem] bg-secondary px-4 py-2 text-sm font-display font-medium text-white transition-colors hover:bg-text"
-              >
-                {action.label}
-              </Link>
+              <li key={action.href}>
+                <Link
+                  href={action.href}
+                  className="group flex min-h-14 items-center justify-between gap-3 rounded-tr-[1.25rem] border border-secondary/15 bg-surface px-4 py-3 font-display text-[1.0625rem] font-medium text-text transition-colors hover:border-secondary hover:bg-alternative/40"
+                >
+                  <span>{action.label}</span>
+                  <Peca
+                    forma="quarto"
+                    className="peca-gira h-4 w-4 shrink-0 text-secondary"
+                  />
+                </Link>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
 
-        <section className="flex flex-col justify-between rounded-tr-[2rem] bg-secondary p-6 text-white lg:col-span-5">
+        <section className="painel-escuro flex flex-col justify-between p-6 sm:p-8 lg:col-span-5">
           <div>
-            <p className="text-sm text-alternative">
-              Base PostgreSQL conectada
-            </p>
-            <h2 className="mt-2 font-display text-2xl font-semibold text-white">
+            <h2 className="font-display text-3xl font-semibold leading-tight text-white">
               {currentEdition ? currentEdition.title : "Ciclo 2027.1"}
             </h2>
-            <p className="mt-2 text-sm text-white/85">
-              Status atual:{" "}
+            <p className="mt-3 text-base text-white/85">
+              Edição atual, situação:{" "}
               <span className="text-alternative">
-                {currentEdition?.status ?? "planejada"}
+                {(currentEdition?.status ?? "planejada").replace(/_/g, " ")}
               </span>
             </p>
           </div>
 
-          <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-white/15 pt-4">
+          <dl className="mt-8 grid grid-cols-2 gap-4 border-t border-white/20 pt-5">
             <div>
-              <dt className="text-sm text-alternative/90">
-                Minicursos
-              </dt>
-              <dd className="mt-1 font-display text-2xl font-semibold">
+              <dt className="text-base text-alternative">Minicursos</dt>
+              <dd className="mt-1 font-display text-3xl font-semibold">
                 {currentEdition?.minicursos_vacancies ?? 25} vagas
               </dd>
             </div>
             <div>
-              <dt className="text-sm text-alternative/90">
-                Cursos longos
-              </dt>
-              <dd className="mt-1 font-display text-2xl font-semibold">
-                {currentEdition?.extensivo_vacancies_each ?? 10} / turma
+              <dt className="text-base text-alternative">Cursos longos</dt>
+              <dd className="mt-1 font-display text-3xl font-semibold">
+                {currentEdition?.extensivo_vacancies_each ?? 10} por turma
               </dd>
             </div>
           </dl>
@@ -377,57 +350,53 @@ export default function PortalShell() {
 
       {user.role === "ADM" && (
         <section
-          aria-label="Gestão de Contas e Perfis"
-          className="mt-10 rounded-tr-[2rem] border border-secondary/15 bg-background p-6"
+          aria-labelledby="titulo-contas"
+          className="cartao mt-10 p-6 sm:p-8"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-medium text-secondary">
-                Administração · RBAC
-              </p>
-              <h2 className="mt-1 font-display text-2xl font-semibold text-text">
-                Gestão de contas e perfis
-              </h2>
-            </div>
-            <span className="text-sm text-secondary">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h2
+              id="titulo-contas"
+              className="font-display text-2xl font-semibold text-text"
+            >
+              Contas e perfis de acesso
+            </h2>
+            <span className="text-base text-secondary">
               {adminUsers.length} contas registradas
             </span>
           </div>
 
           <div className="mt-6 overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+            <table className="tabela-painel min-w-[640px]">
               <thead>
-                <tr className="border-b border-secondary/15 text-sm text-secondary">
-                  <th className="py-3 pr-4">Nome</th>
-                  <th className="py-3 pr-4">E-mail</th>
-                  <th className="py-3 pr-4">Perfil</th>
-                  <th className="py-3 pr-4">Status</th>
-                  <th className="py-3 text-right">Ação</th>
+                <tr>
+                  <th>Nome</th>
+                  <th>E-mail</th>
+                  <th>Perfil</th>
+                  <th>Situação</th>
+                  <th className="text-right">Ação</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-secondary/10">
+              <tbody>
                 {adminUsers.map((account) => {
                   const isSelf = account.id === user.id;
                   const isProtectedOwner = account.is_protected_owner;
                   const isBusy = savingUserId === account.id;
                   return (
                     <tr key={account.id}>
-                      <td className="py-3.5 pr-4 font-semibold text-secondary">
+                      <td className="py-3.5 pr-4 font-medium text-text">
                         {account.full_name}
                         {isProtectedOwner && (
-                          <span className="ml-2 rounded-full border border-dados/45 bg-dados/15 px-2 py-0.5 text-sm font-semibold text-secondary">
+                          <span className="etiqueta ml-2 border-dados/50 bg-dados/15 text-secondary">
                             Proprietário
                           </span>
                         )}
                         {isSelf && (
-                          <span className="ml-2 text-sm font-normal text-secondary">
+                          <span className="ml-2 font-normal text-secondary">
                             (você)
                           </span>
                         )}
                       </td>
-                      <td className="py-3.5 pr-4 text-sm text-text">
-                        {account.email}
-                      </td>
+                      <td className="py-3.5 pr-4 text-text">{account.email}</td>
                       <td className="py-3.5 pr-4">
                         <select
                           aria-label={`Perfil de ${account.full_name}`}
@@ -439,21 +408,21 @@ export default function PortalShell() {
                               event.target.value as UserRole,
                             )
                           }
-                          className="rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-2.5 py-1.5 text-sm font-semibold text-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                          className="campo-compacto w-auto min-w-36 font-medium text-secondary"
                         >
                           {ALL_ROLES.map((roleOption) => (
                             <option key={roleOption} value={roleOption}>
-                              {roleOption}
+                              {ROLE_LABELS[roleOption]}
                             </option>
                           ))}
                         </select>
                       </td>
                       <td className="py-3.5 pr-4">
                         <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-sm font-semibold ${
+                          className={`etiqueta ${
                             account.is_active
-                              ? "bg-computacao/15 text-secondary"
-                              : "bg-fisica/12 text-fisica"
+                              ? "border-computacao/40 bg-computacao/15 text-secondary"
+                              : "border-fisica/35 bg-fisica/10 text-fisica"
                           }`}
                         >
                           {account.is_active ? "Ativa" : "Desativada"}
@@ -461,11 +430,9 @@ export default function PortalShell() {
                       </td>
                       <td className="py-3.5 text-right">
                         {isSelf ? (
-                          <span className="text-sm text-secondary/60">
-                            Conta atual
-                          </span>
+                          <span className="text-secondary/80">Conta atual</span>
                         ) : isProtectedOwner ? (
-                          <span className="text-sm text-secondary/60">
+                          <span className="text-secondary/80">
                             Conta protegida
                           </span>
                         ) : (
@@ -473,7 +440,7 @@ export default function PortalShell() {
                             type="button"
                             disabled={isBusy}
                             onClick={() => handleToggleActive(account)}
-                            className="rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-1.5 text-sm font-semibold text-secondary transition-colors hover:border-secondary disabled:opacity-60"
+                            className="botao-mini botao-contorno"
                           >
                             {account.is_active ? "Desativar" : "Reativar"}
                           </button>
@@ -488,15 +455,15 @@ export default function PortalShell() {
         </section>
       )}
 
-      <div className="mt-10 flex justify-end border-t border-secondary/10 pt-4">
+      <div className="mt-12 flex justify-end">
         <button
           type="button"
           onClick={handleLogout}
-          className="text-sm text-secondary underline decoration-secondary/25 underline-offset-4 transition-colors hover:text-fisica"
+          className="link-texto text-base hover:text-fisica"
         >
           Encerrar sessão
         </button>
       </div>
-    </div>
+    </PainelPagina>
   );
 }

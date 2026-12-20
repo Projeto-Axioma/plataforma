@@ -24,7 +24,7 @@ export default function FormatosDeAula() {
             </a>
           </h3>
           <p className="mt-2 text-[1.0625rem] leading-relaxed text-text">
-            Duram um semestre. Todo sábado, aula e monitoria opcional. Os do 2º semestre de 2027 ainda não estão definidos.
+            Duram um ciclo. Todo sábado, aula e monitoria opcional. Os do Ciclo 2027.2 ainda não estão definidos.
           </p>
           <ul
             className="mt-5 flex flex-1 gap-1.5"
@@ -67,7 +67,7 @@ export default function FormatosDeAula() {
             </a>
           </h3>
           <p className="mt-2 text-[1.0625rem] leading-relaxed text-text">
-            Cada um dura um semestre e foi pensado para dois semestres
+            Cada um dura um ciclo e foi pensado para dois ciclos
             seguidos, mas dá para fazer só um. Dois horários de aula por
             sábado, monitoria às vezes.
           </p>

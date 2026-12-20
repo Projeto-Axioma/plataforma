@@ -274,7 +274,7 @@ export default function GradesStaffView() {
       {feedback && (
         <div
           role="status"
-          className="rounded-xl border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
+          className="rounded-tr-[1.25rem] border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
         >
           {feedback}
         </div>
@@ -283,16 +283,16 @@ export default function GradesStaffView() {
       {errorMessage && (
         <div
           role="alert"
-          className="rounded-xl border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
+          className="rounded-tr-[1.25rem] border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
         >
           {errorMessage}
         </div>
       )}
 
-      <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm">
+      <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
         <label
           htmlFor="grades-course-select"
-          className="block text-xs font-semibold uppercase tracking-wider text-secondary/80"
+          className="block text-sm font-semibold text-secondary/80"
         >
           Selecionar turma
         </label>
@@ -300,7 +300,7 @@ export default function GradesStaffView() {
           id="grades-course-select"
           value={selectedCourseId}
           onChange={(event) => handleCourseChange(event.target.value)}
-          className="mt-1.5 w-full max-w-md rounded-lg border border-secondary/20 bg-background px-3 py-2.5 text-sm font-semibold text-secondary"
+          className="mt-1.5 w-full max-w-md rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2.5 text-sm font-semibold text-secondary focus:border-secondary"
         >
           {courses.map((course) => (
             <option key={course.id} value={course.id}>
@@ -312,8 +312,8 @@ export default function GradesStaffView() {
 
       {gradebook && (
         <>
-          <section className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm">
-            <h2 className="font-display text-xl font-bold text-secondary">
+          <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
+            <h2 className="font-display text-xl font-semibold text-text">
               Mapa geral de notas ({gradebook.course.name})
             </h2>
 
@@ -323,9 +323,9 @@ export default function GradesStaffView() {
               </p>
             ) : (
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+                <table className="w-full min-w-[680px] border-collapse text-left text-sm">
                   <thead>
-                    <tr className="border-b border-secondary/15 font-mono uppercase text-secondary/75">
+                    <tr className="border-b border-secondary/15 text-secondary/75">
                       <th className="py-2.5 pr-4">Estudante</th>
                       <th className="py-2.5 pr-4">Média</th>
                       {gradebook.assessments.map((assess) => (
@@ -341,7 +341,7 @@ export default function GradesStaffView() {
                         <td className="py-2.5 pr-4 font-semibold text-secondary">
                           {row.full_name}
                         </td>
-                        <td className="py-2.5 pr-4 font-mono font-bold text-secondary">
+                        <td className="py-2.5 pr-4 font-mono font-semibold text-secondary">
                           {row.weighted_average !== null
                             ? row.weighted_average.toFixed(2)
                             : "—"}
@@ -368,7 +368,7 @@ export default function GradesStaffView() {
                   return (
                     <div
                       key={assess.id}
-                      className="flex items-center gap-1.5 rounded-xl border border-secondary/15 bg-background px-3 py-1.5 text-xs"
+                      className="flex items-center gap-1.5 rounded-tr-[1.25rem] border border-secondary/15 bg-surface px-3 py-1.5 text-sm"
                     >
                       <button
                         type="button"
@@ -377,8 +377,8 @@ export default function GradesStaffView() {
                         }
                         className={`font-semibold ${
                           selected
-                            ? "text-primary underline underline-offset-4"
-                            : "text-secondary hover:text-primary"
+                            ? "text-secondary underline underline-offset-4"
+                            : "text-secondary hover:text-text"
                         }`}
                       >
                         Editar: {assess.title}
@@ -391,7 +391,7 @@ export default function GradesStaffView() {
                             !assess.answer_key_released,
                           )
                         }
-                        className={`ml-1 rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                        className={`ml-1 rounded-tl-[0.6rem] px-2 py-0.5 text-sm font-medium ${
                           assess.answer_key_released
                             ? "bg-computacao/15 text-secondary"
                             : "bg-surface text-secondary/75"
@@ -411,15 +411,15 @@ export default function GradesStaffView() {
           {editingAssessment && gradebook.students.length > 0 && (
             <form
               onSubmit={handleSaveGrades}
-              className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm"
+              className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6"
             >
-              <p className="font-mono text-xs uppercase tracking-wider text-primary">
-                Lançamento · {ASSESSMENT_KIND_LABELS[editingAssessment.kind]}
-              </p>
-              <h3 className="mt-1 font-display text-xl font-bold text-secondary">
+              <h3 className="font-display text-xl font-semibold text-text">
                 {editingAssessment.title} (máximo{" "}
                 {editingAssessment.max_score.toFixed(1)} pts)
               </h3>
+              <p className="mt-1 text-sm text-secondary">
+                Lançamento · {ASSESSMENT_KIND_LABELS[editingAssessment.kind]}
+              </p>
 
               <div className="mt-4 space-y-3">
                 {gradebook.students.map((student) => {
@@ -427,7 +427,7 @@ export default function GradesStaffView() {
                   return (
                     <div
                       key={uid}
-                      className="rounded-xl border border-secondary/15 bg-background p-4"
+                      className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4"
                     >
                       <p className="text-sm font-semibold text-secondary">
                         {student.full_name}
@@ -439,7 +439,7 @@ export default function GradesStaffView() {
                             { length: editingAssessment.question_count },
                             (_, idx) => `Q${idx + 1}`,
                           ).map((qKey) => (
-                            <label key={qKey} className="text-xs">
+                            <label key={qKey} className="text-sm">
                               <span className="mr-1 font-mono text-secondary/80">
                                 {qKey}
                               </span>
@@ -457,14 +457,14 @@ export default function GradesStaffView() {
                                     },
                                   }))
                                 }
-                                className="w-20 rounded-lg border border-secondary/20 bg-surface px-2 py-1 font-mono text-xs"
+                                className="w-20 rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-2 py-1 font-mono text-sm focus:border-secondary"
                               />
                             </label>
                           ))}
                         </div>
                       ) : (
                         <div className="mt-3 flex flex-wrap items-center gap-3">
-                          <label className="text-xs font-semibold text-secondary/80">
+                          <label className="text-sm font-semibold text-secondary/80">
                             Nota:
                             <input
                               type="number"
@@ -478,7 +478,7 @@ export default function GradesStaffView() {
                                   [uid]: event.target.value,
                                 }))
                               }
-                              className="ml-2 w-24 rounded-lg border border-secondary/20 bg-surface px-2.5 py-1.5 font-mono text-xs text-text"
+                              className="ml-2 w-24 rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-2.5 py-1.5 font-mono text-sm text-text focus:border-secondary"
                             />
                           </label>
                           <input
@@ -491,7 +491,7 @@ export default function GradesStaffView() {
                               }))
                             }
                             placeholder="Feedback opcional ao estudante"
-                            className="min-w-[220px] flex-1 rounded-lg border border-secondary/20 bg-surface px-3 py-1.5 text-xs text-text"
+                            className="min-w-[220px] flex-1 rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-1.5 text-sm text-text focus:border-secondary"
                           />
                         </div>
                       )}
@@ -503,7 +503,7 @@ export default function GradesStaffView() {
               <button
                 type="submit"
                 disabled={savingGrades}
-                className="mt-5 rounded-lg bg-secondary px-5 py-2.5 text-xs font-semibold text-white hover:bg-primary disabled:opacity-55"
+                className="font-display mt-5 rounded-tl-[0.95rem] bg-secondary px-5 py-2.5 text-sm font-medium text-white hover:bg-text disabled:opacity-55 transition-colors"
               >
                 {savingGrades
                   ? "Salvando notas..."
@@ -521,16 +521,16 @@ export default function GradesStaffView() {
 
           <form
             onSubmit={handleCreateAssessment}
-            className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm"
+            className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6"
           >
-            <h3 className="font-display text-lg font-bold text-secondary">
+            <h3 className="font-display text-lg font-semibold text-text">
               Cadastrar nova avaliação em {gradebook.course.name}
             </h3>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="sm:col-span-2">
                 <label
                   htmlFor="new-assess-title"
-                  className="block text-xs font-semibold uppercase text-secondary/80"
+                  className="block text-sm font-semibold text-secondary/80"
                 >
                   Título
                 </label>
@@ -542,13 +542,13 @@ export default function GradesStaffView() {
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
                   placeholder="Ex.: Teste 2 / Lista 2"
-                  className="mt-1 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2 text-sm focus:border-secondary"
                 />
               </div>
               <div>
                 <label
                   htmlFor="new-assess-kind"
-                  className="block text-xs font-semibold uppercase text-secondary/80"
+                  className="block text-sm font-semibold text-secondary/80"
                 >
                   Formato
                 </label>
@@ -558,7 +558,7 @@ export default function GradesStaffView() {
                   onChange={(event) =>
                     setKind(event.target.value as AssessmentKind)
                   }
-                  className="mt-1 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2 text-sm focus:border-secondary"
                 >
                   {Object.entries(ASSESSMENT_KIND_LABELS).map(([k, label]) => (
                     <option key={k} value={k}>
@@ -570,7 +570,7 @@ export default function GradesStaffView() {
               <div>
                 <label
                   htmlFor="new-assess-weight"
-                  className="block text-xs font-semibold uppercase text-secondary/80"
+                  className="block text-sm font-semibold text-secondary/80"
                 >
                   Peso
                 </label>
@@ -582,13 +582,13 @@ export default function GradesStaffView() {
                   max={20}
                   value={weight}
                   onChange={(event) => setWeight(Number(event.target.value))}
-                  className="mt-1 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2 text-sm focus:border-secondary"
                 />
               </div>
               <div>
                 <label
                   htmlFor="new-assess-max"
-                  className="block text-xs font-semibold uppercase text-secondary/80"
+                  className="block text-sm font-semibold text-secondary/80"
                 >
                   Nota máxima
                 </label>
@@ -600,13 +600,13 @@ export default function GradesStaffView() {
                   max={100}
                   value={maxScore}
                   onChange={(event) => setMaxScore(Number(event.target.value))}
-                  className="mt-1 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2 text-sm focus:border-secondary"
                 />
               </div>
               <div>
                 <label
                   htmlFor="new-assess-qcount"
-                  className="block text-xs font-semibold uppercase text-secondary/80"
+                  className="block text-sm font-semibold text-secondary/80"
                 >
                   Nº de questões (0 = nota única)
                 </label>
@@ -619,13 +619,13 @@ export default function GradesStaffView() {
                   onChange={(event) =>
                     setQuestionCount(Number(event.target.value))
                   }
-                  className="mt-1 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2 text-sm focus:border-secondary"
                 />
               </div>
               <div className="sm:col-span-2">
                 <label
                   htmlFor="new-assess-url"
-                  className="block text-xs font-semibold uppercase text-secondary/80"
+                  className="block text-sm font-semibold text-secondary/80"
                 >
                   URL do gabarito (opcional)
                 </label>
@@ -635,7 +635,7 @@ export default function GradesStaffView() {
                   value={answerKeyUrl}
                   onChange={(event) => setAnswerKeyUrl(event.target.value)}
                   placeholder="https://github.com/Projeto-Axioma/aulas/..."
-                  className="mt-1 w-full rounded-lg border border-secondary/20 bg-background px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2 text-sm focus:border-secondary"
                 />
               </div>
             </div>
@@ -643,7 +643,7 @@ export default function GradesStaffView() {
             <button
               type="submit"
               disabled={creatingAssessment}
-              className="mt-4 rounded-lg bg-secondary px-5 py-2 text-xs font-semibold text-white hover:bg-primary disabled:opacity-55"
+              className="font-display mt-4 rounded-tl-[0.95rem] bg-secondary px-5 py-2 text-sm font-medium text-white hover:bg-text disabled:opacity-55 transition-colors"
             >
               {creatingAssessment ? "Criando..." : "Criar avaliação"}
             </button>

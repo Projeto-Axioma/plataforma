@@ -146,7 +146,7 @@ export const TEAM_PAGE_GROUPS: TeamGroupMeta[] = [
     number: "04",
     label: "Minicursos",
     description:
-      "Graduandos que dão os minicursos de cada semestre e os monitores que acompanham as turmas.",
+      "Graduandos que dão os minicursos de cada ciclo e os monitores que acompanham as turmas.",
   },
   {
     id: "professores",
@@ -232,7 +232,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     name: "Coordenação discente",
     role: "Organização geral · A definir",
     group: "organizacao",
-    bio: "Espaço reservado para apresentação dos estudantes responsáveis pela articulação geral do projeto no semestre.",
+    bio: "Espaço reservado para apresentação dos estudantes responsáveis pela articulação geral do projeto no ciclo.",
     photoSrc: null,
     photoAlt: "Espaço reservado para retrato da coordenação discente.",
     initials: "CD",

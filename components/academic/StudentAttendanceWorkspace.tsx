@@ -125,8 +125,8 @@ function StudentAttendanceContent({ urlToken }: { urlToken: string | null }) {
   return (
     <div className="space-y-6">
       {urlToken && !tokenUsed && (
-        <section className="rounded-2xl border border-primary/40 bg-primary/12 p-6">
-          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-secondary">
+        <section className="rounded-tr-[2rem] border border-primary/40 bg-primary/12 p-6">
+          <p className="text-sm font-semibold text-secondary">
             QR Code detectado na URL
           </p>
           <p className="mt-1 text-sm text-text/85">
@@ -138,7 +138,7 @@ function StudentAttendanceContent({ urlToken }: { urlToken: string | null }) {
             type="button"
             disabled={submitting}
             onClick={handleTokenCheckin}
-            className="mt-4 rounded-lg bg-secondary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary disabled:opacity-55"
+            className="font-display mt-4 rounded-tl-[0.95rem] bg-secondary px-5 py-2.5 text-sm font-medium text-white hover:bg-text disabled:opacity-55 transition-colors"
           >
             {submitting
               ? "Registrando presença..."
@@ -150,7 +150,7 @@ function StudentAttendanceContent({ urlToken }: { urlToken: string | null }) {
       {feedback && (
         <div
           role="status"
-          className="rounded-xl border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
+          className="rounded-tr-[1.25rem] border border-computacao/35 bg-computacao/12 px-4 py-3 text-sm font-medium text-secondary"
         >
           {feedback}
         </div>
@@ -159,7 +159,7 @@ function StudentAttendanceContent({ urlToken }: { urlToken: string | null }) {
       {errorMessage && (
         <div
           role="alert"
-          className="rounded-xl border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
+          className="rounded-tr-[1.25rem] border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
         >
           {errorMessage}
         </div>
@@ -167,14 +167,14 @@ function StudentAttendanceContent({ urlToken }: { urlToken: string | null }) {
 
       <form
         onSubmit={handleShortCodeSubmit}
-        className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm"
+        className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6"
       >
-        <p className="font-mono text-xs uppercase tracking-wider text-primary">
-          Check-in em sala
-        </p>
-        <h2 className="mt-1 font-display text-xl font-bold text-secondary">
+        <h2 className="font-display text-xl font-semibold text-text">
           Digitar código exibido na projeção
         </h2>
+        <p className="mt-1 text-sm text-secondary">
+          Check-in em sala
+        </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <input
             id="qr-short-code"
@@ -185,19 +185,19 @@ function StudentAttendanceContent({ urlToken }: { urlToken: string | null }) {
             value={shortCode}
             onChange={(event) => setShortCode(event.target.value.toUpperCase())}
             placeholder="Ex.: A7K9P2"
-            className="w-44 rounded-lg border border-secondary/20 bg-background px-3.5 py-2.5 font-mono text-sm font-bold tracking-widest text-secondary uppercase"
+            className="w-44 rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm font-semibold text-secondary"
           />
           <button
             type="submit"
             disabled={submitting}
-            className="rounded-lg bg-secondary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary disabled:opacity-55"
+            className="font-display rounded-tl-[0.95rem] bg-secondary px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-text disabled:opacity-55"
           >
             {submitting ? "Registrando..." : "Registrar presença"}
           </button>
           <button
             type="button"
             onClick={loadMyAttendance}
-            className="rounded-lg border border-secondary/20 bg-background px-3.5 py-2.5 text-xs font-semibold text-secondary hover:border-primary"
+            className="font-display rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm font-medium text-secondary hover:border-secondary transition-colors"
           >
             Atualizar histórico
           </button>
@@ -206,47 +206,34 @@ function StudentAttendanceContent({ urlToken }: { urlToken: string | null }) {
 
       {attendance &&
         (attendance.courses.length === 0 ? (
-          <section className="rounded-2xl border border-secondary/15 bg-surface p-6 text-sm text-text/75">
+          <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 text-sm text-text/75">
             Você ainda não possui vínculo ativo em uma turma nesta edição.
           </section>
         ) : (
           attendance.courses.map((course) => (
             <section
               key={course.course_id}
-              className="rounded-2xl border border-secondary/15 bg-surface p-6 shadow-sm"
+              className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6"
             >
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-secondary/15 pb-4">
                 <div>
-                  <p className="font-mono text-xs uppercase tracking-wider text-primary">
-                    Frequência individual · Régua mínima 75%
-                  </p>
-                  <h2 className="mt-1 font-display text-2xl font-bold text-secondary">
+                  <h2 className="font-display text-2xl font-semibold text-text">
                     {course.course_name}
                   </h2>
+                  <p className="mt-1 text-sm text-secondary">
+                    Frequência individual
+                  </p>
                 </div>
                 <div className="text-right">
-                  <p className="font-display text-3xl font-bold text-secondary">
+                  <p className="font-display text-3xl font-semibold text-secondary">
                     {course.frequency_pct.toFixed(1)}%
                   </p>
-                  <span
-                    className={`mt-1 inline-flex rounded-full border px-3 py-0.5 font-mono text-xs font-semibold ${
-                      course.eligible_certificate
-                        ? "border-computacao/40 bg-computacao/15 text-secondary"
-                        : "border-fisica/35 bg-fisica/10 text-fisica"
-                    }`}
-                  >
-                    {course.eligible_certificate
-                      ? "Elegível ao certificado"
-                      : "Frequência abaixo de 75%"}
-                  </span>
                 </div>
               </div>
 
-              <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-background">
+              <div className="mt-4 h-2.5 w-full overflow-hidden bg-surface">
                 <div
-                  className={`h-full rounded-full ${
-                    course.eligible_certificate ? "bg-computacao" : "bg-fisica"
-                  }`}
+                  className="h-full bg-computacao"
                   style={{ width: `${Math.min(100, course.frequency_pct)}%` }}
                 />
               </div>
@@ -254,7 +241,7 @@ function StudentAttendanceContent({ urlToken }: { urlToken: string | null }) {
               {course.dropout_alert && (
                 <div
                   role="status"
-                  className="mt-4 rounded-xl border border-dados bg-dados/20 px-4 py-3 text-xs font-medium text-secondary"
+                  className="mt-4 rounded-tr-[1.25rem] border border-dados bg-dados/20 px-4 py-3 text-sm font-medium text-secondary"
                 >
                   Atenção: foram registradas 2 faltas seguidas. Caso precise
                   justificar ausências, procure a equipe do projeto.
@@ -275,7 +262,7 @@ function StudentAttendanceContent({ urlToken }: { urlToken: string | null }) {
                         <p className="font-semibold text-secondary">
                           {item.topic}
                         </p>
-                        <p className="font-mono text-xs text-text/70">
+                        <p className="text-sm text-text/70">
                           {item.session_date} ·{" "}
                           {item.session_status === "aberta"
                             ? "Chamada aberta"
@@ -284,12 +271,12 @@ function StudentAttendanceContent({ urlToken }: { urlToken: string | null }) {
                       </div>
                       {statusMeta ? (
                         <span
-                          className={`rounded-full border px-3 py-0.5 font-mono text-xs font-semibold ${statusMeta.badgeClass}`}
+                          className={`rounded-tl-[0.6rem] border px-3 py-0.5 text-sm font-medium ${statusMeta.badgeClass}`}
                         >
                           {statusMeta.label}
                         </span>
                       ) : (
-                        <span className="rounded-full border border-secondary/20 bg-background px-3 py-0.5 font-mono text-xs text-secondary/75">
+                        <span className="rounded-tl-[0.6rem] border border-secondary/20 bg-surface px-3 py-0.5 text-sm text-secondary/75">
                           Aguardando marcação
                         </span>
                       )}
@@ -327,9 +314,9 @@ export default function StudentAttendanceWorkspace() {
   return (
     <PortalSectionFrame
       allowedRoles={["ALUNO"]}
-      eyebrow="Bloco 2C · Área do Aluno"
+      friso={0}
       title="Check-in por QR Code e Frequência"
-      subtitle="Confirme sua presença aos sábados com o QR Code projetado em sala e acompanhe sua elegibilidade mínima de 75%."
+      subtitle="Confirme sua presença aos sábados com o QR Code projetado em sala e acompanhe sua frequência."
     >
       {/* key: um token novo recomeça a tela (token usado, avisos e erros do código anterior). */}
       {() => (

@@ -71,15 +71,15 @@ export default function CandidateEnrollmentView({
       <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm text-secondary">
-              Situação atual na seleção
-            </p>
-            <h2 className="mt-1 font-display text-2xl font-semibold text-text">
+            <h2 className="font-display text-2xl font-semibold text-text">
               Envio de documentos aguardando convocação
             </h2>
+            <p className="mt-1 text-sm text-secondary">
+              Situação atual na seleção
+            </p>
           </div>
           <span
-            className={`inline-flex rounded-full border px-3.5 py-1 text-sm font-semibold ${appStatusMeta.badgeClass}`}
+            className={`inline-flex rounded-tl-[0.6rem] border px-3.5 py-1 text-sm font-medium ${appStatusMeta.badgeClass}`}
           >
             {appStatusMeta.label}
           </span>
@@ -200,12 +200,12 @@ export default function CandidateEnrollmentView({
 
                 {statusMeta ? (
                   <span
-                    className={`inline-flex rounded-full border px-3 py-0.5 text-sm font-semibold ${statusMeta.badgeClass}`}
+                    className={`inline-flex rounded-tl-[0.6rem] border px-3 py-0.5 text-sm font-medium ${statusMeta.badgeClass}`}
                   >
                     {statusMeta.label}
                   </span>
                 ) : (
-                  <span className="inline-flex rounded-full border border-secondary/20 bg-surface px-3 py-0.5 text-sm font-semibold text-secondary">
+                  <span className="inline-flex rounded-tl-[0.6rem] border border-secondary/20 bg-surface px-3 py-0.5 text-sm font-medium text-secondary">
                     Não enviado
                   </span>
                 )}

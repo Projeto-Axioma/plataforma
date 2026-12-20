@@ -33,7 +33,7 @@ export default function Footer() {
               />
             </Link>
             <p className="mt-4 max-w-xs text-base leading-relaxed text-text">
-              Extensão acadêmica do IMPA Tech. {EDITION_CONFIG.editionLabel}.
+              Projeto de extensão do IMPA Tech. {EDITION_CONFIG.editionLabel}.
             </p>
           </div>
 

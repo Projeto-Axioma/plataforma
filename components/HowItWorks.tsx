@@ -5,20 +5,20 @@ import { EDITION_CONFIG } from "@/config/edition";
 const ITEMS = [
   {
     title: "Aos sábados",
-    description: `As aulas acontecem semanalmente aos sábados durante o semestre letivo. ${EDITION_CONFIG.scheduleSummary}.`,
+    description: `As aulas acontecem semanalmente aos sábados. Cada ciclo dura um semestre letivo. ${EDITION_CONFIG.scheduleSummary}.`,
     fundo: "text-secondary",
     numero: "text-white",
   },
   {
     title: "No IMPA Tech",
-    description: `Atividades presenciais no Porto Maravalley (${EDITION_CONFIG.location.street}), integrando estudantes do ensino médio ao ambiente universitário no Rio de Janeiro.`,
+    description: `Atividades presenciais no Porto Maravalley (${EDITION_CONFIG.location.street}), integrando estudantes, do 8º ano do fundamental ao 3º ano do médio, ao ambiente universitário no Rio de Janeiro.`,
     fundo: "text-computacao",
     numero: "text-text",
   },
   {
     title: "Gratuito",
     description:
-      "Participação integralmente gratuita para todos os alunos selecionados. O transporte até o campus fica sob responsabilidade individual.",
+      "Participação 100% gratuita para todos os estudantes selecionados. O transporte até o campus é por conta de cada participante.",
     fundo: "text-dados",
     numero: "text-text",
   },

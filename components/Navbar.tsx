@@ -138,12 +138,13 @@ export default function Navbar() {
             aria-label="IMPA Tech, abrir o site em nova aba"
             className="inline-flex items-center py-1 transition-opacity hover:opacity-70"
           >
+            {/* Logo oficial, baixado de impatech.edu.br (tema do site institucional). */}
             <Image
-              src="/brand/impatech-logo.svg"
+              src="/brand/impatech-logo-oficial.png"
               alt=""
-              width={56}
-              height={32}
-              className="h-7 w-auto sm:h-8"
+              width={370}
+              height={50}
+              className="h-4 w-auto sm:h-5"
             />
           </a>
 
