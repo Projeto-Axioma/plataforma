@@ -1842,6 +1842,8 @@ export interface GradeDistributionPanel {
   stddev: number | null;
   u_shape_alert: boolean;
   buckets: GradeBucket[];
+  // Há notas, mas de menos de 5 alunos: a API oculta média, mediana, desvio e faixas.
+  suppressed?: boolean;
 }
 
 export interface AttendanceSessionPoint {
@@ -1896,6 +1898,8 @@ export interface FunnelAndDemographicsPanel {
   school_type: DemographicSlice[];
   grade_level: DemographicSlice[];
   entry_type: DemographicSlice[];
+  // Menos de 5 alunos no recorte: a API devolve os recortes demográficos vazios.
+  demographics_suppressed?: boolean;
 }
 
 export interface ExtensionMemberHoursItem {
