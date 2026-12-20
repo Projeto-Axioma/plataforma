@@ -184,6 +184,18 @@ async def create_application(
     current_user: RateLimitedApplicant,
 ) -> ApplicationResponse:
     edition = await get_current_edition(db)
+    # Trava compartilhada na edição: se o ADM estiver encerrando as inscrições
+    # (que conta a demanda sob trava exclusiva para decidir se haverá prova),
+    # esta inscrição espera e relê o estado; assim nenhuma inscrição entra depois
+    # da contagem nem fica de fora dela.
+    edition = (
+        await db.execute(
+            select(Edition)
+            .where(Edition.id == edition.id)
+            .with_for_update(read=True)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
     if not edition.registration_open:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -564,6 +576,17 @@ async def update_admin_application(
             detail="Inscrição não encontrada.",
         )
     application, user = row
+    # Trava a edição (a mesma trava da classificação) e relê a inscrição, para que
+    # uma alteração manual não seja sobrescrita por uma reexecução simultânea.
+    await _get_edition_or_404(db, application.edition_id, lock=True)
+    application = (
+        await db.execute(
+            select(Application)
+            .where(Application.id == application.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
     courses_by_id = await get_courses_map(db, application.edition_id)
 
     if payload.assigned_course_id is not None:
