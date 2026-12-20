@@ -1,11 +1,12 @@
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.security import hash_api_key, hash_password
+from app.core.security import generate_api_key, hash_api_key, hash_password
 from app.models.academic import (
     Assessment,
     AssessmentKind,
@@ -460,3 +461,91 @@ async def test_api_key_auth_scopes_pii_allowlist_and_mcp_endpoints(
         assert {"tarefas.criada", "tarefas.atualizada", "horas_extensao.registrada"}.issubset(
             actions
         )
+
+
+# ----------------------------------------------------------------------------
+# T-16 · KEY-02: toda chave nova tem prazo; as antigas sem prazo continuam valendo
+# ----------------------------------------------------------------------------
+
+
+async def test_creating_a_key_without_expiry_is_refused_for_every_role(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    for role in (UserRole.MEMBRO, UserRole.SUPERVISOR, UserRole.ADM):
+        await _login(client, role)
+        refused = await client.post(
+            "/api/v1/api-keys",
+            json={"name": f"Sem prazo {role.value}", "expires_in_days": None},
+        )
+        assert refused.status_code == 422, (role, refused.text)
+        message = refused.json()["detail"][0]["msg"]
+        assert "prazo de validade" in message
+        assert "plain_key" not in refused.text
+
+    # A recusa não deixa chave nenhuma para trás.
+    async with db_session_factory() as session:
+        assert (await session.execute(select(ApiKey))).scalars().all() == []
+
+
+@pytest.mark.parametrize("days", [0, -1, 366, 10_000])
+async def test_expiry_outside_the_allowed_range_is_refused(client: AsyncClient, days: int) -> None:
+    await _login(client, UserRole.ADM)
+    resp = await client.post(
+        "/api/v1/api-keys", json={"name": "Fora da faixa", "expires_in_days": days}
+    )
+    assert resp.status_code == 422, resp.text
+
+
+async def test_expiry_limits_and_default_still_produce_a_deadline(client: AsyncClient) -> None:
+    await _login(client, UserRole.ADM)
+    for days in (1, 30, 365):
+        resp = await client.post(
+            "/api/v1/api-keys", json={"name": f"Prazo {days}", "expires_in_days": days}
+        )
+        assert resp.status_code == 201, resp.text
+        expires_at = datetime.fromisoformat(resp.json()["api_key"]["expires_at"])
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        assert timedelta(days=days - 1) < expires_at - datetime.now(UTC) <= timedelta(days=days)
+
+    omitted = await client.post("/api/v1/api-keys", json={"name": "Prazo omitido"})
+    assert omitted.status_code == 201, omitted.text
+    assert omitted.json()["api_key"]["expires_at"] is not None
+
+
+async def test_existing_key_without_expiry_keeps_working_and_can_be_revoked(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    member = await _login(client, UserRole.MEMBRO)
+    raw_key, key_prefix, key_hash = generate_api_key()
+    async with db_session_factory() as session:
+        session.add(
+            ApiKey(
+                user_id=uuid.UUID(member["id"]),
+                name="Chave antiga sem prazo",
+                key_prefix=key_prefix,
+                key_hash=key_hash,
+                scope=ApiKeyScope.READ_ONLY,
+                is_revoked=False,
+                expires_at=None,
+            )
+        )
+        await session.commit()
+
+    # A chave emitida antes da regra continua autenticando, sem cookie de sessão.
+    listed = (await client.get("/api/v1/api-keys")).json()["items"]
+    assert [item["expires_at"] for item in listed] == [None]
+    key_id = listed[0]["id"]
+    client.cookies.clear()
+    via_key = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {raw_key}"})
+    assert via_key.status_code == 200, via_key.text
+
+    # E o dono ainda consegue revogá-la.
+    await _login(client, UserRole.MEMBRO)
+    assert (await client.post(f"/api/v1/api-keys/{key_id}/revoke")).status_code == 200
+    client.cookies.clear()
+    after = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {raw_key}"})
+    assert after.status_code == 401
+
