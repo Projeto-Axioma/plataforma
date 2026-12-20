@@ -7,6 +7,9 @@ funcionando sobre o esquema novo, então um rollback do deploy não exige downgr
 - `applications.regulation_accepted_at` e `applications.guardian_consent_at`: data e hora
   das declarações da inscrição (ciência do Regulamento e, para menores de 18 anos, do
   responsável legal). Inscrições antigas ficam com nulo.
+- `applications.include_cr_in_certificate`: o valor padrão no banco passa a ser falso
+  (nota no certificado só a pedido, Regulamento, seção 5). Registros existentes mantêm
+  o valor que têm.
 
 Revision ID: 0011_regulamento_2027_1
 Revises: 0010_grade_level_ef_8
@@ -35,8 +38,22 @@ def upgrade() -> None:
         "applications",
         sa.Column("guardian_consent_at", sa.DateTime(timezone=True), nullable=True),
     )
+    with op.batch_alter_table("applications") as batch_op:
+        batch_op.alter_column(
+            "include_cr_in_certificate",
+            existing_type=sa.Boolean(),
+            existing_nullable=False,
+            server_default=sa.false(),
+        )
 
 
 def downgrade() -> None:
+    with op.batch_alter_table("applications") as batch_op:
+        batch_op.alter_column(
+            "include_cr_in_certificate",
+            existing_type=sa.Boolean(),
+            existing_nullable=False,
+            server_default=sa.true(),
+        )
     op.drop_column("applications", "guardian_consent_at")
     op.drop_column("applications", "regulation_accepted_at")

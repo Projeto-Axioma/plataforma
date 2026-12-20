@@ -17,7 +17,6 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
     false,
-    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -187,8 +186,10 @@ class Application(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     guardian_consent_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Nota média no certificado é opcional e depende de pedido do aluno (Regulamento,
+    # seção 5): inscrições novas nascem sem ela. Registros antigos não mudam.
     include_cr_in_certificate: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=True, server_default=true()
+        Boolean, nullable=False, default=False, server_default=false()
     )
 
     exam_attempt: Mapped["ExamAttempt | None"] = relationship(

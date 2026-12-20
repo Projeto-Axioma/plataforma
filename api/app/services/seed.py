@@ -273,7 +273,7 @@ async def seed_dev_academic_data(
                 guardian_name="Responsável Demonstração",
                 guardian_email="responsavel@dev.axioma.example",
                 status=ApplicationStatus.MATRICULADO,
-                include_cr_in_certificate=True,
+                include_cr_in_certificate=False,
             )
         )
         await db.flush()

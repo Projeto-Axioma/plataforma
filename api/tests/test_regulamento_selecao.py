@@ -6,6 +6,7 @@ from uuid import UUID
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1 import exams as exams_module
@@ -133,3 +134,24 @@ async def test_minor_needs_guardian_consent_declaration(client: AsyncClient) -> 
     )
     assert with_consent.status_code == 201, with_consent.text
     assert with_consent.json()["guardian_consent_at"] is not None
+
+
+# --- Nota no certificado só a pedido (seção 5) ------------------------------------
+
+
+async def test_new_application_does_not_include_cr_by_default(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _register(client, "cr@exemplo.org")
+    created = await client.post("/api/v1/selection/applications", json=_payload())
+    assert created.status_code == 201, created.text
+    app = (
+        await db_session.execute(
+            select(Application).where(Application.id == UUID(created.json()["id"]))
+        )
+    ).scalar_one()
+    assert app.include_cr_in_certificate is False
+
+    server_default = Application.__table__.c.include_cr_in_certificate.server_default
+    assert server_default is not None
+    assert str(server_default.arg.compile(dialect=postgresql.dialect())) == "false"
