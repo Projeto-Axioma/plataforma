@@ -1,3 +1,4 @@
+import json
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -285,7 +286,7 @@ async def test_review_publish_hide_and_public_payload(
     photo_path = entry["photo_institutional_path"]
     photo = await team_client.get(photo_path)
     assert photo.status_code == 200
-    assert photo.headers["cache-control"].startswith("public")
+    assert photo.headers["cache-control"] == "public, max-age=86400"
     cached = await team_client.get(photo_path, headers={"If-None-Match": photo.headers["etag"]})
     assert cached.status_code == 304
     wrong_version = photo_path.rsplit("/", 1)[0] + "/000000000000"
@@ -299,10 +300,8 @@ async def test_review_publish_hide_and_public_payload(
     audit = await _audit_actions(db_session_factory)
     edit_entry = next(entry for entry in audit if entry.action == "equipe.perfil_editado")
     assert edit_entry.channel == "web"
-    assert edit_entry.metadata_json["alteracoes"]["headline"] == {
-        "de": "Minicursos · 2025.2 a 2026.2",
-        "para": "Professora de Probabilidade · 2026.1 e 2026.2",
-    }
+    # A auditoria guarda só os nomes dos campos, nunca o texto antigo nem o novo.
+    assert edit_entry.metadata_json == {"campos": ["display_order", "headline"]}
     actions = {entry.action for entry in audit}
     assert {"equipe.perfil_publicado", "equipe.perfil_ocultado"} <= actions
 
@@ -428,7 +427,9 @@ async def test_manual_profile_photo_upload_and_removal_request(
 
     audit = await _audit_actions(db_session_factory)
     removal = next(entry for entry in audit if entry.action == "equipe.perfil_excluido")
-    assert removal.metadata_json == {"slug": "profa-cilene-rodrigues"}
+    assert removal.target == profile["id"]
+    assert removal.actor_id is not None
+    assert removal.metadata_json == {}
 
 
 def test_process_photo_enforces_size_pixel_bomb_limits_resize_and_icc_profile(
@@ -581,3 +582,178 @@ async def test_google_forms_source_wraps_http_errors_and_url_encodes_ids() -> No
         src_drive_404 = GoogleFormsSource("form-1", DummyCreds(), client=client)
         with pytest.raises(TeamFormError, match="erro 404"):
             await src_drive_404.download_file("file/2#y")
+
+
+# --- T-11: auditoria sem dado pessoal, cache da foto, consentimento e teto -----------------
+
+
+async def _import_and_publish(
+    team_client: AsyncClient, fake_source: FakeFormSource
+) -> tuple[str, dict]:
+    fake_source.responses = [_response()]
+    await _login(team_client, UserRole.ADM)
+    await team_client.post("/api/v1/admin/equipe/importar")
+    profile_id = (await team_client.get("/api/v1/admin/equipe")).json()["items"][0]["id"]
+    published = await team_client.post(f"/api/v1/admin/equipe/{profile_id}/publicar")
+    assert published.status_code == 200, published.text
+    entry = (await team_client.get("/api/v1/equipe")).json()[0]
+    return profile_id, entry
+
+
+async def test_profile_edit_audit_records_only_field_names(
+    team_client: AsyncClient,
+    fake_source: FakeFormSource,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    fake_source.responses = [_response()]
+    await _login(team_client, UserRole.ADM)
+    await team_client.post("/api/v1/admin/equipe/importar")
+    profile_id = (await team_client.get("/api/v1/admin/equipe")).json()["items"][0]["id"]
+
+    edited = await team_client.patch(
+        f"/api/v1/admin/equipe/{profile_id}",
+        json={
+            "display_name": "Ana S. Souza",
+            "axioma_bio": "Texto novo sobre a pessoa.",
+            "roles": ["Design do site"],
+            "portfolio_url": None,
+        },
+    )
+    assert edited.status_code == 200, edited.text
+
+    # Mesmo valor de novo: nada mudou, então não grava outra linha.
+    again = await team_client.patch(
+        f"/api/v1/admin/equipe/{profile_id}", json={"axioma_bio": "Texto novo sobre a pessoa."}
+    )
+    assert again.status_code == 200
+
+    audit = await _audit_actions(db_session_factory)
+    entries = [entry for entry in audit if entry.action == "equipe.perfil_editado"]
+    assert len(entries) == 1
+    assert entries[0].metadata_json == {
+        "campos": ["axioma_bio", "display_name", "portfolio_url", "roles"]
+    }
+    dumped = json.dumps(entries[0].metadata_json, ensure_ascii=False)
+    for personal_text in (
+        "Texto novo",
+        "Ana S.",
+        "Design do site",
+        "Dei o minicurso",
+        "Ana Souza",
+        "exemplo.org",
+    ):
+        assert personal_text not in dumped
+
+
+async def test_public_photo_cache_is_one_day_with_etag_revalidation(
+    team_client: AsyncClient,
+    fake_source: FakeFormSource,
+) -> None:
+    profile_id, entry = await _import_and_publish(team_client, fake_source)
+    path = entry["photo_institutional_path"]
+
+    photo = await team_client.get(path)
+    assert photo.status_code == 200
+    assert photo.headers["cache-control"] == "public, max-age=86400"
+    assert "immutable" not in photo.headers["cache-control"]
+    etag = photo.headers["etag"]
+    assert etag.startswith('"') and etag.endswith('"')
+
+    # A revalidação aceita o ETag como o navegador, um proxy ou uma lista o enviam.
+    for header in (etag, f"W/{etag}", f'"outro", {etag}', "*"):
+        cached = await team_client.get(path, headers={"If-None-Match": header})
+        assert cached.status_code == 304, header
+        assert cached.headers["etag"] == etag
+        assert cached.headers["cache-control"] == "public, max-age=86400"
+        assert cached.content == b""
+    stale = await team_client.get(path, headers={"If-None-Match": '"0000"'})
+    assert stale.status_code == 200
+    assert stale.content == photo.content
+
+    # A foto para revisão dos ADMs continua sem cache nenhum.
+    detail = (await team_client.get(f"/api/v1/admin/equipe/{profile_id}")).json()
+    reviewed = await team_client.get(detail["photos"][0]["admin_path"])
+    assert reviewed.headers["cache-control"] == "private, no-store"
+
+    # Revalidar um perfil que foi ocultado deixa de servir a foto.
+    await team_client.post(f"/api/v1/admin/equipe/{profile_id}/ocultar")
+    gone = await team_client.get(path, headers={"If-None-Match": etag})
+    assert gone.status_code == 404
+
+
+async def test_deleting_profile_clears_its_audit_metadata_and_nothing_else(
+    team_client: AsyncClient,
+    fake_source: FakeFormSource,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    profile_id, _entry = await _import_and_publish(team_client, fake_source)
+    await team_client.patch(
+        f"/api/v1/admin/equipe/{profile_id}", json={"axioma_bio": "Texto que será editado."}
+    )
+    await team_client.put(
+        f"/api/v1/admin/equipe/{profile_id}/fotos/livre",
+        files={"file": ("retrato.png", _png_bytes(), "image/png")},
+    )
+    other = await team_client.post(
+        "/api/v1/admin/equipe",
+        json={
+            "display_name": "Outra Pessoa",
+            "section": "organizacao",
+            "axioma_bio": "Texto de outra pessoa.",
+            "consent_confirmed": True,
+        },
+    )
+    other_id = other.json()["id"]
+
+    # Registro de antes da correção, com o texto antigo e o novo dentro.
+    async with db_session_factory() as session:
+        session.add(
+            AuditLog(
+                actor_id=None,
+                action="equipe.perfil_editado",
+                target=profile_id,
+                metadata_json={
+                    "alteracoes": {"axioma_bio": {"de": "texto antigo", "para": "texto novo"}}
+                },
+            )
+        )
+        session.add(
+            AuditLog(
+                actor_id=None,
+                action="admin.outra_coisa",
+                target=profile_id,
+                metadata_json={"manter": "sim"},
+            )
+        )
+        await session.commit()
+
+    def of_profile(entries: list[AuditLog], target: str, prefix: str = "equipe.") -> list[AuditLog]:
+        return [e for e in entries if e.target == target and e.action.startswith(prefix)]
+
+    before = await _audit_actions(db_session_factory)
+    assert {e.action for e in of_profile(before, profile_id)} >= {
+        "equipe.perfil_criado_pelo_formulario",
+        "equipe.perfil_publicado",
+        "equipe.perfil_editado",
+        "equipe.foto_trocada",
+    }
+    assert all(e.metadata_json for e in of_profile(before, profile_id))
+
+    deleted = await team_client.delete(f"/api/v1/admin/equipe/{profile_id}")
+    assert deleted.status_code == 204
+
+    after = await _audit_actions(db_session_factory)
+    mine = of_profile(after, profile_id)
+    assert len(mine) == len(of_profile(before, profile_id)) + 1  # + a própria exclusão
+    assert all(e.metadata_json == {} for e in mine)
+    assert any(e.action == "equipe.perfil_excluido" and e.actor_id for e in mine)
+    assert "texto antigo" not in json.dumps([e.metadata_json for e in after])
+    assert "ana-souza" not in json.dumps([e.metadata_json for e in after])
+
+    # O que não é do perfil excluído continua inteiro.
+    unrelated = of_profile(after, profile_id, prefix="admin.")
+    assert [e.metadata_json for e in unrelated] == [{"manter": "sim"}]
+    other_entries = of_profile(after, other_id)
+    assert other_entries and other_entries[0].metadata_json["slug"] == "outra-pessoa"
+    imports = [e for e in after if e.action == "equipe.importar_formulario"]
+    assert imports and all(e.metadata_json["respostas_lidas"] == 1 for e in imports)
