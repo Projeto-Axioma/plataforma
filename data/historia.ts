@@ -6,7 +6,9 @@ import type { HistoriaMarco, HistoriaNumero } from "@/types";
  *
  * Fontes de cada fato: ver o relatório 2026-12-19-historia-resultado.md.
  * Ciclos: piloto de 2025.2 a 2025.3 (confirmado pelo Theo em 19/12/2026),
- * 2026.1 e 2026.2 (pastas do Drive em docs/orientacoes-drive-nicholas.md). Números de estudantes e da equipe:
+ * 2026.1 e 2026.2 (pastas do Drive em docs/orientacoes-drive-nicholas.md).
+ * Estudantes (contagem das listas das turmas em 19/12/2026, sem expor nomes):
+ * piloto ~25, 2026.1 ~27, 2026.2 28; cerca de 70 estudantes diferentes no total. Números de estudantes e da equipe:
  * texto do LinkedIn aprovado pelo Theo (a conferir antes de publicar).
  */
 
@@ -51,9 +53,9 @@ export const HISTORIA_MARCOS: HistoriaMarco[] = [
   {
     id: "ciclo-2026-2",
     quando: "Ciclo 2026.2",
-    titulo: "Trinta estudantes em sala",
+    titulo: "Quase trinta estudantes em sala",
     texto:
-      "No terceiro ciclo, 30 estudantes frequentam as aulas de sábado no IMPA Tech, no Porto Maravalley, acompanhados de perto pelos monitores da graduação.",
+      "No terceiro ciclo, 28 estudantes frequentam as aulas de sábado no IMPA Tech, no Porto Maravalley, acompanhados de perto pelos monitores da graduação.",
     accent: "secondary",
   },
   {
@@ -83,9 +85,9 @@ export const HISTORIA_FAZER_INTRODUCAO =
 export const HISTORIA_NUMEROS: HistoriaNumero[] = [
   {
     id: "estudantes",
-    valor: "70 a 80",
+    valor: "~70",
     rotulo: "estudantes atendidos",
-    detalhe: "em três ciclos de aulas",
+    detalhe: "em três ciclos, contando cada um uma vez",
     accent: "primary",
   },
   {
