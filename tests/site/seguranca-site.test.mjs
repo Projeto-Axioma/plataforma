@@ -1,7 +1,8 @@
 // Testes da T-14 (docs/seguranca/tarefas-pendentes.md): proxy, imagens, robots e noindex.
-// Rodar na raiz do repositório (mesmas opções do script sync:fotos):
+// Rodar na raiz do repositório (mesmas opções do script sync:fotos). O padrão com glob
+// vai entre aspas porque, no Node 22, passar só a pasta (tests/site/) falha:
 //   node --experimental-strip-types --disable-warning=ExperimentalWarning \
-//        --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/site/
+//        --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/site/*.test.mjs"
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";

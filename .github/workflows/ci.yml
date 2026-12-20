@@ -57,6 +57,16 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Sincronização de fotos do Drive: remoção de EXIF/GPS, limite de 5 MB e
+      # bloqueio de DRIVE_API_BASE fora da máquina. Roda contra um Drive falso local.
+      - name: Script tests (sincronização de fotos)
+        run: npm run test:scripts
+
+      # Proxy da API, CSP, robots e noindex. Com o Node 22 (o do CI), passar só a
+      # pasta (tests/site/) falha; o padrão com glob, entre aspas, funciona.
+      - name: Site tests (proxy, CSP e robots)
+        run: node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/site/*.test.mjs"
+
       - name: Production build
         run: npm run build
 
