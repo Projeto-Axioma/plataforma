@@ -208,3 +208,24 @@ export interface TeamMember {
   /** Ex-membros: peso da participação; a lista sai em ordem decrescente. Não aparece na tela. */
   participation?: number;
 }
+
+/** Marco da linha do tempo "Nossa história" (ver `data/historia.ts`). */
+export interface HistoriaMarco {
+  id: string;
+  /** Quando aconteceu, como aparece na página. Ex.: "Outubro de 2025". */
+  quando: string;
+  titulo: string;
+  texto: string;
+  accent: MediaAccent;
+  /** Marca o marco que ainda vai acontecer. */
+  proximo?: boolean;
+}
+
+/** Número em destaque do bloco "O que já fizemos". */
+export interface HistoriaNumero {
+  id: string;
+  valor: string;
+  rotulo: string;
+  detalhe: string;
+  accent: MediaAccent;
+}

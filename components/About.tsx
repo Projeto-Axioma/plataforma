@@ -50,10 +50,16 @@ export default function About() {
           </blockquote>
 
           <p className="mt-8 text-[1.0625rem] leading-relaxed text-text">
-            Quer saber quem coordena, ministra as aulas e organiza o projeto?{" "}
-            <Link href="/equipe" className="link-texto">
-              Conheça a equipe
+            Quer saber como tudo começou?{" "}
+            <Link href="#nossa-historia" className="link-texto">
+              Leia a nossa história
             </Link>
+            . E, para saber quem coordena, ministra as aulas e organiza o
+            projeto,{" "}
+            <Link href="/equipe" className="link-texto">
+              conheça a equipe
+            </Link>
+            .
           </p>
         </div>
 
