@@ -26,7 +26,11 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Projeto Axioma API"
-    app_env: Literal["development", "staging", "production"] = "development"
+    # O padrão é production de propósito: um serviço publicado sem APP_ENV cai no modo
+    # mais restrito (segredo JWT próprio obrigatório, OWNER_EMAILS obrigatório, sem login
+    # de desenvolvimento). Quem desenvolve define APP_ENV=development, como faz o
+    # docker-compose.yml. Ver INF-01 em docs/seguranca/auditoria.md.
+    app_env: Literal["development", "staging", "production"] = "production"
 
     database_url: str = Field(
         default="postgresql+psycopg://axioma:axioma_dev_password@localhost:5432/axioma_dev"
@@ -109,6 +113,13 @@ class Settings(BaseSettings):
             if self.jwt_secret_key == _DEV_FALLBACK_SECRET or len(self.jwt_secret_key) < 32:
                 raise ValueError(
                     "JWT_SECRET_KEY precisa ter ao menos 32 caracteres fora de development."
+                )
+            if not self.owner_email_set:
+                # Sem proprietário, nenhuma conta ADM fica protegida contra rebaixamento
+                # ou desativação por outro ADM (AUT-08).
+                raise ValueError(
+                    "OWNER_EMAILS precisa ter ao menos um e-mail fora de development: "
+                    "são as contas ADM protegidas contra rebaixamento e desativação."
                 )
         elif self.running_on_managed_host and self.jwt_secret_key == _DEV_FALLBACK_SECRET:
             # APP_ENV ausente em um serviço publicado cairia em development com o
