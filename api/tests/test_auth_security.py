@@ -60,6 +60,7 @@ class _GoogleStub:
     """Simula o Google: troca o `code` por um token e devolve o `userinfo` configurado."""
 
     def __init__(self) -> None:
+        self.token_response: dict[str, object] = {"access_token": "fake-token"}
         self.userinfo: dict[str, object] = {
             "email": TEAM_EMAIL,
             "email_verified": True,
@@ -92,7 +93,7 @@ class _GoogleStub:
                 return None
 
             async def post(self, *args: object, **kwargs: object) -> _Response:
-                return _Response({"access_token": "fake-token"})
+                return _Response(stub.token_response)
 
             async def get(self, *args: object, **kwargs: object) -> _Response:
                 return _Response(stub.userinfo)
@@ -407,6 +408,64 @@ async def test_google_hd_comparison_ignores_case(
     location = await _callback(oauth_client, state)
     ok = await _exchange(oauth_client, location, cookie=binding_value)
     assert ok.headers["location"] == "http://localhost:5000/painel"
+
+
+def _google_id_token(**claims: object) -> str:
+    """ID token como o endpoint de token do Google devolve (a assinatura não é conferida)."""
+    payload = {"iss": "https://accounts.google.com", "sub": "sub-integrante", **claims}
+    return jwt.encode(payload, "chave-de-teste-com-mais-de-32-caracteres!", algorithm="HS256")
+
+
+async def _login_ends_in_panel(api_client: AsyncClient) -> bool:
+    binding_value, state = await _start(api_client)
+    location = await _callback(api_client, state)
+    if not location.startswith(EXCHANGE_PREFIX):
+        assert location.endswith("/entrar?erro=dominio_nao_autorizado"), location
+        return False
+    ok = await _exchange(api_client, location, cookie=binding_value)
+    return ok.headers["location"] == "http://localhost:5000/painel"
+
+
+async def test_google_hd_is_read_from_the_id_token_when_userinfo_omits_it(
+    oauth_client: AsyncClient,
+    google: _GoogleStub,
+) -> None:
+    """A documentação do Google põe `hd` no ID token; o `userinfo` não o promete.
+
+    Se o `userinfo` não trouxer `hd`, o login da equipe não pode ser recusado por isso.
+    """
+    google.userinfo.pop("hd")
+    google.token_response["id_token"] = _google_id_token(hd="impatech.edu.br")
+    assert await _login_ends_in_panel(oauth_client) is True
+
+
+async def test_google_id_token_hd_prevails_over_userinfo(
+    oauth_client: AsyncClient,
+    google: _GoogleStub,
+) -> None:
+    google.userinfo["hd"] = "impatech.edu.br"
+    google.token_response["id_token"] = _google_id_token(hd="gmail.com")
+    assert await _login_ends_in_panel(oauth_client) is False
+
+
+async def test_google_malformed_id_token_falls_back_to_userinfo_hd(
+    oauth_client: AsyncClient,
+    google: _GoogleStub,
+) -> None:
+    google.token_response["id_token"] = "isto-nao-e-um-jwt"
+    assert await _login_ends_in_panel(oauth_client) is True
+
+    google.userinfo.pop("hd")
+    assert await _login_ends_in_panel(oauth_client) is False
+
+
+async def test_google_id_token_without_hd_and_userinfo_without_hd_is_rejected(
+    oauth_client: AsyncClient,
+    google: _GoogleStub,
+) -> None:
+    google.userinfo.pop("hd")
+    google.token_response["id_token"] = _google_id_token(email=TEAM_EMAIL)
+    assert await _login_ends_in_panel(oauth_client) is False
 
 
 # --- AUT-02 / AUT-04: registro --------------------------------------------------------

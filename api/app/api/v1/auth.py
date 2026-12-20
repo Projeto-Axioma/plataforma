@@ -3,6 +3,7 @@ from datetime import timedelta
 from urllib.parse import urlencode
 
 import httpx
+import jwt
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select, update
@@ -124,6 +125,23 @@ def _clear_session_cookie(response: Response, settings: Settings) -> None:
         secure=settings.effective_cookie_secure,
         samesite=settings.effective_cookie_samesite,
     )
+
+
+def _hosted_domain_from_id_token(id_token: object) -> str:
+    """Lê `hd` do ID token que o endpoint de token do Google devolve (AUT-03).
+
+    A documentação do Google põe `hd` no ID token e manda conferi-lo ali; o `userinfo`
+    não o promete (não consta em `claims_supported`). O ID token vem direto do Google,
+    por TLS, em resposta à troca do `code` com o segredo do cliente, por isso a assinatura
+    não precisa ser conferida de novo. Token ausente ou malformado devolve texto vazio.
+    """
+    if not isinstance(id_token, str) or not id_token:
+        return ""
+    try:
+        claims = jwt.decode(id_token, options={"verify_signature": False})
+    except jwt.PyJWTError:
+        return ""
+    return str(claims.get("hd") or "").strip().lower()
 
 
 def _set_oauth_binding_cookie(response: Response, raw_value: str, settings: Settings) -> None:
@@ -621,7 +639,8 @@ async def google_oauth_callback(
                 },
             )
             token_resp.raise_for_status()
-            access_token = token_resp.json().get("access_token")
+            token_payload = token_resp.json()
+            access_token = token_payload.get("access_token")
             if not access_token:
                 return RedirectResponse(url=f"{base_frontend}/entrar?erro=oauth_token_invalido")
 
@@ -631,6 +650,7 @@ async def google_oauth_callback(
             )
             userinfo_resp.raise_for_status()
             userinfo = userinfo_resp.json()
+            id_token_hosted_domain = _hosted_domain_from_id_token(token_payload.get("id_token"))
     except httpx.HTTPError:
         return RedirectResponse(url=f"{base_frontend}/entrar?erro=oauth_falha_comunicacao")
 
@@ -642,7 +662,7 @@ async def google_oauth_callback(
     # `hd` só vem em contas do Google Workspace do domínio. Uma conta Google pessoal
     # criada com um endereço @domínio tem `email_verified`, mas não tem `hd` (AUT-03).
     expected_domain = settings.institutional_email_domain.strip().lower()
-    hosted_domain = str(userinfo.get("hd") or "").strip().lower()
+    hosted_domain = id_token_hosted_domain or str(userinfo.get("hd") or "").strip().lower()
     expected_suffix = f"@{expected_domain}"
     if (
         not email_verified
