@@ -33,6 +33,7 @@ _READ_ONLY_WRITE_EXACT = frozenset(
     {
         "/api/v1/auth/login",
         "/api/v1/auth/logout",
+        "/api/v1/auth/logout-all",
         "/api/v1/api-keys/revoke-all",
         "/api/v1/api-keys/report-leak",
     }

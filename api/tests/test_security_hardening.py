@@ -696,6 +696,10 @@ async def test_read_only_mode_blocks_writes_but_keeps_containment_actions(
         assert (
             await client.post("/api/v1/api-keys/revoke-all", json={"all_users": True})
         ).status_code == 200
+        # Revisão externa: encerrar as sessões em todos os aparelhos também é contenção.
+        logout_all = await client.post("/api/v1/auth/logout-all")
+        assert logout_all.status_code == 200
+        assert (await client.get("/api/v1/auth/me")).status_code == 401
         assert (await client.post("/api/v1/auth/logout")).status_code == 200
         login = await client.post(
             "/api/v1/auth/login",
@@ -745,6 +749,7 @@ async def test_maintenance_mode_from_environment_wins(
 def test_read_only_write_allowlist_is_narrow() -> None:
     key_id = "0b0e6f0e-1111-2222-3333-444455556666"
     assert is_write_allowed_in_read_only("/api/v1/auth/login")
+    assert is_write_allowed_in_read_only("/api/v1/auth/logout-all")
     assert is_write_allowed_in_read_only(f"/api/v1/api-keys/{key_id}/revoke")
     assert is_write_allowed_in_read_only("/api/v1/api-keys/revoke-all/")
     assert not is_write_allowed_in_read_only("/api/v1/api-keys")
