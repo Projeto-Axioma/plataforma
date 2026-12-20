@@ -9,7 +9,7 @@ from uuid import UUID
 
 import segno
 
-from app.core.rate_limit import SlidingWindowLimiter
+from app.core.rate_limit import qr_checkin_failure_limiter as qr_checkin_failure_limiter
 from app.core.security import ensure_utc
 from app.models.academic import AttendanceRecord, AttendanceStatus, ClassSession, SessionStatus
 
@@ -46,7 +46,6 @@ QR_SHORT_CODE_LENGTH = 6
 # Falhas de check-in toleradas por aluno (código errado, vencido ou de outra turma).
 QR_CHECKIN_MAX_FAILURES = 10
 QR_CHECKIN_FAILURE_WINDOW_SECONDS = 600
-qr_checkin_failure_limiter = SlidingWindowLimiter()
 
 _QR_TOKEN_RE = re.compile(r"^([0-9a-f]{32})\.([0-9]{1,12})\.([A-Za-z0-9_-]{43})$")
 

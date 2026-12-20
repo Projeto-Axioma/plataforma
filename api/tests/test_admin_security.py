@@ -3,11 +3,12 @@
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -173,7 +174,13 @@ async def _add_user(
     return user
 
 
-async def _add_key(env: AdminEnv, user: User, name: str = "Chave de teste") -> str:
+async def _add_key(
+    env: AdminEnv,
+    user: User,
+    name: str = "Chave de teste",
+    *,
+    scope: ApiKeyScope = ApiKeyScope.READ_ONLY,
+) -> str:
     raw, prefix, key_hash = generate_api_key()
     async with env.factory() as session:
         session.add(
@@ -182,7 +189,7 @@ async def _add_key(env: AdminEnv, user: User, name: str = "Chave de teste") -> s
                 name=name,
                 key_prefix=prefix,
                 key_hash=key_hash,
-                scope=ApiKeyScope.READ_ONLY,
+                scope=scope,
             )
         )
         await session.commit()
@@ -227,6 +234,9 @@ async def test_team_roles_are_refused_for_local_accounts(env: AdminEnv, team_rol
     resp = await _patch(env, admin, candidate, role=team_role)
     assert resp.status_code == 400
     assert "Google" in resp.json()["detail"]
+    # Revisão externa: o login com o Google só aceita quem já está numa lista *_EMAILS,
+    # então a mensagem precisa mandar incluir o e-mail antes (e não só "entrar uma vez").
+    assert "MEMBRO_EMAILS" in resp.json()["detail"]
     assert (await _load_user(env, candidate)).role == UserRole.PUBLICO
 
     # Combinar o perfil proibido com outra mudança também não passa.
@@ -340,10 +350,62 @@ async def test_last_admin_rule_does_not_block_other_changes(env: AdminEnv) -> No
 
 def test_admin_lock_query_locks_rows_in_a_fixed_order() -> None:
     """O teste roda em SQLite, que ignora a trava; confere o SQL que o PostgreSQL recebe."""
-    sql = str(admin_module._locked_active_admin_ids_query().compile(dialect=postgresql.dialect()))
+    query = admin_module._locked_active_admin_ids_query(uuid4())
+    sql = str(query.compile(dialect=postgresql.dialect()))
     assert sql.rstrip().endswith("FOR UPDATE")
     assert "ORDER BY users.id" in sql
     assert "users.is_active IS true" in sql
+    # A conta alvo entra na trava mesmo que a leitura inicial não a mostre como ADM.
+    assert "users.id = %(id_1)s" in sql
+
+
+async def test_target_promoted_to_admin_after_first_read_is_still_protected(
+    env: AdminEnv,
+) -> None:
+    """Revisão externa: a regra do último ADM decide com a conta relida depois da trava.
+
+    A requisição lê o alvo como MEMBRO; antes da trava, outra requisição o promove a ADM e
+    rebaixa o ADM que havia. Sem reler depois da trava, o rebaixamento passaria e a
+    plataforma ficaria sem nenhum ADM ativo.
+    """
+    old_admin = await _add_user(env, "antigo.adm@impatech.edu.br", UserRole.ADM)
+    target = await _add_user(env, "alvo@impatech.edu.br", UserRole.MEMBRO)
+    _stale_actor(env, old_admin)
+    raced = False
+
+    async def racing_get_db() -> AsyncGenerator[AsyncSession]:
+        async with env.factory() as session:
+            original_execute = session.execute
+
+            async def execute_then_lose_race(*args: object, **kwargs: object) -> object:
+                nonlocal raced
+                result = await original_execute(*args, **kwargs)  # type: ignore[arg-type]
+                sql = str(args[0])
+                # Só depois da leitura inicial do alvo na rota (sem trava).
+                if raced or "FROM users" not in sql or "FOR UPDATE" in sql:
+                    return result
+                raced = True
+                async with env.factory() as other:
+                    await other.execute(
+                        update(User).where(User.id == target.id).values(role=UserRole.ADM)
+                    )
+                    await other.execute(
+                        update(User).where(User.id == old_admin.id).values(role=UserRole.MEMBRO)
+                    )
+                    await other.commit()
+                return result
+
+            session.execute = execute_then_lose_race  # type: ignore[method-assign]
+            yield session
+
+    env.app.dependency_overrides[get_db] = racing_get_db
+    resp = await env.client.patch(f"/api/v1/admin/users/{target.id}", json={"role": "ALUNO"})
+    assert raced
+    assert resp.status_code == 409
+    assert "única conta ADM ativa" in resp.json()["detail"]
+    reloaded = await _load_user(env, target)
+    assert reloaded.role == UserRole.ADM
+    assert reloaded.is_active is True
 
 
 # --- AUT-09: quem perde poder perde as chaves e as sessões -------------------
@@ -428,6 +490,8 @@ async def test_deactivation_revokes_keys_and_reactivation_does_not_bring_them_ba
         (UserRole.SUPERVISOR, "MEMBRO"),
         (UserRole.MEMBRO, "ALUNO"),
         (UserRole.ALUNO, "PUBLICO"),
+        # MEMBRO e SUPERVISOR não se comparam: cada um tem permissões que o outro não tem.
+        (UserRole.MEMBRO, "SUPERVISOR"),
     ],
 )
 async def test_every_demotion_revokes_keys(env: AdminEnv, start: UserRole, target: str) -> None:
@@ -445,7 +509,7 @@ async def test_every_demotion_revokes_keys(env: AdminEnv, start: UserRole, targe
     ("start", "body"),
     [
         (UserRole.ALUNO, {"role": "MEMBRO"}),
-        (UserRole.MEMBRO, {"role": "SUPERVISOR"}),
+        (UserRole.MEMBRO, {"role": "ADM"}),
         (UserRole.SUPERVISOR, {"role": "ADM"}),
         (UserRole.MEMBRO, {"role": "MEMBRO"}),
         (UserRole.MEMBRO, {"is_active": True}),
@@ -469,6 +533,28 @@ async def test_promotions_and_no_ops_keep_keys_and_sessions(
             .all()
         )
         assert revoked == [False]
+
+
+async def test_member_moved_to_supervisor_loses_read_write_keys_and_sessions(
+    env: AdminEnv,
+) -> None:
+    """Revisão externa: MEMBRO -> SUPERVISOR perde a escrita; a chave read_write morre."""
+    admin = await _add_user(env, "adm@impatech.edu.br", UserRole.ADM)
+    member = await _add_user(env, "membro@impatech.edu.br", UserRole.MEMBRO)
+    key = await _add_key(env, member, scope=ApiKeyScope.READ_WRITE)
+    old_session = _session_headers(env, member)
+    assert await _me_status(env, key=key) == 200
+
+    resp = await _patch(env, admin, member, role="SUPERVISOR")
+    assert resp.status_code == 200
+    assert await _me_status(env, key=key) == 401
+    assert (await env.client.get("/api/v1/auth/me", headers=old_session)).status_code == 401
+    async with env.factory() as session:
+        stored = (
+            await session.execute(select(ApiKey).where(ApiKey.user_id == member.id))
+        ).scalar_one()
+        assert stored.scope == ApiKeyScope.READ_WRITE
+        assert stored.is_revoked is True
 
 
 async def test_refused_changes_do_not_revoke_anything(env: AdminEnv) -> None:

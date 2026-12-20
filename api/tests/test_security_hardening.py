@@ -696,6 +696,10 @@ async def test_read_only_mode_blocks_writes_but_keeps_containment_actions(
         assert (
             await client.post("/api/v1/api-keys/revoke-all", json={"all_users": True})
         ).status_code == 200
+        # Revisão externa: encerrar as sessões em todos os aparelhos também é contenção.
+        logout_all = await client.post("/api/v1/auth/logout-all")
+        assert logout_all.status_code == 200
+        assert (await client.get("/api/v1/auth/me")).status_code == 401
         assert (await client.post("/api/v1/auth/logout")).status_code == 200
         login = await client.post(
             "/api/v1/auth/login",
@@ -745,6 +749,7 @@ async def test_maintenance_mode_from_environment_wins(
 def test_read_only_write_allowlist_is_narrow() -> None:
     key_id = "0b0e6f0e-1111-2222-3333-444455556666"
     assert is_write_allowed_in_read_only("/api/v1/auth/login")
+    assert is_write_allowed_in_read_only("/api/v1/auth/logout-all")
     assert is_write_allowed_in_read_only(f"/api/v1/api-keys/{key_id}/revoke")
     assert is_write_allowed_in_read_only("/api/v1/api-keys/revoke-all/")
     assert not is_write_allowed_in_read_only("/api/v1/api-keys")
@@ -843,13 +848,41 @@ def test_dev_bypass_cannot_be_enabled_on_hosted_platform(
         )
 
 
+_HOST_MARKERS = ("RENDER", "RENDER_SERVICE_ID", "RAILWAY_ENVIRONMENT", "FLY_APP_NAME")
+
+
+@pytest.mark.parametrize("marker", _HOST_MARKERS)
+def test_hosted_platform_with_development_env_gets_production_checks(
+    monkeypatch: pytest.MonkeyPatch, marker: str
+) -> None:
+    """Revisão externa: APP_ENV=development por engano no host não afrouxa as travas."""
+    for name in _HOST_MARKERS:
+        monkeypatch.delenv(name, raising=False)
+    base = {"app_env": "development", "database_url": "sqlite+aiosqlite:///:memory:"}
+    owner = "dono.plataforma@impatech.edu.br"
+
+    # Na máquina local, development segue aceitando segredo curto e sem proprietário.
+    assert Settings(**base, jwt_secret_key="curto").app_env == "development"
+
+    monkeypatch.setenv(marker, "1")
+    with pytest.raises(ValueError, match="JWT_SECRET_KEY.*ambiente hospedado"):
+        Settings(**base, jwt_secret_key="curto-demais", owner_emails=owner)
+    with pytest.raises(ValueError, match="JWT_SECRET_KEY"):
+        Settings(**base, jwt_secret_key=_DEV_FALLBACK_SECRET, owner_emails=owner)
+    with pytest.raises(ValueError, match="OWNER_EMAILS.*ambiente hospedado"):
+        Settings(**base, jwt_secret_key=JWT_SECRET)
+    hosted = Settings(**base, jwt_secret_key=JWT_SECRET, owner_emails=owner)
+    assert hosted.running_on_managed_host is True
+
+
 async def test_hosted_platform_disables_dev_login_route(
     db_session_factory: async_sessionmaker[AsyncSession],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("RENDER", "true")
-    settings = _settings(tmp_path)
+    # Hospedado, mesmo em development, OWNER_EMAILS é obrigatório (revisão externa).
+    settings = _settings(tmp_path, owner_emails="dono.plataforma@impatech.edu.br")
     async with _client_for(db_session_factory, settings) as client:
         assert (
             await client.post("/api/v1/auth/dev-login", json={"role": "ADM"})
@@ -1076,3 +1109,26 @@ def test_sliding_window_limiter() -> None:
     assert limiter.peek("a", limit=3, window_seconds=10, now=11.0).count == 0
     limiter.reset("c")
     assert limiter.hit("c", limit=1, window_seconds=10, now=11.0).allowed
+
+
+def test_reset_all_limiters_covers_every_limiter() -> None:
+    """Revisão externa: os limitadores das rotas ficam em rate_limit e zeram juntos."""
+    from app.api.v1 import exams, selection
+    from app.core import rate_limit
+    from app.services import attendance
+
+    route_limiters = (
+        rate_limit.register_limiter,
+        rate_limit.exam_start_limiter,
+        rate_limit.application_create_limiter,
+        rate_limit.qr_checkin_failure_limiter,
+    )
+    # As rotas usam as mesmas instâncias registradas em rate_limit.
+    assert exams.exam_start_limiter is rate_limit.exam_start_limiter
+    assert selection.application_create_limiter is rate_limit.application_create_limiter
+    assert attendance.qr_checkin_failure_limiter is rate_limit.qr_checkin_failure_limiter
+    for limiter in route_limiters:
+        assert limiter.hit("chave", limit=1, window_seconds=60, now=0.0).count == 1
+    rate_limit.reset_all_limiters()
+    for limiter in route_limiters:
+        assert limiter.peek("chave", limit=1, window_seconds=60, now=0.0).count == 0

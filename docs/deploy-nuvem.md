@@ -24,6 +24,7 @@ A arquitetura da Fase 2 foi preparada no padrão 12-Factor para rodar **localmen
    - `DATABASE_URL`: string copiada do Neon.
    - `FRONTEND_URL`: `https://axioma-impatech.vercel.app` (ou o domínio oficial do IMPA Tech).
    - `ALLOWED_ORIGINS`: `https://axioma-impatech.vercel.app` (separar múltiplos domínios por vírgula, sem barra no final).
+   - `PUBLIC_API_URL`: opcional. Endereço público da API (`https://<sua-api>.onrender.com`, sem barra no final), mostrado na tela de chaves de API no trecho de configuração dos clientes MCP. Só vale `https://` (ou `http://` na máquina local), sem usuário e senha, consulta ou fragmento; um valor fora disso é ignorado com aviso no log. Sem valor, a tela usa o endereço do próprio site.
    - `OWNER_EMAILS`: **obrigatório.** Um ou mais e-mails `@impatech.edu.br` (separados por vírgula) das contas proprietárias: são `ADM` sempre e ficam protegidas contra rebaixamento e desativação por outro ADM. Com a lista vazia a API **não inicia** (o log mostra `OWNER_EMAILS precisa ter ao menos um e-mail`).
    - `ADM_EMAILS`: e-mails `@impatech.edu.br` autorizados como `ADM` (separados por vírgula).
    - `SUPERVISOR_EMAILS` / `MEMBRO_EMAILS`: listas iniciais opcionais.
@@ -33,6 +34,8 @@ A arquitetura da Fase 2 foi preparada no padrão 12-Factor para rodar **localmen
 5. Verifique `GET https://<sua-api>.onrender.com/health` → deve responder HTTP `200` com `"status":"ok"`.
 
 > **Observação:** em `APP_ENV=production`, a rota `/api/v1/auth/dev-login` retorna `404` automaticamente e os cookies usam `Secure=True; SameSite=Lax` (o padrão, também fixado em `render.yaml`). `Lax` basta porque o navegador fala com a API pelo proxy `/api/backend` do próprio site na Vercel, então o cookie é do mesmo site e vale também no retorno do login com o Google. Não use `SameSite=None`: ele faria o navegador enviar o cookie de sessão também em requisições vindas de outros sites.
+>
+> **Login com o Google:** ele precisa começar no mesmo host de `FRONTEND_URL`. A API grava um cookie de vínculo no host em que a pessoa clicou em "Entrar com Google" e, na volta do Google, sempre conclui o login em `FRONTEND_URL`. Se o site for aberto por outro endereço (um segundo domínio de `ALLOWED_ORIGINS`, ou `127.0.0.1` em vez de `localhost` no desenvolvimento), o login termina em `erro=oauth_estado_invalido`. Divulgue e use só o endereço de `FRONTEND_URL` (ou redirecione os outros domínios para ele).
 >
 > `APP_ENV` sem valor equivale a `production`. Para rodar a API fora do `docker compose` em desenvolvimento (por exemplo `uv run uvicorn` ou `alembic upgrade head` na sua máquina), defina `APP_ENV=development`; o `docker-compose.yml` já faz isso.
 
@@ -52,4 +55,4 @@ As listas `ADM_EMAILS`, `SUPERVISOR_EMAILS` e `MEMBRO_EMAILS` só **promovem** n
 
 1. No Render, tire o e-mail das três listas (e de `OWNER_EMAILS`, se for o caso). Sem isso, o login seguinte com o Google devolveria à conta o perfil que a lista dá.
 2. No painel, em **Administração**, **desative** a conta (ou rebaixe o perfil). A API revoga na hora todas as chaves `axm_` da pessoa e encerra as sessões abertas dela; reativar a conta depois não faz as chaves nem as sessões antigas voltarem. A trilha de auditoria (`admin.user_update`) registra quantas chaves foram revogadas.
-3. Regras que o painel aplica: os perfis `ADM`, `SUPERVISOR` e `MEMBRO` só podem ser dados a contas que entraram com o Google institucional (se a pessoa nunca entrou, peça que entre uma vez); a API recusa rebaixar ou desativar a última conta `ADM` ativa; contas de `OWNER_EMAILS` não podem ser rebaixadas nem desativadas por outro ADM.
+3. Regras que o painel aplica: os perfis `ADM`, `SUPERVISOR` e `MEMBRO` só podem ser dados a contas que entraram com o Google institucional (se a pessoa nunca entrou, inclua o e-mail dela em `ADM_EMAILS`, `SUPERVISOR_EMAILS` ou `MEMBRO_EMAILS` e peça que entre com o Google: sem estar numa lista, o login é recusado); a API recusa rebaixar ou desativar a última conta `ADM` ativa; contas de `OWNER_EMAILS` não podem ser rebaixadas nem desativadas por outro ADM.

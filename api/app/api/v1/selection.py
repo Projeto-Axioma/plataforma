@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import CurrentUser, DbSession, require_roles
-from app.core.rate_limit import SlidingWindowLimiter
+from app.core.rate_limit import application_create_limiter
 from app.core.security import ensure_utc
 from app.models.edition import Edition
 from app.models.selection import (
@@ -65,7 +65,6 @@ Applicants = Annotated[
 # inscrevem turmas inteiras atrás do mesmo endereço.
 APPLICATION_CREATE_LIMIT = 10
 APPLICATION_CREATE_WINDOW_SECONDS = 60 * 60
-application_create_limiter = SlidingWindowLimiter()
 
 
 async def _enforce_application_rate_limit(current_user: Applicants) -> User:
