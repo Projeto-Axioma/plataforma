@@ -39,7 +39,7 @@ export const HISTORIA_MARCOS: HistoriaMarco[] = [
     quando: "Ciclo 2026.1",
     titulo: "Chegam os cursos longos",
     texto:
-      "O segundo ciclo reúne cerca de 27 estudantes e traz a novidade mais importante do projeto até então: os cursos longos. Além dos minicursos, um grupo passa o ciclo inteiro estudando um único tema com mais profundidade e rigor, começando por Álgebra Linear. O ciclo também ganha cronograma e regulamento próprios.",
+      "O segundo ciclo reúne cerca de 27 estudantes e traz a novidade mais importante do projeto até então: os cursos longos. Além dos minicursos, um grupo passa um ano inteiro estudando um único tema com mais profundidade e rigor, com duas opções de tema, entre elas Álgebra Linear. O ciclo também ganha cronograma e regulamento próprios.",
     accent: "computacao",
   },
   {
@@ -61,9 +61,9 @@ export const HISTORIA_MARCOS: HistoriaMarco[] = [
   {
     id: "ciclo-2027-1",
     quando: "2027",
-    titulo: "Ciclo 2027.1 e o curso de Cálculo com Probabilidade",
+    titulo: "Um novo formato a partir do Ciclo 2027.1",
     texto:
-      "O novo ciclo começa em março, com minicursos de março a julho e a estreia do curso longo de Cálculo com Probabilidade. A previsão é de 25 vagas nos minicursos e 10 em cada curso longo, além de vagas para quem retorna, e a meta é chegar a cerca de 60 estudantes. Pela primeira vez, inscrição, prova e matrícula acontecem pela plataforma.",
+      "Em 2027, minicursos e cursos longos mudam de formato. Os minicursos, que antes eram parecidos de um ciclo para o outro, passam a formar uma sequência: os do segundo ciclo continuam os do primeiro. Os cursos longos, que duravam um ano, passam a durar um ciclo, com três opções de tema em vez de duas; cada estudante escolhe um, e as turmas contam com monitoria. O Ciclo 2027.1 começa em março, com previsão de 25 vagas nos minicursos e 10 em cada curso longo, além de vagas para quem retorna, e a meta é chegar a cerca de 60 estudantes. Pela primeira vez, inscrição, prova e matrícula acontecem pela plataforma.",
     accent: "primary",
     proximo: true,
   },
@@ -106,7 +106,7 @@ export const HISTORIA_NUMEROS: HistoriaNumero[] = [
 ];
 
 export const HISTORIA_CONQUISTAS: string[] = [
-  "Aulas presenciais aos sábados no IMPA Tech, sem custo para os estudantes, com cursos como Análise e Probabilidade.",
+  "Aulas presenciais aos sábados no IMPA Tech, sem custo para os estudantes, com temas que vão da geometria à probabilidade.",
   "Materiais autorais, como notas de aula e listas de exercícios, escritos pela equipe.",
   "Apresentações finais dos alunos dos minicursos e entrega de certificados ao fim de cada ciclo.",
   "Uma plataforma própria, em implantação, para inscrição, matrícula, presença e acompanhamento das turmas.",
