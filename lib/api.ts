@@ -124,8 +124,15 @@ export interface CoursePublic {
   is_active: boolean;
 }
 
+/** Edição vista pelas telas de seleção: janela da prova e publicação do resultado. */
+export interface SelectionEditionPublic extends EditionPublic {
+  exam_starts_at: string | null;
+  exam_ends_at: string | null;
+  results_published: boolean;
+}
+
 export interface SelectionCurrentResponse {
-  edition: EditionPublic;
+  edition: SelectionEditionPublic;
   courses: CoursePublic[];
   published_questions_count: number;
   total_exam_points: number;
@@ -165,9 +172,10 @@ export interface ApplicationPublic {
   guardian_email: string | null;
   previous_edition_note: string | null;
   status: ApplicationStatus;
+  /** Nulo para o candidato até o resultado da edição ser publicado. */
   exam_score: number | null;
+  /** Nulo para o candidato até o resultado da edição ser publicado. */
   ranking_position: number | null;
-  admin_notes: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -177,6 +185,9 @@ export interface ApplicationMeResponse {
 }
 
 export interface AdminApplicationItem extends ApplicationPublic {
+  admin_notes: string | null;
+  /** Reingresso: true com matrícula anterior encontrada, false sem ela, null sem reingresso. */
+  returning_verified: boolean | null;
   user_name: string;
   user_email: string;
   user_role: UserRole;
@@ -195,6 +206,7 @@ export interface RankingRunResponse {
   lista_espera: number;
   ties_included: number;
   course_allocations: Record<string, number>;
+  attempts_finalized?: number;
 }
 
 export interface CandidateExamQuestion {
@@ -250,6 +262,7 @@ export interface ExamAttemptPublic {
   expires_at: string;
   submitted_at: string | null;
   status: ExamAttemptStatus;
+  /** Nulo para o candidato até o resultado da edição ser publicado. */
   score: number | null;
 }
 
@@ -259,6 +272,7 @@ export interface ExamAttemptStateResponse {
   answers: ExamAnswerPublic[];
   max_score: number;
   remaining_seconds: number;
+  results_published?: boolean;
 }
 
 export interface EnrollmentDocumentPublic {
@@ -720,12 +734,31 @@ export function updateAdminEdition(
     registration_open?: boolean;
     exam_open?: boolean;
     exam_duration_minutes?: number;
+    /** ISO 8601 com fuso; `null` apaga o limite. */
+    exam_starts_at?: string | null;
+    exam_ends_at?: string | null;
   },
-): Promise<EditionPublic> {
-  return apiRequest<EditionPublic>(`/api/v1/admin/selection/editions/${editionId}`, {
-    method: "PATCH",
-    body: JSON.stringify(input),
-  });
+): Promise<SelectionEditionPublic> {
+  return apiRequest<SelectionEditionPublic>(
+    `/api/v1/admin/selection/editions/${editionId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function setSelectionResultsPublished(
+  editionId: string,
+  published: boolean,
+): Promise<SelectionEditionPublic> {
+  return apiRequest<SelectionEditionPublic>(
+    `/api/v1/admin/selection/editions/${editionId}/results`,
+    {
+      method: "POST",
+      body: JSON.stringify({ published }),
+    },
+  );
 }
 
 export function listAdminApplications(filters?: {
