@@ -72,6 +72,9 @@ function getKeyStatus(item: ApiKeyPublic): {
   };
 }
 
+// A chave revelada some da memória da página depois deste tempo e ao sair dela.
+const REVEALED_KEY_TTL_MS = 5 * 60 * 1000;
+
 // Trecho de configuração do cliente MCP: o cliente roda fora do navegador, então
 // o endereço tem de ser o da API (`PUBLIC_API_URL`), nunca o proxy `/api/backend`.
 const LOCAL_API_URL = "http://localhost:5001";
@@ -155,9 +158,32 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
     };
   }, []);
 
+  // A chave só deve existir na memória pelo tempo de ser copiada: some depois de
+  // alguns minutos e quando a página é deixada (inclusive ao voltar pelo histórico).
+  useEffect(() => {
+    if (!revealedKey) return;
+    const timer = window.setTimeout(() => {
+      setRevealedKey(null);
+      setCopiedFlag(null);
+      setNoticeMessage(
+        "A chave foi ocultada após 5 minutos. Se não a guardou, revogue-a e emita outra.",
+      );
+    }, REVEALED_KEY_TTL_MS);
+    const hideOnLeave = () => {
+      setRevealedKey(null);
+      setCopiedFlag(null);
+    };
+    window.addEventListener("pagehide", hideOnLeave);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pagehide", hideOnLeave);
+    };
+  }, [revealedKey]);
+
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
     setErrorMessage(null);
+    setNoticeMessage(null);
     setSubmitting(true);
     try {
       // Toda chave tem prazo: a API recusa pedido sem validade.
@@ -391,7 +417,8 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
               </p>
               <p className="mt-1 text-xs text-secondary">
                 Por segurança, armazenamos apenas o hash criptográfico. Caso
-                perca este segredo, revogue a chave e emita uma nova.
+                perca este segredo, revogue a chave e emita uma nova. Esta tela
+                oculta a chave sozinha em 5 minutos.
               </p>
             </div>
             <button
