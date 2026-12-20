@@ -6,21 +6,29 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 # Projeto Axioma — IMPA Tech
 
-Plataforma web do Projeto Axioma (atualmente landing page em `pt-BR` com Next.js 16 App Router, React 19, Tailwind CSS v4 e Framer Motion; evoluirá para incluir API em Python, PostgreSQL e integração com Google Drive).
+Plataforma web do Projeto Axioma: site público e área logada (`/painel`) em `pt-BR` com Next.js 16 App Router, React 19, Tailwind CSS v4 e Framer Motion, mais a API em Python (FastAPI, PostgreSQL, Alembic) em `api/` e o servidor MCP em `mcp/`. A visão geral, o deploy e como rodar tudo localmente estão no `README.md`.
 
 ## Commands
 - Install (frontend): `npm ci`
-- Dev server: `npm run dev`
+- Dev server: `npm run dev` (porta 5000)
 - Lint: `npm run lint`
 - Typecheck: `npx tsc --noEmit`
 - Production build: `npm run build`
-- Python env (quando a API for adicionada): `uv sync` / `uv run pytest -q`
+- Front-end tests: `npm run test:scripts` e `node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/site/*.test.mjs"`
+- API: `cd api && uv sync && uv run ruff check . && uv run pytest -q`
+- MCP: `cd mcp && uv sync && uv run ruff check . && uv run pytest -q`
+- Tudo local: `docker compose up` (site 5000, API 5001, PostgreSQL 5432)
 
 ## Structure
-- `app/` — Layout do App Router (`layout.tsx`), página principal (`page.tsx`) e tokens de tema Tailwind v4 (`globals.css`)
-- `components/` — Seções da página (`Hero`, `About`, `HowItWorks`, `Eligibility`, `Selection`, `Contact`), `StoryCarousel`, `Navbar`, `Footer`, `Reveal`
-- `types/index.ts` — Interfaces TypeScript compartilhadas
-- `public/` — Logos e SVGs estáticos
+- `app/` — Rotas do App Router: páginas públicas (`sobre`, `catalogo`, `equipe`, `selecao`, `contato`, `privacidade`, `cadastro`, `entrar`, `recuperar-senha`), a área logada em `painel/`, `layout.tsx`, `sitemap.ts`, `robots.ts` e os tokens de tema Tailwind v4 (`globals.css`)
+- `components/` — Seções e páginas públicas (`Hero`, `About`, `Historia`, `HowItWorks`, `Eligibility`, `Selection`, `Contact`, `PrivacyNotice`, `Navbar`, `Footer`, `Friso`, `Reveal`), os painéis por módulo (`enrollment/`, `selection/`, `academic/`, `operations/`, `team/`, `analytics/`, `painel/`) e os `*Workspace` de cada rota do painel
+- `config/` — Edição, mídia, equipe e navegação por perfil (`navigation.ts`); `data/` — cursos, calendário e história; `lib/` — cliente da API (`api.ts`) e utilitários; `types/index.ts` — Interfaces TypeScript compartilhadas
+- `api/` — API FastAPI (`app/api/v1`, `models`, `schemas`, `services`), migrações Alembic e testes (`tests/`)
+- `mcp/` — Servidor `axioma-mcp` (acesso só pela API, chave pessoal revogável); tem README próprio
+- `scripts/` — Sincronização de fotos do Drive, kill switch, varredura de segredos e gerador dos PDFs de tutorial
+- `tests/site/` — Testes do site (proxy, CSP, robots e prova on-line)
+- `docs/` — Deploy, integração com o Drive e `docs/seguranca/` (auditoria, chaves MCP, resposta a incidente)
+- `public/` — Imagens (`brand/`, `images/`) e `llms.txt`
 
 ## Invariants
 - Preserve Next.js 16 / React 19 conventions; consult `node_modules/next/dist/docs/` before using unfamiliar APIs.

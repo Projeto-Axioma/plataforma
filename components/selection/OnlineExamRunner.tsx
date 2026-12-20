@@ -58,6 +58,7 @@ export default function OnlineExamRunner({
   const [state, setState] = useState<ExamAttemptStateResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
+  const [honestyAccepted, setHonestyAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -261,6 +262,40 @@ export default function OnlineExamRunner({
           automaticamente a cada clique para proteger contra quedas de conexão.
         </p>
 
+        <div
+          role="note"
+          aria-labelledby="aviso-honestidade-titulo"
+          className="mt-6 max-w-2xl rounded-tr-[1.25rem] border border-dados/50 bg-dados/15 px-4 py-4 text-sm leading-relaxed text-text sm:text-base"
+        >
+          <h3
+            id="aviso-honestidade-titulo"
+            className="font-display text-lg font-semibold text-text"
+          >
+            Antes de começar: honestidade intelectual
+          </h3>
+          <p className="mt-2">
+            O Regulamento do Projeto Axioma (seção 6, Código de ética e conduta)
+            exige honestidade intelectual. Nesta prova é proibido usar
+            inteligência artificial, consultar qualquer tipo de ajuda ou deixar
+            outra pessoa fazer a prova por você.
+          </p>
+          <p className="mt-2 font-medium">
+            Quem fizer isso é eliminado do processo seletivo.
+          </p>
+          <label className="mt-4 flex cursor-pointer items-start gap-3 font-medium">
+            <input
+              type="checkbox"
+              checked={honestyAccepted}
+              onChange={(event) => setHonestyAccepted(event.target.checked)}
+              className="mt-1 size-5 shrink-0 accent-secondary"
+            />
+            <span>
+              Li e entendi: vou fazer esta prova sozinho(a), sem usar
+              inteligência artificial nem ajuda de ninguém.
+            </span>
+          </label>
+        </div>
+
         {errorMessage && (
           <div
             role="alert"
@@ -273,7 +308,12 @@ export default function OnlineExamRunner({
         <div className="mt-6 flex flex-wrap items-center gap-4">
           <button
             type="button"
-            disabled={starting || !edition.exam_open || publishedQuestionsCount === 0}
+            disabled={
+              starting ||
+              !honestyAccepted ||
+              !edition.exam_open ||
+              publishedQuestionsCount === 0
+            }
             onClick={handleStartOrResume}
             className="rounded-tl-[0.95rem] bg-secondary px-5 py-3 text-sm font-display font-medium text-white transition-colors hover:bg-text disabled:cursor-not-allowed disabled:opacity-55"
           >

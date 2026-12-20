@@ -12,6 +12,7 @@ const PAGINAS: Array<{
   { caminho: "/sobre", prioridade: 0.7, frequencia: "monthly" },
   { caminho: "/equipe", prioridade: 0.5, frequencia: "monthly" },
   { caminho: "/contato", prioridade: 0.5, frequencia: "monthly" },
+  { caminho: "/privacidade", prioridade: 0.3, frequencia: "monthly" },
   { caminho: "/llms.txt", prioridade: 0.3, frequencia: "monthly" },
 ];
 

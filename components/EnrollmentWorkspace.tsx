@@ -19,7 +19,9 @@ import {
   type EnrollmentMeResponse,
 } from "@/lib/api";
 
-const ALLOWED_ROLES = new Set(["PUBLICO", "ALUNO", "MEMBRO", "ADM"]);
+// Documentos e dados pessoais da matrícula: só a coordenação (ADM) revisa; MEMBRO e
+// SUPERVISOR recebem 403 da API.
+const ALLOWED_ROLES = new Set(["PUBLICO", "ALUNO", "ADM"]);
 
 export default function EnrollmentWorkspace() {
   const router = useRouter();
@@ -85,7 +87,7 @@ export default function EnrollmentWorkspace() {
     );
   }
 
-  const isReviewer = user.role === "ADM" || user.role === "MEMBRO";
+  const isReviewer = user.role === "ADM";
 
   return (
     <PainelPagina>

@@ -123,10 +123,6 @@ export default function AdminEnrollmentReviewView() {
     }
   }
 
-  // Membros recebem só nome, turma e documentos: e-mail, nascimento e responsável
-  // ficam com ADM. Sem e-mail na resposta, a tela mostra apenas o que veio.
-  const isReducedView =
-    items.length > 0 && items.every((item) => !item.application.user_email);
   const hiddenCount = Math.max(total - items.length, 0);
 
   return (
@@ -136,18 +132,12 @@ export default function AdminEnrollmentReviewView() {
           Fila de convocados e matrículas ({Math.max(total, items.length)})
         </h2>
         <p className="mt-1 text-sm text-alternative">
-          Conferência documental, ADM e Membros
+          Conferência documental, exclusiva da coordenação (ADM)
         </p>
         <p className="mt-1 text-sm text-white/85">
           Valide os 3 documentos obrigatórios e confirme a matrícula para
           promover automaticamente a conta do candidato para Aluno.
         </p>
-        {isReducedView && (
-          <p className="mt-2 text-sm text-white/85">
-            Visão reduzida: e-mail, data de nascimento e dados do responsável
-            aparecem apenas para ADM.
-          </p>
-        )}
       </section>
 
       {hiddenCount > 0 && (
