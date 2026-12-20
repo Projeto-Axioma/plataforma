@@ -144,7 +144,10 @@ class ClassSessionCreateRequest(StrictSchema):
 
 
 class QRSessionOpenRequest(StrictSchema):
-    ttl_minutes: int = Field(default=20, ge=2, le=240)
+    # Validade do QR da aula a partir desta abertura ou renovação. Valores acima de 5
+    # minutos ainda são aceitos (clientes antigos mandam 20), mas o servidor os reduz a
+    # 5 minutos: a tela da equipe renova o código a cada 30 segundos.
+    ttl_minutes: int = Field(default=5, ge=1, le=240)
 
 
 class QRSessionResponse(StrictSchema):

@@ -1,6 +1,5 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import PortalSectionFrame from "@/components/academic/PortalSectionFrame";
 import { ATTENDANCE_STATUS_META } from "@/lib/academic-labels";
@@ -11,10 +10,38 @@ import {
   type StudentAttendanceMeResponse,
 } from "@/lib/api";
 
-function StudentAttendanceContent() {
-  const searchParams = useSearchParams();
-  const urlToken = searchParams.get("token");
+/**
+ * Token do QR na URL. O QR leva o token no fragmento (`#token=`), que o
+ * navegador não envia ao servidor nem aparece nos logs de acesso. `?token=`
+ * ainda é aceito para QR gerados antes desta mudança.
+ */
+function readTokenFromUrl(): string | null {
+  if (typeof window === "undefined") return null;
+  const url = new URL(window.location.href);
+  const fragment = new URLSearchParams(url.hash.replace(/^#/, ""));
+  const token = (fragment.get("token") ?? url.searchParams.get("token") ?? "")
+    .trim();
+  return token.length > 0 && token.length <= 128 ? token : null;
+}
 
+/** Apaga o token do endereço, sem recarregar, para não ficar no histórico. */
+function clearTokenFromUrl(): void {
+  const url = new URL(window.location.href);
+  const fragment = new URLSearchParams(url.hash.replace(/^#/, ""));
+  if (!fragment.has("token") && !url.searchParams.has("token")) return;
+  fragment.delete("token");
+  url.searchParams.delete("token");
+  const rest = fragment.toString();
+  url.hash = rest ? `#${rest}` : "";
+  window.history.replaceState(
+    window.history.state,
+    "",
+    `${url.pathname}${url.search}${url.hash}`,
+  );
+}
+
+function StudentAttendanceContent({ urlToken }: { urlToken: string | null }) {
+  const [tokenUsed, setTokenUsed] = useState(false);
   const [attendance, setAttendance] =
     useState<StudentAttendanceMeResponse | null>(null);
   const [shortCode, setShortCode] = useState("");
@@ -62,6 +89,7 @@ function StudentAttendanceContent() {
     try {
       const updated = await qrCheckin({ token: urlToken });
       setAttendance(updated);
+      setTokenUsed(true);
       setFeedback("Presença confirmada pelo QR Code!");
     } catch (error) {
       setErrorMessage(
@@ -96,13 +124,15 @@ function StudentAttendanceContent() {
 
   return (
     <div className="space-y-6">
-      {urlToken && (
+      {urlToken && !tokenUsed && (
         <section className="rounded-2xl border border-primary/40 bg-primary/12 p-6">
           <p className="font-mono text-xs font-semibold uppercase tracking-wider text-secondary">
             QR Code detectado na URL
           </p>
           <p className="mt-1 text-sm text-text/85">
-            Confirme sua presença na aula de hoje clicando no botão abaixo.
+            Confirme sua presença na aula de hoje clicando no botão abaixo. O
+            código do QR vale por poucos minutos: se ele expirar, escaneie o QR
+            projetado de novo ou digite o código curto.
           </p>
           <button
             type="button"
@@ -275,6 +305,15 @@ function StudentAttendanceContent() {
 }
 
 export default function StudentAttendanceWorkspace() {
+  // O token é lido uma vez, ao montar (o conteúdo só aparece depois de carregar a
+  // sessão no navegador, então o HTML do servidor não depende dele), e apagado da
+  // URL logo em seguida, antes de esperar a sessão.
+  const [urlToken] = useState(readTokenFromUrl);
+
+  useEffect(() => {
+    clearTokenFromUrl();
+  }, []);
+
   return (
     <PortalSectionFrame
       allowedRoles={["ALUNO"]}
@@ -282,7 +321,7 @@ export default function StudentAttendanceWorkspace() {
       title="Check-in por QR Code e Frequência"
       subtitle="Confirme sua presença aos sábados com o QR Code projetado em sala e acompanhe sua elegibilidade mínima de 75%."
     >
-      {() => <StudentAttendanceContent />}
+      {() => <StudentAttendanceContent urlToken={urlToken} />}
     </PortalSectionFrame>
   );
 }

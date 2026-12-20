@@ -4,9 +4,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import AppSettings, CurrentUser, DbSession, require_roles
-from app.core.security import ensure_utc
 from app.models.academic import (
     Assessment,
     AttendanceMethod,
@@ -54,9 +54,17 @@ from app.schemas.academic import (
     StudentQRCheckinRequest,
 )
 from app.services.attendance import (
+    QR_CHECKIN_FAILURE_WINDOW_SECONDS,
+    QR_CHECKIN_MAX_FAILURES,
+    QR_MAX_TTL_SECONDS,
+    clear_session_qr,
     compute_student_attendance_summary,
-    generate_rotating_qr,
-    hash_qr_token,
+    issue_session_qr,
+    parse_qr_token,
+    qr_checkin_failure_limiter,
+    qr_is_active,
+    verify_qr_short_code,
+    verify_qr_token,
 )
 from app.services.audit import record_audit
 from app.services.grades import compute_weighted_average, resolve_grade_score
@@ -546,6 +554,12 @@ async def open_session_qr(
     actor: TeamStaff,
     settings: AppSettings,
 ) -> QRSessionResponse:
+    """Abre o QR da aula ou, se já estiver ativo, renova o código exibido.
+
+    A tela da equipe chama esta rota a cada 30 segundos. A renovação mantém o segredo
+    da aula, então os códigos emitidos nos últimos 5 minutos continuam aceitos; abrir
+    depois de desativar ou de o QR vencer gera um segredo novo.
+    """
     session = await _get_session_or_404(db, session_id)
     if session.status != SessionStatus.ABERTA:
         raise HTTPException(
@@ -553,25 +567,36 @@ async def open_session_qr(
             detail="Não é possível abrir QR Code em uma chamada já encerrada.",
         )
 
-    _raw, short_code, expires_at, checkin_url, svg_uri = generate_rotating_qr(
+    now = utc_now()
+    renewing = qr_is_active(session, now)
+    ttl_seconds = min(payload.ttl_minutes * 60, QR_MAX_TTL_SECONDS)
+    issued = issue_session_qr(
         session,
+        secret=settings.jwt_secret_key,
         frontend_url=settings.frontend_url,
-        ttl_minutes=payload.ttl_minutes,
+        ttl_seconds=ttl_seconds,
+        now=now,
+        new_secret=not renewing,
     )
-    await record_audit(
-        db,
-        actor_id=actor.id,
-        action="academic.qr_opened",
-        target=str(session.id),
-        metadata={"ttl_minutes": payload.ttl_minutes},
-    )
+    if not renewing:
+        # Só a abertura entra na auditoria; as renovações a cada 30 s não.
+        await record_audit(
+            db,
+            actor_id=actor.id,
+            action="academic.qr_opened",
+            target=str(session.id),
+            metadata={
+                "ttl_minutes_requested": payload.ttl_minutes,
+                "ttl_seconds": ttl_seconds,
+            },
+        )
     await db.commit()
     return QRSessionResponse(
         session_id=session.id,
-        short_code=short_code,
-        expires_at=expires_at,
-        checkin_url=checkin_url,
-        qr_svg_data_uri=svg_uri,
+        short_code=issued.short_code,
+        expires_at=issued.expires_at,
+        checkin_url=issued.checkin_url,
+        qr_svg_data_uri=issued.svg_data_uri,
     )
 
 
@@ -582,9 +607,7 @@ async def close_session_qr(
     actor: TeamStaff,
 ) -> ClassSessionPublic:
     session = await _get_session_or_404(db, session_id)
-    session.qr_token_hash = None
-    session.qr_short_code = None
-    session.qr_expires_at = None
+    clear_session_qr(session)
     await record_audit(
         db,
         actor_id=actor.id,
@@ -768,49 +791,103 @@ async def get_my_attendance(
     return StudentAttendanceMeResponse(courses=course_summaries)
 
 
+def _qr_checkin_limiter_key(student_id: UUID) -> str:
+    return f"qr-checkin:{student_id}"
+
+
+def _note_qr_checkin_failure(student_id: UUID) -> None:
+    qr_checkin_failure_limiter.hit(
+        _qr_checkin_limiter_key(student_id),
+        limit=QR_CHECKIN_MAX_FAILURES,
+        window_seconds=QR_CHECKIN_FAILURE_WINDOW_SECONDS,
+    )
+
+
+async def _is_student_enrolled(db: DbSession, user_id: UUID, course_id: UUID) -> bool:
+    app = (
+        await db.execute(
+            select(Application.id).where(
+                Application.user_id == user_id,
+                Application.assigned_course_id == course_id,
+                Application.status == ApplicationStatus.MATRICULADO,
+            )
+        )
+    ).scalar_one_or_none()
+    return app is not None
+
+
 @router.post("/attendance/qr-checkin", response_model=StudentAttendanceMeResponse)
 async def checkin_with_qr(
     payload: StudentQRCheckinRequest,
     db: DbSession,
     student: StudentUser,
+    settings: AppSettings,
 ) -> StudentAttendanceMeResponse:
-    now = utc_now()
-    session: ClassSession | None = None
-    if payload.token:
-        digest = hash_qr_token(payload.token)
-        session = (
-            await db.execute(
-                select(ClassSession).where(
-                    ClassSession.qr_token_hash == digest,
-                    ClassSession.status == SessionStatus.ABERTA,
-                )
-            )
-        ).scalar_one_or_none()
-    elif payload.short_code:
-        normalized_code = payload.short_code.upper()
-        session = (
-            await db.execute(
-                select(ClassSession)
-                .where(
-                    ClassSession.qr_short_code == normalized_code,
-                    ClassSession.status == SessionStatus.ABERTA,
-                )
-                .order_by(ClassSession.qr_expires_at.desc().nulls_last())
-                .limit(1)
-            )
-        ).scalar_one_or_none()
+    limiter_key = _qr_checkin_limiter_key(student.id)
+    limit_state = qr_checkin_failure_limiter.peek(
+        limiter_key,
+        limit=QR_CHECKIN_MAX_FAILURES,
+        window_seconds=QR_CHECKIN_FAILURE_WINDOW_SECONDS,
+    )
+    if not limit_state.allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                "Muitas tentativas de check-in com código inválido. Aguarde alguns "
+                "minutos ou peça à equipe para registrar sua presença."
+            ),
+            headers={"Retry-After": str(max(1, limit_state.retry_after_seconds))},
+        )
 
-    if (
-        session is None
-        or session.qr_expires_at is None
-        or ensure_utc(session.qr_expires_at) < now
-    ):
+    now = utc_now()
+    secret = settings.jwt_secret_key
+    matches: list[ClassSession] = []
+    if payload.token:
+        parsed = parse_qr_token(payload.token)
+        if parsed is not None:
+            candidate = await db.get(ClassSession, parsed[0])
+            if candidate is not None and verify_qr_token(
+                candidate, payload.token, secret=secret, now=now
+            ):
+                matches.append(candidate)
+    elif payload.short_code:
+        open_sessions = (
+            (
+                await db.execute(
+                    select(ClassSession).where(
+                        ClassSession.status == SessionStatus.ABERTA,
+                        ClassSession.qr_token_hash.is_not(None),
+                        ClassSession.qr_expires_at.is_not(None),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        matches = [
+            item
+            for item in open_sessions
+            if verify_qr_short_code(item, payload.short_code, secret=secret, now=now)
+        ]
+
+    if not matches:
+        _note_qr_checkin_failure(student.id)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="QR Code inválido, expirado ou chamada já encerrada.",
         )
 
-    await _ensure_student_enrolled(db, student.id, session.course_id)
+    session: ClassSession | None = None
+    for candidate in matches:
+        if await _is_student_enrolled(db, student.id, candidate.course_id):
+            session = candidate
+            break
+    if session is None:
+        _note_qr_checkin_failure(student.id)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Você não está matriculado nesta turma.",
+        )
 
     rec = (
         await db.execute(
@@ -821,28 +898,55 @@ async def checkin_with_qr(
         )
     ).scalar_one_or_none()
 
-    if rec is None:
-        db.add(
-            AttendanceRecord(
-                session_id=session.id,
-                student_user_id=student.id,
-                status=AttendanceStatus.PRESENTE,
-                method=AttendanceMethod.QR,
-                recorded_by_id=student.id,
+    if rec is not None:
+        # O check-in por QR só cria registro novo: nunca desfaz o que a equipe lançou.
+        if rec.status != AttendanceStatus.PRESENTE:
+            # Conta como tentativa falha: sem isso, repetir o check-in gravaria uma
+            # linha de auditoria por requisição, sem limite.
+            _note_qr_checkin_failure(student.id)
+            await record_audit(
+                db,
+                actor_id=student.id,
+                action="academic.qr_checkin_blocked",
+                target=str(session.id),
+                metadata={
+                    "existing_status": rec.status.value,
+                    "existing_method": rec.method.value,
+                },
             )
-        )
-    else:
-        rec.status = AttendanceStatus.PRESENTE
-        rec.method = AttendanceMethod.QR
-        rec.recorded_by_id = student.id
+            await db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "A equipe já registrou sua situação nesta aula. Se houver engano, "
+                    "fale com a equipe do projeto."
+                ),
+            )
+        return await get_my_attendance(db, student)
 
+    db.add(
+        AttendanceRecord(
+            session_id=session.id,
+            student_user_id=student.id,
+            status=AttendanceStatus.PRESENTE,
+            method=AttendanceMethod.QR,
+            recorded_by_id=student.id,
+        )
+    )
     await record_audit(
         db,
         actor_id=student.id,
         action="academic.qr_checkin",
         target=str(session.id),
     )
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # Dois check-ins simultâneos do mesmo aluno: o outro já gravou o registro.
+        await db.rollback()
+        # O rollback expira os objetos da sessão; sem recarregar o aluno, ler
+        # `student.id` em seguida faz IO fora do contexto assíncrono (erro 500).
+        await db.refresh(student)
     return await get_my_attendance(db, student)
 
 
