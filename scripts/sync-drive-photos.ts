@@ -441,11 +441,30 @@ function refuseExifOrientation(format: string, orientation: number | null): void
 }
 
 /**
+ * Marcadores JPEG com corpo que carregam a imagem e por isso ficam: SOF0..SOF15
+ * (cabeçalho do quadro), DHT, DAC, DQT, DNL e DRI. É uma lista de permissão: qualquer
+ * outro marcador com corpo (reservados 0x02..0xBF, JPG 0xC8, DHP, EXP, JPG0..JPG13
+ * e as extensões) é descartado, porque não serve para exibir a foto e poderia
+ * esconder dados.
+ */
+function isJpegCodingMarker(marker: number): boolean {
+  if (marker >= 0xc0 && marker <= 0xcf) return marker !== 0xc8;
+  return marker === 0xdb || marker === 0xdc || marker === 0xdd;
+}
+
+/** SOF0..SOF15: o cabeçalho do quadro (0xC4, 0xC8 e 0xCC ficam de fora da faixa). */
+function isJpegFrameMarker(marker: number): boolean {
+  return marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+}
+
+/**
  * JPEG: copia os blocos de imagem sem mexer neles e descarta o resto. Saem
  * EXIF, XMP, IPTC/Photoshop, comentários, miniatura do JFIF, blocos de
- * fabricante e tudo o que vem depois do fim da imagem (fotos extras de
- * celular, como vídeo de foto em movimento e mapa de profundidade). Ficam o
- * cabeçalho JFIF (sem miniatura), o perfil de cor ICC e o bloco Adobe.
+ * fabricante, marcadores reservados e tudo o que vem depois do fim da imagem
+ * (fotos extras de celular, como vídeo de foto em movimento e mapa de
+ * profundidade). Ficam o cabeçalho JFIF (sem miniatura), o perfil de cor ICC,
+ * o bloco Adobe (só os 12 bytes do formato) e os blocos de codificação.
+ * Sem cabeçalho de quadro e sem scan não há imagem, e o arquivo é recusado.
  */
 function sanitizeJpeg(bytes: Buffer): Sanitized {
   const out: Buffer[] = [bytes.subarray(0, 2)];
@@ -453,6 +472,8 @@ function sanitizeJpeg(bytes: Buffer): Sanitized {
   let hasGps = false;
   let exifPosition = -1;
   let finished = false;
+  let sawFrame = false;
+  let sawScan = false;
   let offset = 2;
 
   while (offset < bytes.length) {
@@ -480,6 +501,7 @@ function sanitizeJpeg(bytes: Buffer): Sanitized {
 
     if (marker === 0xda) {
       // Início do scan: o cabeçalho e os dados comprimidos vão inteiros, até o próximo marcador de verdade.
+      sawScan = true;
       let next = end;
       while (next < bytes.length) {
         if (bytes[next] !== 0xff) {
@@ -514,15 +536,24 @@ function sanitizeJpeg(bytes: Buffer): Sanitized {
     } else if (marker === 0xe2) {
       if (payload.toString("latin1", 0, 12) === "ICC_PROFILE\0") out.push(bytes.subarray(offset, end));
     } else if (marker === 0xee) {
-      if (payload.toString("latin1", 0, 5) === "Adobe") out.push(bytes.subarray(offset, end));
-    } else if (marker === 0xfe || (marker >= 0xe3 && marker <= 0xef)) {
-      // comentário e blocos de aplicação que não sejam os de cima: descartados
-    } else {
-      out.push(bytes.subarray(offset, end)); // SOFn, DHT, DQT, DRI e demais blocos da imagem
+      // Bloco Adobe: "Adobe", versão, duas palavras de opções e a transformação de cor, 12
+      // bytes. Vai um bloco novo só com esses 12 bytes; o que sobrar é descartado, e um bloco
+      // mais curto não é um bloco Adobe completo e não é copiado.
+      if (payload.length >= 12 && payload.toString("latin1", 0, 5) === "Adobe") {
+        out.push(Buffer.concat([Buffer.from([0xff, 0xee, 0x00, 0x0e]), payload.subarray(0, 12)]));
+      }
+    } else if (isJpegCodingMarker(marker)) {
+      if (isJpegFrameMarker(marker)) sawFrame = true;
+      out.push(bytes.subarray(offset, end)); // SOFn, DHT, DAC, DQT, DNL e DRI
     }
+    // Todo o resto (comentário, blocos de aplicação além dos de cima, marcadores reservados
+    // ou de extensão) é descartado.
     offset = end;
   }
   if (!finished) throw malformed("JPEG", "sem o marcador de fim");
+  if (!sawFrame || !sawScan) {
+    throw malformed("JPEG", "sem dados de imagem: falta o cabeçalho do quadro ou o scan");
+  }
 
   if (orientation !== null && orientation > 1 && orientation <= 8) {
     out.splice(exifPosition < 0 ? 1 : exifPosition, 0, minimalExifSegment(orientation));
@@ -541,6 +572,7 @@ function sanitizePng(bytes: Buffer): Sanitized {
   const out: Buffer[] = [bytes.subarray(0, 8)];
   let hasGps = false;
   let finished = false;
+  let sawImageData = false;
   let offset = 8;
   let index = 0;
 
@@ -551,6 +583,7 @@ function sanitizePng(bytes: Buffer): Sanitized {
     if (end > bytes.length) throw malformed("PNG", `bloco ${type} truncado`);
     if (index === 0 && type !== "IHDR") throw malformed("PNG", "o primeiro bloco não é o IHDR");
     index += 1;
+    if (type === "IDAT") sawImageData = true;
     if (type === "eXIf") {
       const exif = readExif(bytes.subarray(offset + 8, offset + 8 + length));
       refuseExifOrientation("PNG", exif.orientation);
@@ -564,18 +597,24 @@ function sanitizePng(bytes: Buffer): Sanitized {
     }
   }
   if (!finished) throw malformed("PNG", "sem o bloco IEND");
+  if (!sawImageData) throw malformed("PNG", "sem dados de imagem: nenhum bloco IDAT");
   const result = Buffer.concat(out);
   return { bytes: result, removedBytes: Math.max(0, bytes.length - result.length), hadGps: hasGps };
 }
 
 /** Blocos de WebP que mudam o que aparece na tela. EXIF e XMP saem; o VP8X é refeito sem as marcas deles. */
 const WEBP_KEPT_CHUNKS = new Set(["VP8 ", "VP8L", "ICCP", "ALPH", "ANIM", "ANMF"]);
+/** Blocos que carregam pixels: imagem com perda, sem perda ou um quadro de animação. */
+const WEBP_IMAGE_CHUNKS = new Set(["VP8 ", "VP8L", "ANMF"]);
+/** O VP8X tem sempre 10 bytes: opções (4), largura (3) e altura (3). */
+const WEBP_VP8X_SIZE = 10;
 
 function sanitizeWebp(bytes: Buffer): Sanitized {
   const riffEnd = 8 + bytes.readUInt32LE(4);
   if (riffEnd < 12 || riffEnd > bytes.length) throw malformed("WebP", "tamanho do RIFF inválido");
   const kept: Buffer[] = [];
   let hasGps = false;
+  let sawImage = false;
   let offset = 12;
 
   while (offset + 8 <= riffEnd) {
@@ -592,16 +631,20 @@ function sanitizeWebp(bytes: Buffer): Sanitized {
       hasGps = hasGps || exif.hasGps;
     }
     if (type === "VP8X") {
+      if (size !== WEBP_VP8X_SIZE) {
+        throw malformed("WebP", `bloco VP8X com tamanho ${size}, e o formato exige ${WEBP_VP8X_SIZE}`);
+      }
       const header = Buffer.from(bytes.subarray(offset, end));
       header[8] &= ~0x0c; // desmarca EXIF (0x08) e XMP (0x04) nas opções
       kept.push(header);
     } else if (WEBP_KEPT_CHUNKS.has(type)) {
+      if (WEBP_IMAGE_CHUNKS.has(type)) sawImage = true;
       const chunk = bytes.subarray(offset, end);
       kept.push(chunk.length % 2 === 0 ? chunk : Buffer.concat([chunk, Buffer.alloc(1)]));
     }
     offset = end;
   }
-  if (kept.length === 0) throw malformed("WebP", "sem dados de imagem");
+  if (!sawImage) throw malformed("WebP", "sem dados de imagem: nenhum bloco VP8, VP8L ou ANMF");
 
   const body = Buffer.concat(kept);
   const header = Buffer.alloc(12);

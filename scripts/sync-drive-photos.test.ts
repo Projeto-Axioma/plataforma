@@ -12,11 +12,12 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 
 const SCRIPT_SOURCE = new URL("./sync-drive-photos.ts", import.meta.url);
 const TOKEN = "token-de-teste";
@@ -35,6 +36,8 @@ const SECRET_TEXTS = [
   "IPTC-SECRETO",
   "AUTOR-SECRETO",
   "TRAILING-SECRETO",
+  "RESERVADO-SECRETO",
+  "ADOBE-EXTRA-SECRETO",
 ];
 
 function segment(marker: number, payload: Buffer): Buffer {
@@ -85,10 +88,16 @@ interface JpegOptions {
   orientation?: number;
   gps?: boolean;
   exif?: boolean;
+  /** Blocos a mais, colocados logo antes dos blocos da imagem. */
+  beforeImage?: Buffer[];
+  /** Conteúdo do bloco APP14 (padrão: 13 bytes, "Adobe" e as opções). */
+  adobe?: Buffer;
 }
 
+const ADOBE_PAYLOAD = Buffer.from("Adobe\0\x64\x80\0\0\0\0\0", "latin1");
+
 function buildJpeg(options: JpegOptions = {}): Buffer {
-  const { orientation = 1, gps = false, exif = true } = options;
+  const { orientation = 1, gps = false, exif = true, beforeImage = [], adobe = ADOBE_PAYLOAD } = options;
   const parts: Buffer[] = [Buffer.from([0xff, 0xd8])];
   // JFIF com miniatura 2x2 embutida (12 bytes de pixels).
   parts.push(segment(0xe0, Buffer.concat([Buffer.from("JFIF\0\x01\x02\x01\0\x48\0\x48\x02\x02", "latin1"), Buffer.alloc(12, 1)])));
@@ -98,7 +107,8 @@ function buildJpeg(options: JpegOptions = {}): Buffer {
   parts.push(segment(0xfe, Buffer.from("COMENTARIO-SECRETO", "latin1")));
   parts.push(segment(0xe2, Buffer.concat([Buffer.from("ICC_PROFILE\0\x01\x01", "latin1"), Buffer.alloc(40, 5)])));
   parts.push(segment(0xe2, Buffer.concat([Buffer.from("MPF\0", "latin1"), Buffer.alloc(30, 6)])));
-  parts.push(segment(0xee, Buffer.from("Adobe\0\x64\x80\0\0\0\0\0", "latin1")));
+  parts.push(segment(0xee, adobe));
+  parts.push(...beforeImage);
   parts.push(JPEG_IMAGE_BLOCKS);
   parts.push(Buffer.from([0xff, 0xd9]));
   parts.push(Buffer.from("TRAILING-SECRETO", "latin1")); // foto extra depois do fim, como no MPF
@@ -128,7 +138,7 @@ function pngChunk(type: string, data: Buffer): Buffer {
 
 const PNG_IDAT_DATA = Buffer.from([0x78, 0x9c, 0x63, 0x60, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01]);
 
-function buildPng(options: { exif?: Buffer } = {}): Buffer {
+function buildPng(options: { exif?: Buffer; idat?: boolean } = {}): Buffer {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(1, 0);
   ihdr.writeUInt32BE(1, 4);
@@ -143,7 +153,7 @@ function buildPng(options: { exif?: Buffer } = {}): Buffer {
     pngChunk("iTXt", Buffer.from("XML:com.adobe.xmp\0\0\0\0\0XMP-SECRETO", "latin1")),
     pngChunk("tIME", Buffer.alloc(7, 2)),
     pngChunk("eXIf", options.exif ?? exifPayload({ orientation: 1, gps: true }).subarray(6)),
-    pngChunk("IDAT", PNG_IDAT_DATA),
+    options.idat === false ? Buffer.alloc(0) : pngChunk("IDAT", PNG_IDAT_DATA),
     pngChunk("IEND", Buffer.alloc(0)),
     Buffer.from("TRAILING-SECRETO", "latin1"),
   ]);
@@ -167,6 +177,15 @@ function buildWebp(options: { exif?: Buffer } = {}): Buffer {
     webpChunk("EXIF", options.exif ?? exifPayload({ orientation: 1, gps: true })),
     webpChunk("XMP ", Buffer.from("<x:xmpmeta>XMP-SECRETO</x:xmpmeta>", "latin1")),
   ]);
+  const header = Buffer.alloc(8);
+  header.write("RIFF", 0, "latin1");
+  header.writeUInt32LE(body.length, 4);
+  return Buffer.concat([header, body]);
+}
+
+/** WebP montado bloco a bloco, sem os blocos de metadados do buildWebp. */
+function riffWebp(...chunks: Buffer[]): Buffer {
+  const body = Buffer.concat([Buffer.from("WEBP", "latin1"), ...chunks]);
   const header = Buffer.alloc(8);
   header.write("RIFF", 0, "latin1");
   header.writeUInt32LE(body.length, 4);
@@ -544,6 +563,126 @@ describe("regravação sem metadados", () => {
     assert.ok(saved.includes(WEBP_IMAGE_DATA));
   });
 
+  it("JPEG: marcadores reservados e de extensão saem com o conteúdo; só os blocos de codificação conhecidos ficam", async () => {
+    const reserved = [0x02, 0x4f, 0xbf, 0xc8, 0xde, 0xdf, 0xf0, 0xf7, 0xfd].map((marker) =>
+      segment(marker, Buffer.from("RESERVADO-SECRETO", "latin1")),
+    );
+    const known = [segment(0xdd, Buffer.from([0, 4])), segment(0xcc, Buffer.from([0, 1])), segment(0xdc, Buffer.from([0, 16]))];
+    const original = buildJpeg({ beforeImage: [...reserved, ...known] });
+    assert.ok(original.toString("latin1").includes("RESERVADO-SECRETO"), "a fixture precisa ter os blocos reservados");
+    const drive = await withDrive([driveHero(original)]);
+    const project = await makeProject([{ ...HERO, initial: OLD_CONTENT }]);
+
+    const result = await project.run({ env: { DRIVE_API_BASE: drive.base } });
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+
+    const saved = await project.read(HERO.targetPath);
+    assertNoSecrets(saved);
+    assert.deepEqual(
+      jpegSegments(saved).map((item) => item.marker),
+      [0xe0, 0xe2, 0xee, 0xdd, 0xcc, 0xdc, 0xdb, 0xc0, 0xc4, 0xda, 0xc4, 0xda, 0xd9],
+      "DRI, DAC e DNL ficam; os reservados (0x02..0xBF, JPG, DHP, EXP, JPGn) saem",
+    );
+  });
+
+  it("JPEG: o bloco Adobe fica só com os 12 bytes do formato, e um Adobe curto demais sai inteiro", async () => {
+    const standard = Buffer.from("Adobe\0\x64\x80\0\0\0\0", "latin1"); // 12 bytes
+    assert.equal(standard.length, 12);
+    const padded = Buffer.concat([standard, Buffer.from("ADOBE-EXTRA-SECRETO", "latin1")]);
+    const drive = await withDrive([driveHero(buildJpeg({ adobe: padded }))]);
+    const project = await makeProject([{ ...HERO, initial: OLD_CONTENT }]);
+
+    assert.equal((await project.run({ env: { DRIVE_API_BASE: drive.base } })).code, 0);
+    const saved = await project.read(HERO.targetPath);
+    assertNoSecrets(saved);
+    const adobe = jpegSegments(saved).filter((item) => item.marker === 0xee);
+    assert.equal(adobe.length, 1);
+    assert.equal(adobe[0].bytes.length, 16, "marcador, tamanho e 12 bytes");
+    assert.equal(adobe[0].bytes.readUInt16BE(2), 14);
+    assert.ok(adobe[0].bytes.subarray(4).equals(standard));
+
+    const shortDrive = await withDrive([driveHero(buildJpeg({ adobe: Buffer.from("Adobe\0\x64", "latin1") }))]);
+    const shortProject = await makeProject([{ ...HERO, initial: OLD_CONTENT }]);
+    assert.equal((await shortProject.run({ env: { DRIVE_API_BASE: shortDrive.base } })).code, 0);
+    const markers = jpegSegments(await shortProject.read(HERO.targetPath)).map((item) => item.marker);
+    assert.ok(!markers.includes(0xee), "um APP14 Adobe que não tem os 12 bytes não é copiado");
+  });
+
+  it("sem dados de imagem (JPEG sem scan ou sem quadro, PNG sem IDAT, WebP sem VP8/VP8L/ANMF): erro, e o arquivo do repositório fica", async () => {
+    const soi = Buffer.from([0xff, 0xd8]);
+    const eoi = Buffer.from([0xff, 0xd9]);
+    const sof = segment(0xc0, Buffer.from([8, 0, 16, 0, 16, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]));
+    const sos = segment(0xda, Buffer.from([3, 1, 0, 2, 0x11, 3, 0x11, 0, 0x3f, 0]));
+    const dqt = segment(0xdb, Buffer.alloc(65, 7));
+    const vp8x = (size: number): Buffer => webpChunk("VP8X", Buffer.alloc(size));
+    const vp8xOk = webpChunk("VP8X", Buffer.from([0, 0, 0, 0, 15, 0, 0, 15, 0, 0]));
+    const files: FakeFile[] = [
+      { id: "j1", name: "HERO_01.jpg", mimeType: "image/jpeg", body: Buffer.concat([soi, dqt, sof, eoi]) },
+      { id: "j2", name: "HERO_02.jpg", mimeType: "image/jpeg", body: Buffer.concat([soi, dqt, sos, Buffer.from([1, 2, 3]), eoi]) },
+      { id: "p1", name: "LOGO_01.png", mimeType: "image/png", body: buildPng({ idat: false }) },
+      { id: "w1", name: "FOTO_01.webp", mimeType: "image/webp", body: riffWebp(vp8xOk) },
+      { id: "w2", name: "FOTO_02.webp", mimeType: "image/webp", body: riffWebp(vp8xOk, webpChunk("ICCP", Buffer.alloc(8, 1)), webpChunk("EXIF", exifPayload({ orientation: 1, gps: true }))) },
+      { id: "w3", name: "FOTO_03.webp", mimeType: "image/webp", body: riffWebp(vp8x(0), webpChunk("VP8L", WEBP_IMAGE_DATA)) },
+      { id: "w4", name: "FOTO_04.webp", mimeType: "image/webp", body: riffWebp(vp8x(12), webpChunk("VP8L", WEBP_IMAGE_DATA)) },
+      { id: "w5", name: "FOTO_05.webp", mimeType: "image/webp", body: riffWebp(vp8x(11), webpChunk("VP8L", WEBP_IMAGE_DATA)) },
+    ];
+    const slots: SlotFixture[] = [
+      { slotCode: "HERO_01", targetPath: "public/hero-1.jpg", initial: OLD_CONTENT },
+      { slotCode: "HERO_02", targetPath: "public/hero-2.jpg", initial: OLD_CONTENT },
+      { slotCode: "LOGO_01", targetPath: "public/logo.png", initial: OLD_CONTENT },
+      ...[1, 2, 3, 4, 5].map((n) => ({ slotCode: `FOTO_0${n}`, targetPath: `public/foto-${n}.webp`, initial: OLD_CONTENT })),
+    ];
+    const drive = await withDrive(files);
+    const project = await makeProject(slots);
+
+    const result = await project.run({ env: { DRIVE_API_BASE: drive.base } });
+    assert.equal(result.code, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /HERO_01: .*JPEG malformado \(sem dados de imagem/);
+    assert.match(result.stderr, /HERO_02: .*JPEG malformado \(sem dados de imagem/);
+    assert.match(result.stderr, /LOGO_01: .*PNG malformado \(sem dados de imagem/);
+    assert.match(result.stderr, /FOTO_01: .*WebP malformado \(sem dados de imagem/);
+    assert.match(result.stderr, /FOTO_02: .*WebP malformado \(sem dados de imagem/);
+    assert.match(result.stderr, /FOTO_03: .*WebP malformado \(bloco VP8X com tamanho 0/);
+    assert.match(result.stderr, /FOTO_04: .*WebP malformado \(bloco VP8X com tamanho 12/);
+    assert.match(result.stderr, /FOTO_05: .*WebP malformado \(bloco VP8X com tamanho 11/);
+    assert.match(result.stderr, /8 espaço\(s\) com erro/);
+    for (const slot of slots) {
+      assert.ok((await project.read(slot.targetPath)).equals(OLD_CONTENT), `${slot.slotCode} não pode mudar`);
+    }
+  });
+
+  it("WebP com animação (VP8X, ANIM, ANMF) ou só com VP8 ou VP8L continua aceito", async () => {
+    const vp8xAnimated = webpChunk("VP8X", Buffer.from([0x02 | 0x0c, 0, 0, 0, 15, 0, 0, 15, 0, 0]));
+    const files: FakeFile[] = [
+      {
+        id: "anim",
+        name: "FOTO_01.webp",
+        mimeType: "image/webp",
+        body: riffWebp(
+          vp8xAnimated,
+          webpChunk("ANIM", Buffer.alloc(6, 0)),
+          webpChunk("ANMF", Buffer.concat([Buffer.alloc(16, 0), webpChunk("VP8L", WEBP_IMAGE_DATA)])),
+          webpChunk("EXIF", exifPayload({ orientation: 1, gps: true })),
+        ),
+      },
+      { id: "lossy", name: "FOTO_02.webp", mimeType: "image/webp", body: riffWebp(webpChunk("VP8 ", Buffer.alloc(20, 4))) },
+      { id: "lossless", name: "FOTO_03.webp", mimeType: "image/webp", body: riffWebp(webpChunk("VP8L", WEBP_IMAGE_DATA)) },
+    ];
+    const slots: SlotFixture[] = [1, 2, 3].map((n) => ({ slotCode: `FOTO_0${n}`, targetPath: `public/foto-${n}.webp`, initial: OLD_CONTENT }));
+    const drive = await withDrive(files);
+    const project = await makeProject(slots);
+
+    const result = await project.run({ env: { DRIVE_API_BASE: drive.base } });
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+    const animated = await project.read("public/foto-1.webp");
+    assertNoSecrets(animated);
+    assert.deepEqual(webpChunkTypes(animated), ["VP8X", "ANIM", "ANMF"]);
+    assert.equal(animated[20] & 0x0c, 0, "o VP8X não anuncia mais EXIF nem XMP");
+    assert.equal(animated[20] & 0x02, 0x02, "mas continua anunciando a animação");
+    assert.deepEqual(webpChunkTypes(await project.read("public/foto-2.webp")), ["VP8 "]);
+    assert.deepEqual(webpChunkTypes(await project.read("public/foto-3.webp")), ["VP8L"]);
+  });
+
   it("PNG e WebP com orientação EXIF diferente de 1 são recusados e o arquivo do repositório fica", async () => {
     const rotated = exifPayload({ orientation: 6, gps: false });
     const drive = await withDrive([
@@ -603,6 +742,28 @@ describe("regravação sem metadados", () => {
     assert.equal(result.code, 0, result.stdout + result.stderr);
     assert.deepEqual(drive.mediaRequests, [], "nenhum download foi necessário");
     assertNoSecrets(await project.read(HERO.targetPath));
+  });
+});
+
+describe("fotos que já estão no repositório", () => {
+  it("as fotos de public/images/galeria passam pela regravação sem erro (a validação mais estrita não recusa nenhuma)", async () => {
+    const dir = fileURLToPath(new URL("../public/images/galeria/", import.meta.url));
+    const photos = (await readdir(dir)).filter((name) => /\.jpe?g$/i.test(name)).sort();
+    assert.ok(photos.length > 0, "a pasta public/images/galeria precisa ter fotos JPEG");
+    const files: FakeFile[] = [];
+    const slots: SlotFixture[] = [];
+    for (const [index, name] of photos.entries()) {
+      const slotCode = `GAL_${String(index + 1).padStart(2, "0")}`;
+      files.push({ id: `foto-${index}`, name: `${slotCode}.jpg`, mimeType: "image/jpeg", body: await readFile(path.join(dir, name)) });
+      slots.push({ slotCode, targetPath: `public/galeria/${slotCode}.jpg`, initial: OLD_CONTENT });
+    }
+    const drive = await withDrive(files);
+    const project = await makeProject(slots);
+
+    // --dry-run: regrava na memória e confere tudo, sem gravar nada.
+    const result = await project.run({ env: { DRIVE_API_BASE: drive.base }, args: ["--dry-run"] });
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, new RegExp(`${photos.length} atualizada\\(s\\).* 0 com erro`));
   });
 });
 
