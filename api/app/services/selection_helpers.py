@@ -22,6 +22,7 @@ from app.models.user import User
 from app.schemas.selection import (
     AdminApplicationItemResponse,
     ApplicationResponse,
+    SupervisorApplicationItemResponse,
 )
 
 REQUIRED_ENROLLMENT_DOC_TYPES: list[EnrollmentDocType] = [
@@ -337,4 +338,22 @@ def serialize_admin_application(
         user_role=user.role,
         approved_docs_count=approved_count,
         total_docs_count=len(docs),
+    )
+
+
+def serialize_supervisor_application(
+    app: Application,
+    user: User,
+    courses_by_id: dict[UUID, Course],
+) -> SupervisorApplicationItemResponse:
+    """Inscrição sem dados pessoais nem documentos, para quem não é ADM."""
+    base = serialize_application(app, courses_by_id, reveal_results=True)
+    allowed = SupervisorApplicationItemResponse.model_fields.keys()
+    return SupervisorApplicationItemResponse(
+        **{k: v for k, v in base.model_dump().items() if k in allowed},
+        returning_verified=(
+            bool(app.returning_verified) if app.is_returning_student else None
+        ),
+        user_name=user.full_name,
+        user_role=user.role,
     )

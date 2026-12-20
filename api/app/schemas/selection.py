@@ -237,6 +237,42 @@ class AdminApplicationsListResponse(StrictSchema):
     items: list[AdminApplicationItemResponse] = Field(default_factory=list)
 
 
+class SupervisorApplicationItemResponse(StrictSchema):
+    """Inscrição vista por quem não é ADM (Regulamento, seção 10).
+
+    Sem dados pessoais (data de nascimento, escola, responsável, e-mail), sem anotações
+    internas e sem informação de documentos: isso fica só com a coordenação (ADM).
+    """
+
+    id: UUID
+    edition_id: UUID
+    modality: CourseModality
+    is_returning_student: bool
+    returning_verified: bool | None = None
+    wants_both_courses: bool = False
+    first_choice_course_id: UUID | None
+    second_choice_course_id: UUID | None
+    assigned_course_id: UUID | None
+    assigned_second_course_id: UUID | None = None
+    first_choice_name: str | None = None
+    second_choice_name: str | None = None
+    assigned_course_name: str | None = None
+    assigned_second_course_name: str | None = None
+    grade_level: GradeLevel
+    status: ApplicationStatus
+    exam_score: float | None
+    ranking_position: int | None
+    user_name: str
+    user_role: UserRole
+    created_at: datetime
+    updated_at: datetime
+
+
+class SupervisorApplicationsListResponse(StrictSchema):
+    total: int
+    items: list[SupervisorApplicationItemResponse] = Field(default_factory=list)
+
+
 class AdminEditionUpdateRequest(StrictSchema):
     status: str | None = Field(default=None, min_length=2, max_length=32)
     registration_open: bool | None = None

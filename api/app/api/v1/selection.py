@@ -43,6 +43,7 @@ from app.schemas.selection import (
     ResultsPublicationRequest,
     SelectionCurrentResponse,
     SelectionEditionPublic,
+    SupervisorApplicationsListResponse,
 )
 from app.services.audit import record_audit
 from app.services.exam_grading import finalize_pending_attempts, regrade_edition_attempts
@@ -57,6 +58,7 @@ from app.services.selection_helpers import (
     returning_enrollment_verified,
     serialize_admin_application,
     serialize_application,
+    serialize_supervisor_application,
 )
 
 router = APIRouter(tags=["seleção"])
@@ -485,15 +487,16 @@ async def publish_edition_results(
 
 
 @router.get(
-    "/admin/selection/applications", response_model=AdminApplicationsListResponse
+    "/admin/selection/applications",
+    response_model=AdminApplicationsListResponse | SupervisorApplicationsListResponse,
 )
 async def list_admin_applications(
     db: DbSession,
-    _viewer: SelectionReaders,
+    viewer: SelectionReaders,
     modality: CourseModality | None = None,
     status_filter: Annotated[ApplicationStatus | None, Query(alias="status")] = None,
     returning_only: bool | None = None,
-) -> AdminApplicationsListResponse:
+) -> AdminApplicationsListResponse | SupervisorApplicationsListResponse:
     edition = await get_current_edition(db)
     query = select(Application, User).join(User, Application.user_id == User.id).where(
         Application.edition_id == edition.id
@@ -511,6 +514,15 @@ async def list_admin_applications(
         Application.created_at.asc(),
     )
     rows = (await db.execute(query)).all()
+    courses_by_id = await get_courses_map(db, edition.id)
+
+    # Dados pessoais e documentos só para a coordenação (Regulamento, seção 10).
+    if viewer.role != UserRole.ADM:
+        reduced = [
+            serialize_supervisor_application(app, user, courses_by_id)
+            for app, user in rows
+        ]
+        return SupervisorApplicationsListResponse(total=len(reduced), items=reduced)
 
     app_ids = [app.id for app, _ in rows]
     docs_by_app: dict[UUID, list[EnrollmentDocument]] = defaultdict(list)
@@ -523,7 +535,6 @@ async def list_admin_applications(
         for doc in docs_res.scalars().all():
             docs_by_app[doc.application_id].append(doc)
 
-    courses_by_id = await get_courses_map(db, edition.id)
     items = [
         serialize_admin_application(app, user, courses_by_id, docs_by_app[app.id])
         for app, user in rows

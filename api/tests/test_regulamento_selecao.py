@@ -671,3 +671,50 @@ async def test_absent_rule_does_not_apply_without_exam(
     )
     assert resp.status_code == 200, resp.text
     assert (await _reload(db_session, app)).status == ApplicationStatus.INSCRITO
+
+
+# --- Dados pessoais só para ADM (seção 10) ------------------------------------------
+
+_PERSONAL_FIELDS = (
+    "birth_date",
+    "school_name",
+    "school_type",
+    "guardian_name",
+    "guardian_email",
+    "user_email",
+    "previous_edition_note",
+    "admin_notes",
+    "approved_docs_count",
+    "total_docs_count",
+    "regulation_accepted_at",
+    "guardian_consent_at",
+)
+
+
+async def test_personal_data_in_selection_list_only_for_adm(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _register(client, "pessoal@exemplo.org")
+    created = await client.post(
+        "/api/v1/selection/applications",
+        json=_payload(school_name="Colégio Reservado"),
+    )
+    assert created.status_code == 201, created.text
+
+    await _dev_login(client, UserRole.ADM)
+    full = (await client.get("/api/v1/admin/selection/applications")).json()["items"]
+    adm_item = next(i for i in full if i["id"] == created.json()["id"])
+    assert adm_item["school_name"] == "Colégio Reservado"
+    assert adm_item["user_email"] == "pessoal@exemplo.org"
+
+    await _dev_login(client, UserRole.SUPERVISOR)
+    resp = await client.get("/api/v1/admin/selection/applications")
+    assert resp.status_code == 200
+    sup_item = next(i for i in resp.json()["items"] if i["id"] == created.json()["id"])
+    for name in _PERSONAL_FIELDS:
+        assert name not in sup_item, name
+    assert "Colégio Reservado" not in resp.text
+    assert sup_item["user_name"] == "Candidato pessoal@exemplo.org"
+
+    await _dev_login(client, UserRole.MEMBRO)
+    assert (await client.get("/api/v1/admin/selection/applications")).status_code == 403
