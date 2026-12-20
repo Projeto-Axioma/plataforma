@@ -50,6 +50,7 @@ from app.services.ranking import run_edition_ranking
 from app.services.selection_helpers import (
     clear_exam_requirement,
     compute_exam_demand,
+    disqualify_absent_candidates,
     get_courses_map,
     get_current_edition,
     record_exam_requirement,
@@ -459,6 +460,13 @@ async def publish_edition_results(
 
     if payload.published != edition.results_published:
         edition.results_published = payload.published
+        metadata: dict[str, object] = {"edition_code": edition.code}
+        if payload.published:
+            # Ausente na prova vira "não selecionado" (seção 3.3).
+            metadata["attempts_finalized"] = await finalize_pending_attempts(db, edition)
+            metadata["absent_disqualified"] = await disqualify_absent_candidates(
+                db, edition
+            )
         await record_audit(
             db,
             actor_id=admin.id,
@@ -468,7 +476,7 @@ async def publish_edition_results(
                 else "selection.results_unpublished"
             ),
             target=str(edition.id),
-            metadata={"edition_code": edition.code},
+            metadata=metadata,
         )
         await db.commit()
         await db.refresh(edition)

@@ -624,3 +624,50 @@ async def test_long_courses_without_exam_convoke_requested_courses(
     both = await _reload(db_session, both)
     assert (both.assigned_course_id, both.assigned_second_course_id) == (alg.id, ana.id)
     assert (await _reload(db_session, single)).assigned_course_id == ana.id
+
+
+# --- Ausente na prova (seção 3.3) ---------------------------------------------------
+
+
+async def test_absent_candidates_become_not_selected_on_publication(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _set_capacity(db_session, {"minicursos": 1})
+    present = await _make_app(db_session, client, score=4.0)
+    absent = await _make_app(db_session, client)
+    returning = await _make_app(db_session, client, returning=True)
+    closed = await _set_registration(client, db_session, is_open=False)
+    assert closed["minicurso_exam_required"] is True
+
+    await _run_ranking(client, db_session)
+    # Antes da publicação, o ausente continua "inscrito" (nada vaza ao candidato).
+    assert (await _reload(db_session, absent)).status == ApplicationStatus.INSCRITO
+
+    edition = await _edition(db_session)
+    resp = await client.post(
+        f"/api/v1/admin/selection/editions/{edition.id}/results", json={"published": True}
+    )
+    assert resp.status_code == 200, resp.text
+    assert (await _reload(db_session, absent)).status == ApplicationStatus.NAO_SELECIONADO
+    assert (await _reload(db_session, present)).status == ApplicationStatus.CONVOCADO
+    assert (await _reload(db_session, returning)).status == ApplicationStatus.INSCRITO
+    audit = (
+        await db_session.execute(
+            select(AuditLog).where(AuditLog.action == "selection.results_published")
+        )
+    ).scalar_one()
+    assert audit.metadata_json["absent_disqualified"] == 1
+
+
+async def test_absent_rule_does_not_apply_without_exam(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _set_capacity(db_session, {"minicursos": 5})
+    app = await _make_app(db_session, client)
+    await _set_registration(client, db_session, is_open=False)
+    edition = await _edition(db_session)
+    resp = await client.post(
+        f"/api/v1/admin/selection/editions/{edition.id}/results", json={"published": True}
+    )
+    assert resp.status_code == 200, resp.text
+    assert (await _reload(db_session, app)).status == ApplicationStatus.INSCRITO

@@ -202,6 +202,30 @@ async def record_exam_requirement(db: AsyncSession, edition: Edition) -> dict[st
     return decision
 
 
+async def disqualify_absent_candidates(db: AsyncSession, edition: Edition) -> int:
+    """Quem precisava fazer a prova e não fez é eliminado (seção 3.3).
+
+    Vale para inscrições ainda "inscrito", sem reingresso e sem nota, nas modalidades
+    com prova. Chamado ao publicar o resultado; as tentativas pendentes já devem ter
+    sido corrigidas.
+    """
+    res = await db.execute(
+        select(Application).where(
+            Application.edition_id == edition.id,
+            Application.is_returning_student.is_(False),
+            Application.status == ApplicationStatus.INSCRITO,
+            Application.exam_score.is_(None),
+        )
+    )
+    count = 0
+    for app in res.scalars().all():
+        if exam_required_for(edition, app.modality):
+            app.status = ApplicationStatus.NAO_SELECIONADO
+            app.ranking_position = None
+            count += 1
+    return count
+
+
 def clear_exam_requirement(edition: Edition) -> None:
     for attr in _EXAM_REQUIRED_ATTR.values():
         setattr(edition, attr, None)
