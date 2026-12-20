@@ -150,6 +150,8 @@ def serialize_application(
         status=ApplicationStatus.INSCRITO if hide_outcome else app.status,
         exam_score=app.exam_score if reveal_results else None,
         ranking_position=app.ranking_position if reveal_results else None,
+        regulation_accepted_at=app.regulation_accepted_at,
+        guardian_consent_at=app.guardian_consent_at,
         created_at=app.created_at,
         updated_at=app.updated_at,
     )

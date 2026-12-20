@@ -127,6 +127,8 @@ async def _convocar(
         "school_type": "publica",
         "grade_level": "2_em",
         "birth_date": "2012-03-15" if minor else "2006-07-07",
+        "accepts_regulation": True,
+        "guardian_consent": minor,
     }
     if minor:
         payload["grade_level"] = "1_em"

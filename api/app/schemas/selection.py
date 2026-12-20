@@ -20,6 +20,11 @@ from app.schemas.common import StrictORMResponse, StrictSchema
 
 REQUIRED_OPTION_KEYS = ("A", "B", "C", "D", "E")
 
+# Regulamento do Projeto Axioma: idade mínima na data da inscrição (seção 1).
+MIN_APPLICANT_AGE = 12
+MAX_APPLICANT_AGE = 35
+REGULATION_VERSION = "2027/1 (v1.1)"
+
 
 def _clean_optional_str(value: object) -> object:
     if isinstance(value, str):
@@ -83,6 +88,10 @@ class ApplicationCreateRequest(StrictSchema):
     guardian_name: str | None = Field(default=None, max_length=180)
     guardian_email: EmailStr | None = None
     previous_edition_note: str | None = Field(default=None, max_length=240)
+    # "Li e concordo com o Regulamento e a Chamada": obrigatória para todos.
+    accepts_regulation: bool = False
+    # Menor de 18 anos: o responsável legal está ciente e de acordo com a inscrição.
+    guardian_consent: bool = False
 
     @field_validator("school_name", mode="before")
     @classmethod
@@ -100,19 +109,35 @@ class ApplicationCreateRequest(StrictSchema):
         cleaned = _clean_optional_str(value)
         return cleaned.lower() if isinstance(cleaned, str) else cleaned
 
-    @model_validator(mode="after")
-    def validate_business_rules(self) -> "ApplicationCreateRequest":
+    def age_today(self) -> int:
         today = date.today()
-        if self.birth_date > today:
-            raise ValueError("Data de nascimento não pode estar no futuro.")
-
-        age = (
+        return (
             today.year
             - self.birth_date.year
             - ((today.month, today.day) < (self.birth_date.month, self.birth_date.day))
         )
-        if age < 10 or age > 35:
+
+    def is_minor(self) -> bool:
+        return self.age_today() < 18
+
+    @model_validator(mode="after")
+    def validate_business_rules(self) -> "ApplicationCreateRequest":
+        if self.birth_date > date.today():
+            raise ValueError("Data de nascimento não pode estar no futuro.")
+
+        age = self.age_today()
+        if age < MIN_APPLICANT_AGE:
+            raise ValueError(
+                f"A idade mínima para a inscrição é de {MIN_APPLICANT_AGE} anos "
+                "na data da inscrição."
+            )
+        if age > MAX_APPLICANT_AGE:
             raise ValueError("Informe uma data de nascimento compatível com o projeto.")
+
+        if not self.accepts_regulation:
+            raise ValueError(
+                "Para se inscrever, declare que leu e concorda com o Regulamento e a Chamada."
+            )
 
         if age < 18:
             if not self.guardian_name or len(self.guardian_name) < 2:
@@ -122,6 +147,11 @@ class ApplicationCreateRequest(StrictSchema):
             if not self.guardian_email:
                 raise ValueError(
                     "Candidatos menores de 18 anos devem informar o e-mail do responsável."
+                )
+            if not self.guardian_consent:
+                raise ValueError(
+                    "Candidatos menores de 18 anos devem declarar que o responsável legal "
+                    "está ciente e de acordo com a inscrição."
                 )
 
         if self.modality == CourseModality.EXTENSIVO:
@@ -166,6 +196,8 @@ class ApplicationResponse(StrictORMResponse):
     status: ApplicationStatus
     exam_score: float | None
     ranking_position: int | None
+    regulation_accepted_at: datetime | None = None
+    guardian_consent_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 

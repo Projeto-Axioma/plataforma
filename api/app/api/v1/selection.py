@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from app.api.deps import CurrentUser, DbSession, require_roles
 from app.core.rate_limit import application_create_limiter
 from app.core.security import ensure_utc
+from app.models.base import utc_now
 from app.models.edition import Edition
 from app.models.selection import (
     Application,
@@ -21,6 +22,7 @@ from app.models.selection import (
 )
 from app.models.user import User, UserRole
 from app.schemas.selection import (
+    REGULATION_VERSION,
     AdminApplicationItemResponse,
     AdminApplicationsListResponse,
     AdminApplicationUpdateRequest,
@@ -241,6 +243,8 @@ async def create_application(
             db, user_id=current_user.id, edition_id=edition.id
         )
 
+    # As declarações valem a partir deste momento; o servidor registra data e hora.
+    declared_at = utc_now()
     application = Application(
         edition_id=edition.id,
         user_id=current_user.id,
@@ -256,6 +260,8 @@ async def create_application(
         guardian_name=payload.guardian_name,
         guardian_email=str(payload.guardian_email) if payload.guardian_email else None,
         previous_edition_note=payload.previous_edition_note,
+        regulation_accepted_at=declared_at,
+        guardian_consent_at=declared_at if payload.is_minor() else None,
         status=ApplicationStatus.INSCRITO,
     )
     db.add(application)
@@ -271,6 +277,9 @@ async def create_application(
                 "modality": payload.modality.value,
                 "is_returning_student": payload.is_returning_student,
                 "returning_verified": returning_verified,
+                "regulation_version": REGULATION_VERSION,
+                "regulation_accepted": True,
+                "guardian_consent": application.guardian_consent_at is not None,
             },
         )
         await db.commit()

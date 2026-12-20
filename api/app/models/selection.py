@@ -177,6 +177,16 @@ class Application(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     exam_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     ranking_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
     admin_notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Declarações da inscrição (Regulamento, seções 3.2 e 7): o momento em que o candidato
+    # declarou ter lido e concordado com o Regulamento e a Chamada e, se menor de 18 anos,
+    # em que declarou que o responsável legal está ciente e de acordo. Inscrições
+    # anteriores à migração 0011 ficam com nulo.
+    regulation_accepted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    guardian_consent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     include_cr_in_certificate: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=true()
     )

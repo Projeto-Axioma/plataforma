@@ -70,6 +70,8 @@ async def _apply_minicurso(
             "school_type": "publica",
             "grade_level": "2_em",
             "birth_date": "2006-01-12",
+            "accepts_regulation": True,
+            "guardian_consent": True,
         },
     )
     assert resp.status_code == 201, resp.text
@@ -788,6 +790,8 @@ async def test_concurrent_application_returns_409(
             "school_type": "publica",
             "grade_level": "2_em",
             "birth_date": "2006-01-12",
+            "accepts_regulation": True,
+            "guardian_consent": True,
         },
     )
     assert resp.status_code == 409
@@ -819,6 +823,8 @@ async def test_application_create_is_rate_limited(client: AsyncClient) -> None:
                 "school_type": "publica",
                 "grade_level": "2_em",
                 "birth_date": "2006-01-12",
+                "accepts_regulation": True,
+                "guardian_consent": True,
             },
         )
         statuses.append(resp.status_code)

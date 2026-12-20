@@ -97,6 +97,8 @@ async def test_application_validation_choices_minor_guardian_and_reingresso(
             "school_type": "publica",
             "grade_level": "2_em",
             "birth_date": "2006-05-10",
+            "accepts_regulation": True,
+            "guardian_consent": True,
         },
     )
     assert dup_choices.status_code == 422
@@ -113,6 +115,8 @@ async def test_application_validation_choices_minor_guardian_and_reingresso(
             "school_type": "publica",
             "grade_level": "1_em",
             "birth_date": "2012-03-15",
+            "accepts_regulation": True,
+            "guardian_consent": True,
         },
     )
     assert minor_missing_guardian.status_code == 422
@@ -129,6 +133,8 @@ async def test_application_validation_choices_minor_guardian_and_reingresso(
             "school_type": "publica",
             "grade_level": "1_em",
             "birth_date": "2012-03-15",
+            "accepts_regulation": True,
+            "guardian_consent": True,
             "guardian_name": "Responsável Fictício",
             "guardian_email": "responsavel@exemplo.org",
             "previous_edition_note": "Concluiu 2026.2 em Álgebra",
@@ -164,6 +170,8 @@ async def test_exam_flow_no_answer_leak_resume_save_submit_and_annulment_regrade
             "school_type": "publica",
             "grade_level": "3_em",
             "birth_date": "2005-08-20",
+            "accepts_regulation": True,
+            "guardian_consent": True,
         },
     )
     assert apply_resp.status_code == 201
@@ -264,6 +272,8 @@ async def test_exam_auto_submit_when_timer_expires(
             "school_type": "publica",
             "grade_level": "2_em",
             "birth_date": "2006-01-12",
+            "accepts_regulation": True,
+            "guardian_consent": True,
         },
     )
     assert apply_resp.status_code == 201
@@ -420,6 +430,8 @@ async def test_enrollment_uploads_security_review_and_publico_to_aluno_promotion
             "school_type": "publica",
             "grade_level": "2_em",
             "birth_date": "2006-07-07",
+            "accepts_regulation": True,
+            "guardian_consent": True,
         },
     )
     assert apply_resp.status_code == 201

@@ -1,0 +1,42 @@
+"""Adapta seleção e inscrição ao Regulamento 2027/1 (v1.1).
+
+Só acrescenta colunas anuláveis (ou com valor padrão no banco); nenhuma linha existente
+muda de valor, exceto o nome do curso longo indicado abaixo. O código anterior continua
+funcionando sobre o esquema novo, então um rollback do deploy não exige downgrade.
+
+- `applications.regulation_accepted_at` e `applications.guardian_consent_at`: data e hora
+  das declarações da inscrição (ciência do Regulamento e, para menores de 18 anos, do
+  responsável legal). Inscrições antigas ficam com nulo.
+
+Revision ID: 0011_regulamento_2027_1
+Revises: 0010_grade_level_ef_8
+Create Date: 2026-12-20 12:00:00
+
+"""
+
+from collections.abc import Sequence
+
+import sqlalchemy as sa
+
+from alembic import op
+
+revision: str = "0011_regulamento_2027_1"
+down_revision: str | Sequence[str] | None = "0010_grade_level_ef_8"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+
+def upgrade() -> None:
+    op.add_column(
+        "applications",
+        sa.Column("regulation_accepted_at", sa.DateTime(timezone=True), nullable=True),
+    )
+    op.add_column(
+        "applications",
+        sa.Column("guardian_consent_at", sa.DateTime(timezone=True), nullable=True),
+    )
+
+
+def downgrade() -> None:
+    op.drop_column("applications", "guardian_consent_at")
+    op.drop_column("applications", "regulation_accepted_at")
