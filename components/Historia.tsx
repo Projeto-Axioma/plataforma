@@ -3,7 +3,6 @@ import EditorialMediaFrame from "@/components/EditorialMediaFrame";
 import Friso from "@/components/Friso";
 import Peca from "@/components/Peca";
 import Reveal from "@/components/Reveal";
-import { MEDIA_SLOTS_BY_ID } from "@/config/media";
 import {
   HISTORIA_CONQUISTAS,
   HISTORIA_FAZER_INTRODUCAO,
@@ -44,28 +43,30 @@ export default function Historia() {
             {HISTORIA_INTRODUCAO}
           </p>
 
-          <div className="mt-12 grid grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-12">
-            <ol className="lg:col-span-7">
-              {HISTORIA_MARCOS.map((marco, index) => {
-                const ultimo = index === HISTORIA_MARCOS.length - 1;
-                return (
-                  <li key={marco.id} className="group relative flex gap-4 sm:gap-6">
-                    {/* Trilho: um ponto (círculo do logo) por marco, ligado por um fio. */}
-                    <div className="flex w-7 shrink-0 flex-col items-center">
-                      <Peca
-                        forma={marco.proximo ? "quarto" : "circulo"}
-                        giro={marco.proximo ? 90 : 0}
-                        className={`peca-gira mt-1 h-7 w-7 shrink-0 ${COR_DA_PECA[marco.accent]}`}
+          <ol className="mt-12">
+            {HISTORIA_MARCOS.map((marco, index) => {
+              const ultimo = index === HISTORIA_MARCOS.length - 1;
+              return (
+                <li key={marco.id} className="group relative flex gap-4 sm:gap-6">
+                  {/* Trilho: um ponto (círculo do logo) por marco, ligado por um fio. */}
+                  <div className="flex w-7 shrink-0 flex-col items-center">
+                    <Peca
+                      forma={marco.proximo ? "quarto" : "circulo"}
+                      giro={marco.proximo ? 90 : 0}
+                      className={`peca-gira mt-1 h-7 w-7 shrink-0 ${COR_DA_PECA[marco.accent]}`}
+                    />
+                    {!ultimo && (
+                      <span
+                        aria-hidden="true"
+                        className="mt-2 w-0.5 flex-1 bg-secondary/25"
                       />
-                      {!ultimo && (
-                        <span
-                          aria-hidden="true"
-                          className="mt-2 w-0.5 flex-1 bg-secondary/25"
-                        />
-                      )}
-                    </div>
+                    )}
+                  </div>
 
-                    <Reveal className={`min-w-0 flex-1 ${ultimo ? "" : "pb-10"}`}>
+                  <Reveal
+                    className={`grid min-w-0 flex-1 grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-12 ${ultimo ? "" : "pb-14"}`}
+                  >
+                    <div className="lg:col-span-7">
                       <p className="font-display text-base font-medium text-secondary">
                         {marco.quando}
                         {marco.proximo && (
@@ -80,25 +81,24 @@ export default function Historia() {
                       <p className="mt-3 text-[1.0625rem] leading-relaxed text-text">
                         {marco.texto}
                       </p>
-                    </Reveal>
-                  </li>
-                );
-              })}
-            </ol>
-
-            <div className="space-y-10 lg:col-span-5 lg:pt-2">
-              <EditorialMediaFrame
-                slot={MEDIA_SLOTS_BY_ID["gallery-1"]}
-                aspectClass="aspect-[4/3]"
-                sizes="(max-width: 1024px) 100vw, 40vw"
-              />
-              <EditorialMediaFrame
-                slot={MEDIA_SLOTS_BY_ID["gallery-4"]}
-                aspectClass="aspect-[3/2]"
-                sizes="(max-width: 1024px) 100vw, 40vw"
-              />
-            </div>
-          </div>
+                    </div>
+                    <div className="max-w-md lg:col-span-5 lg:max-w-none">
+                      <EditorialMediaFrame
+                        slot={{
+                          src: marco.imagem.src,
+                          alt: marco.imagem.alt,
+                          title: marco.imagem.legenda,
+                          caption: marco.imagem.alt,
+                        }}
+                        aspectClass="aspect-[4/3]"
+                        sizes="(max-width: 1024px) 90vw, 35vw"
+                      />
+                    </div>
+                  </Reveal>
+                </li>
+              );
+            })}
+          </ol>
         </div>
       </section>
 

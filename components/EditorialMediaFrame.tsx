@@ -3,7 +3,7 @@ import Peca from "@/components/Peca";
 import type { MediaSlot } from "@/types";
 
 interface EditorialMediaFrameProps {
-  slot: MediaSlot;
+  slot: Pick<MediaSlot, "src" | "alt" | "title" | "caption">;
   aspectClass?: string;
   priority?: boolean;
   sizes?: string;

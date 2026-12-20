@@ -219,6 +219,18 @@ export interface HistoriaMarco {
   accent: MediaAccent;
   /** Marca o marco que ainda vai acontecer. */
   proximo?: boolean;
+  /** Foto do marco. Com `src: null`, a página mostra um espaço reservado. */
+  imagem: HistoriaImagem;
+}
+
+/** Foto de um marco da história. */
+export interface HistoriaImagem {
+  /** Caminho em `public/`, por exemplo "/images/historia/piloto.jpg". */
+  src: string | null;
+  /** Descrição da foto para leitores de tela. */
+  alt: string;
+  /** Legenda curta embaixo da foto. */
+  legenda: string;
 }
 
 /** Número em destaque do bloco "O que já fizemos". */
