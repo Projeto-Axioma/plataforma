@@ -23,7 +23,7 @@ export const HISTORIA_MARCOS: HistoriaMarco[] = [
     quando: "Outubro de 2025",
     titulo: "A ideia vira projeto",
     texto:
-      "Graduandos do IMPA Tech idealizam e estruturam o Projeto Axioma, com o acompanhamento de professores do IMPA e do IMPA Tech.",
+      "Graduandos do IMPA Tech idealizam e estruturam o Projeto Axioma, com o acompanhamento de professores do IMPA e do IMPA Tech. A proposta é simples e ambiciosa: abrir as portas da faculdade aos sábados para que estudantes da escola conheçam a matemática que se estuda na universidade, de graça e em sala de aula.",
     accent: "fisica",
   },
   {
@@ -31,39 +31,31 @@ export const HISTORIA_MARCOS: HistoriaMarco[] = [
     quando: "2025.2 a 2025.3",
     titulo: "O primeiro ciclo, o piloto",
     texto:
-      "A primeira turma testa o formato: aulas gratuitas de matemática avançada, para estudantes do 9º ano do ensino fundamental ao 3º ano do ensino médio.",
+      "Cerca de 25 estudantes, do 9º ano do ensino fundamental ao 3º ano do ensino médio, participam da primeira turma. O piloto testa o formato de minicursos aos sábados, as listas de exercícios e a avaliação, e termina com apresentações dos alunos e entrega de certificados. Foi aqui que a equipe aprendeu o que funcionava e o que precisava mudar.",
     accent: "dados",
   },
   {
     id: "ciclo-2026-1",
     quando: "Ciclo 2026.1",
-    titulo: "O projeto segue em frente",
+    titulo: "Chegam os cursos longos",
     texto:
-      "O projeto segue para o segundo ciclo, com cronograma de minicursos e regulamento próprios para as turmas.",
+      "O segundo ciclo reúne cerca de 27 estudantes e traz a novidade mais importante do projeto até então: os cursos longos. Além dos minicursos, um grupo passa o ciclo inteiro estudando um único tema com mais profundidade e rigor, começando por Álgebra Linear. O ciclo também ganha cronograma e regulamento próprios.",
     accent: "computacao",
-  },
-  {
-    id: "site",
-    quando: "Abril de 2026",
-    titulo: "O Axioma ganha um site",
-    texto:
-      "A primeira versão do site coloca o projeto na internet, para que estudantes, famílias e escolas conheçam o Axioma.",
-    accent: "primary",
   },
   {
     id: "ciclo-2026-2",
     quando: "Ciclo 2026.2",
     titulo: "Quase trinta estudantes em sala",
     texto:
-      "No terceiro ciclo, 28 estudantes frequentam as aulas de sábado no IMPA Tech, no Porto Maravalley, acompanhados de perto pelos monitores da graduação.",
+      "No terceiro ciclo, 28 estudantes frequentam as aulas de sábado no IMPA Tech, no Porto Maravalley, acompanhados de perto pelos monitores da graduação. A seleção passa a ter uma prova, os minicursos ganham testes ao longo do ciclo, e o encerramento reúne apresentações finais, uma cerimônia e a entrega de certificados.",
     accent: "secondary",
   },
   {
     id: "plataforma",
     quando: "Dezembro de 2026",
-    titulo: "Uma plataforma própria",
+    titulo: "O site entra em uso",
     texto:
-      "Uma plataforma própria está sendo preparada para reunir inscrição e prova on-line, matrícula, presença por QR Code e área do aluno com notas e materiais, já para a seleção e as turmas do próximo ciclo.",
+      "O site do Axioma já existia, mas é agora que ele está sendo implantado de verdade, como a plataforma do projeto. Ele reúne inscrição e prova on-line, matrícula, presença por QR Code e uma área do aluno com notas e materiais, já para a seleção e as turmas do próximo ciclo.",
     accent: "fisica",
   },
   {
@@ -71,7 +63,7 @@ export const HISTORIA_MARCOS: HistoriaMarco[] = [
     quando: "2027",
     titulo: "Ciclo 2027.1 e o curso de Cálculo com Probabilidade",
     texto:
-      "O novo ciclo começa em março, com minicursos de março a julho e o curso longo de Cálculo com Probabilidade. A previsão é de 25 vagas nos minicursos e 10 em cada curso longo, além de vagas para quem retorna, e a meta é chegar a cerca de 60 estudantes.",
+      "O novo ciclo começa em março, com minicursos de março a julho e a estreia do curso longo de Cálculo com Probabilidade. A previsão é de 25 vagas nos minicursos e 10 em cada curso longo, além de vagas para quem retorna, e a meta é chegar a cerca de 60 estudantes. Pela primeira vez, inscrição, prova e matrícula acontecem pela plataforma.",
     accent: "primary",
     proximo: true,
   },
@@ -117,7 +109,7 @@ export const HISTORIA_CONQUISTAS: string[] = [
   "Aulas presenciais aos sábados no IMPA Tech, sem custo para os estudantes, com cursos como Análise e Probabilidade.",
   "Materiais autorais, como notas de aula e listas de exercícios, escritos pela equipe.",
   "Apresentações finais dos alunos dos minicursos e entrega de certificados ao fim de cada ciclo.",
-  "Uma plataforma própria, em preparação, para inscrição, matrícula, presença e acompanhamento das turmas.",
+  "Uma plataforma própria, em implantação, para inscrição, matrícula, presença e acompanhamento das turmas.",
 ];
 
 export const HISTORIA_FECHAMENTO =
