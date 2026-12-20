@@ -1,4 +1,6 @@
 import csv
+import hashlib
+import hmac
 import io
 import statistics
 from collections import defaultdict
@@ -6,12 +8,13 @@ from datetime import date
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 
-from app.api.deps import DbSession, require_roles
+from app.api.deps import AppSettings, DbSession, require_roles
 from app.api.v1.operations import _EXTENSION_CATEGORY_LABELS, _sanitize_csv_cell
+from app.core.config import Settings
 from app.models.academic import (
     Assessment,
     AttendanceRecord,
@@ -38,6 +41,7 @@ from app.models.selection import (
 )
 from app.models.user import User, UserRole
 from app.schemas.analytics import (
+    MIN_GROUP_SIZE,
     AttendanceEvolutionPanel,
     AttendanceSessionPoint,
     AuditLogPublic,
@@ -89,6 +93,43 @@ _GRADE_BUCKET_DEFS: tuple[tuple[str, float, float], ...] = (
 )
 
 
+_PSEUDONYM_KEY_LABEL = b"axioma:pseudonimo:v1"
+
+
+def _pseudonym_digest(settings: Settings, *parts: str) -> bytes:
+    """HMAC-SHA-256 com um segredo só do servidor.
+
+    O segredo é derivado de `JWT_SECRET_KEY` com um rótulo fixo, para não criar uma
+    variável obrigatória nem reaproveitar a chave de sessão diretamente. Quem conhece os
+    identificadores (a lista de integrantes mostra os de usuários) não consegue recalcular
+    o pseudônimo sem esse segredo. Trocar `JWT_SECRET_KEY` troca todos os pseudônimos.
+    """
+    key = hmac.new(
+        settings.jwt_secret_key.encode("utf-8"), _PSEUDONYM_KEY_LABEL, hashlib.sha256
+    ).digest()
+    return hmac.new(key, ":".join(parts).encode("utf-8"), hashlib.sha256).digest()
+
+
+def student_pseudonym(settings: Settings, course_id: UUID, student_user_id: UUID) -> str:
+    """`ALUNO-XXXXXXXX`: estável por aluno e turma, sem relação calculável com o usuário."""
+    digest = _pseudonym_digest(settings, "aluno", str(course_id), str(student_user_id))
+    return f"ALUNO-{digest.hex()[:8].upper()}"
+
+
+def member_pseudonym(settings: Settings, member_user_id: UUID) -> tuple[str, UUID]:
+    """Nome e identificador substitutos de um integrante da equipe.
+
+    O identificador mantém o formato UUID para o esquema de resposta não mudar.
+    """
+    digest = _pseudonym_digest(settings, "membro", str(member_user_id))
+    return f"MEMBRO-{digest.hex()[:8].upper()}", UUID(bytes=digest[:16])
+
+
+def is_mcp_channel(request: Request) -> bool:
+    """Verdadeiro quando a requisição foi autenticada por chave de API (canal `mcp`)."""
+    return getattr(request.state, "auth_channel", None) == "mcp"
+
+
 def _round_pct(numerator: int | float, denominator: int | float) -> float:
     if denominator <= 0:
         return 0.0
@@ -137,6 +178,19 @@ def _build_grade_distribution(scores: list[float]) -> GradeDistributionPanel:
             buckets=buckets,
         )
 
+    if sample_size < MIN_GROUP_SIZE:
+        # Com poucos alunos a média é a própria nota, e as faixas mostram em que
+        # intervalo cada um caiu. Só o tamanho da amostra é informado.
+        return GradeDistributionPanel(
+            sample_size=sample_size,
+            mean=None,
+            median=None,
+            stddev=None,
+            u_shape_alert=False,
+            buckets=[],
+            suppressed=True,
+        )
+
     mean_val = round(statistics.fmean(scores), 2)
     median_val = round(statistics.median(scores), 2)
     stddev_val = round(statistics.pstdev(scores), 2) if sample_size > 1 else 0.0
@@ -162,7 +216,9 @@ async def _compute_dashboard_analytics(
     edition_id: UUID | None = None,
     modality: CourseModality | None = None,
     course_id: UUID | None = None,
+    pseudonym_settings: Settings | None = None,
 ) -> DashboardAnalyticsResponse:
+    """Calcula o painel. Com `pseudonym_settings`, os integrantes saem como pseudônimos."""
     editions_desc = list(
         (await db.execute(select(Edition).order_by(Edition.code.desc()))).scalars().all()
     )
@@ -399,6 +455,7 @@ async def _compute_dashboard_analytics(
     session_points.sort(key=lambda item: (item.session_date, item.course_slug))
     attendance_rate_pct = _round_pct(total_att_numerator, total_att_denominator)
     grades_panel = _build_grade_distribution(student_scores)
+    demographics_suppressed = 0 < total_applicants < MIN_GROUP_SIZE
 
     funnel_panel = FunnelAndDemographicsPanel(
         stages=[
@@ -427,7 +484,9 @@ async def _compute_dashboard_analytics(
                 pct_of_applicants=_round_pct(eligible_certificate_count, total_applicants),
             ),
         ],
-        school_type=[
+        school_type=[]
+        if demographics_suppressed
+        else [
             DemographicSlice(
                 key=st.value,
                 label=_SCHOOL_TYPE_LABELS[st],
@@ -436,7 +495,9 @@ async def _compute_dashboard_analytics(
             )
             for st in SchoolType
         ],
-        grade_level=[
+        grade_level=[]
+        if demographics_suppressed
+        else [
             DemographicSlice(
                 key=gl.value,
                 label=_GRADE_LEVEL_LABELS[gl],
@@ -445,7 +506,9 @@ async def _compute_dashboard_analytics(
             )
             for gl in GradeLevel
         ],
-        entry_type=[
+        entry_type=[]
+        if demographics_suppressed
+        else [
             DemographicSlice(
                 key="ingressante",
                 label="Ingressantes",
@@ -459,6 +522,7 @@ async def _compute_dashboard_analytics(
                 pct=_round_pct(cnt, total_applicants),
             ),
         ],
+        demographics_suppressed=demographics_suppressed,
     )
 
     edition_hours = hours_by_edition.get(target_edition.id, [])
@@ -487,10 +551,15 @@ async def _compute_dashboard_analytics(
     member_items: list[ExtensionMemberHoursItem] = []
     for mid in member_ids:
         user = members_map.get(mid)
+        if pseudonym_settings is not None:
+            shown_name, shown_id = member_pseudonym(pseudonym_settings, mid)
+        else:
+            shown_name = user.full_name if user else "Membro removido"
+            shown_id = mid
         member_items.append(
             ExtensionMemberHoursItem(
-                member_user_id=mid,
-                member_name=user.full_name if user else "Membro removido",
+                member_user_id=shown_id,
+                member_name=shown_name,
                 role=user.role.value if user else UserRole.MEMBRO.value,
                 is_active=user.is_active if user else False,
                 total_hours=round(hours_by_member[mid], 2),
@@ -587,7 +656,11 @@ async def _compute_dashboard_analytics(
                 enrolled_count=len(ed_enrolled),
                 eligible_count=ed_eligible,
                 retention_pct=_round_pct(ed_eligible, len(ed_enrolled)),
-                avg_grade=round(statistics.fmean(ed_scores), 2) if ed_scores else None,
+                avg_grade=(
+                    round(statistics.fmean(ed_scores), 2)
+                    if len(ed_scores) >= MIN_GROUP_SIZE
+                    else None
+                ),
                 total_extension_hours=ed_hours,
             )
         )
@@ -629,7 +702,9 @@ async def _compute_dashboard_analytics(
 
 @analytics_router.get("/dashboard", response_model=DashboardAnalyticsResponse)
 async def get_dashboard_analytics(
+    request: Request,
     db: DbSession,
+    settings: AppSettings,
     _reader: AnalyticsReaders,
     edition_id: Annotated[UUID | None, Query()] = None,
     modality: Annotated[CourseModality | None, Query()] = None,
@@ -640,12 +715,15 @@ async def get_dashboard_analytics(
         edition_id=edition_id,
         modality=modality,
         course_id=course_id,
+        pseudonym_settings=settings if is_mcp_channel(request) else None,
     )
 
 
 @analytics_router.get("/report.csv")
 async def export_institutional_report_csv(
+    request: Request,
     db: DbSession,
+    settings: AppSettings,
     actor: AnalyticsReaders,
     edition_id: Annotated[UUID | None, Query()] = None,
     modality: Annotated[CourseModality | None, Query()] = None,
@@ -656,6 +734,7 @@ async def export_institutional_report_csv(
         edition_id=edition_id,
         modality=modality,
         course_id=course_id,
+        pseudonym_settings=settings if is_mcp_channel(request) else None,
     )
 
     await record_audit(
@@ -708,6 +787,17 @@ async def export_institutional_report_csv(
                 "contagem",
                 stage.count,
                 f"{stage.pct_of_applicants}%",
+            ]
+        )
+    if data.grades.suppressed:
+        write_row(
+            [
+                "histograma_notas",
+                data.edition.code,
+                "-",
+                "alunos",
+                "-",
+                f"oculto: menos de {MIN_GROUP_SIZE} alunos com nota",
             ]
         )
     for bucket in data.grades.buckets:

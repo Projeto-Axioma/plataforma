@@ -390,8 +390,16 @@ async def test_api_key_auth_scopes_pii_allowlist_and_mcp_endpoints(
         f"/api/v1/mcp/courses/{course_id}/grades-summary", headers=ro_headers
     )
     assert grades_resp.status_code == 200, grades_resp.text
-    assert grades_resp.json()["grades"]["mean"] == 6.0
+    # Dois alunos com nota (menos de 5): a média seria a de quase uma pessoa só (KEY-05).
+    grades_json = grades_resp.json()["grades"]
+    assert grades_json["sample_size"] == 2
+    assert grades_json["suppressed"] is True
+    assert grades_json["mean"] is None
+    assert grades_json["median"] is None
+    assert grades_json["stddev"] is None
+    assert grades_json["buckets"] == []
     assert grades_resp.json()["assessments"][0]["graded_count"] == 2
+    assert grades_resp.json()["assessments"][0]["average_score"] is None
 
     alerts_resp = await client.get(
         f"/api/v1/mcp/dropout-alerts?edition_id={edition_id}", headers=ro_headers
