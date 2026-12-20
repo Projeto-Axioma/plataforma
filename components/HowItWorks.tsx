@@ -1,73 +1,59 @@
-import Friso from "@/components/Friso";
 import Peca from "@/components/Peca";
 import { EDITION_CONFIG } from "@/config/edition";
 
-const ITEMS = [
+const { location } = EDITION_CONFIG;
+
+const INFORMACOES = [
   {
-    title: "Aos sábados",
-    description: `As aulas acontecem semanalmente aos sábados. Cada ciclo dura um semestre letivo. ${EDITION_CONFIG.scheduleSummary}.`,
-    fundo: "text-secondary",
-    numero: "text-white",
+    titulo: "8h30 às 12h30",
+    descricao: "Um encontro por semana, aos sábados, durante um semestre.",
+    marca: <Peca forma="semicirculo" className="h-4 w-8 text-dados" />,
   },
   {
-    title: "No IMPA Tech",
-    description: `Atividades presenciais no Porto Maravalley (${EDITION_CONFIG.location.street}), integrando estudantes, do 8º ano do fundamental ao 3º ano do médio, ao ambiente universitário no Rio de Janeiro.`,
-    fundo: "text-computacao",
-    numero: "text-text",
+    titulo: "No IMPA Tech",
+    descricao: (
+      <>
+        <span className="block">{location.neighborhood}</span>
+        <a href={location.mapsUrl} className="link-texto">
+          {location.street}
+        </a>
+      </>
+    ),
+    marca: <Peca forma="arco" className="h-7 w-6 text-computacao" />,
   },
   {
-    title: "Gratuito",
-    description:
-      "Participação 100% gratuita para todos os estudantes selecionados. O transporte até o campus é por conta de cada participante.",
-    fundo: "text-dados",
-    numero: "text-text",
+    titulo: "Aulas gratuitas",
+    descricao: "Cada estudante cuida do seu transporte até o campus.",
+    marca: <Peca forma="circulo" className="size-6 text-fisica" />,
   },
   {
-    title: "Conteúdo universitário",
-    description:
-      "As turmas partem de minicursos introdutórios independentes e avançam para cursos longos estruturados com foco em rigor e demonstrações.",
-    fundo: "text-fisica",
-    numero: "text-white",
+    titulo: "Com mentoria",
+    descricao:
+      "Monitores da graduação ajudam você a resolver problemas e construir demonstrações.",
+    marca: <Peca forma="folha" className="size-7 text-primary" />,
   },
 ];
 
 export default function HowItWorks() {
   return (
-    <section id="como-funciona" className="px-4 py-14 sm:px-6 lg:px-12 lg:py-20">
-      <div className="mx-auto max-w-pagina">
-        <Friso variante={0} />
-        <h2 className="mt-6 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl">
+    <section id="como-funciona" className="px-4 pb-10 sm:px-6 lg:px-12 lg:pb-14">
+      <div className="mx-auto max-w-pagina border-t border-secondary/30 pt-7 lg:pt-9">
+        <h2 className="mb-6 font-display text-3xl font-semibold sm:sr-only">
           Como funciona
         </h2>
-        <p className="mt-5 max-w-2xl text-lg leading-relaxed text-text">
-          Cada encontro equilibra exposição teórica, resolução guiada de
-          problemas e acompanhamento próximo dos monitores da graduação.
-        </p>
-
-        <ol className="mt-12 grid grid-cols-1 gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-4">
-          {ITEMS.map((item, index) => (
-            <li key={item.title} className="group">
-              {/* Arco: a peça do "m" do logo carrega o número. */}
-              <div className="arco-sobe relative h-[4.6rem] w-[3.7rem]">
-                <Peca
-                  forma="arco"
-                  className={`absolute inset-0 h-full w-full ${item.fundo}`}
-                />
-                <span
-                  className={`absolute inset-x-0 bottom-2.5 text-center font-display text-3xl font-bold leading-none ${item.numero}`}
-                >
-                  {index + 1}
-                </span>
-              </div>
-              <h3 className="mt-5 font-display text-2xl font-semibold leading-tight text-text">
-                {item.title}
-              </h3>
-              <p className="mt-3 text-[1.0625rem] leading-relaxed text-text">
-                {item.description}
-              </p>
-            </li>
+        <dl className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4 xl:gap-8">
+          {INFORMACOES.map(({ titulo, descricao, marca }) => (
+            <div key={titulo}>
+              <dt className="flex items-center gap-3 font-display text-xl font-semibold leading-tight xl:text-2xl">
+                <span className="flex h-7 w-8 shrink-0 items-end sm:w-auto">{marca}</span>
+                {titulo}
+              </dt>
+              <dd className="mt-2 pl-11 text-base leading-normal sm:pl-0 lg:text-[1.0625rem]">
+                {descricao}
+              </dd>
+            </div>
           ))}
-        </ol>
+        </dl>
       </div>
     </section>
   );

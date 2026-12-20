@@ -5,7 +5,6 @@ import type { MediaSlot } from "@/types";
 interface EditorialMediaFrameProps {
   slot: Pick<MediaSlot, "src" | "alt" | "title" | "caption">;
   aspectClass?: string;
-  priority?: boolean;
   sizes?: string;
   compact?: boolean;
   /** "gota": três cantos bem arredondados e um reto. "cheia": círculo com um canto reto. */
@@ -19,7 +18,6 @@ interface EditorialMediaFrameProps {
 export default function EditorialMediaFrame({
   slot,
   aspectClass = "aspect-[4/3]",
-  priority = false,
   sizes = "(max-width: 768px) 100vw, 50vw",
   compact = false,
   forma = "gota",
@@ -43,7 +41,6 @@ export default function EditorialMediaFrame({
             alt={slot.alt}
             fill
             sizes={sizes}
-            priority={priority}
             className={`foto-aproxima object-cover ${objectClass}`}
           />
         ) : (
@@ -60,12 +57,10 @@ export default function EditorialMediaFrame({
           </div>
         )}
       </div>
-      {slot.src && !compact ? (
-        <figcaption className="mt-3 text-sm leading-relaxed text-text/80">
+      {slot.src && !compact && (
+        <figcaption className="mt-3 text-base leading-normal text-text/80">
           {slot.title}
         </figcaption>
-      ) : (
-        <figcaption className="sr-only">{slot.alt}</figcaption>
       )}
     </figure>
   );
