@@ -110,11 +110,17 @@ def check_environment_transport() -> None:
     """Confere `AXIOMA_API_URL` do ambiente. O servidor usa isto ao iniciar, para a pessoa
     ver o erro de configuração na hora e não só na primeira ferramenta que o agente chamar."""
     base_url = os.environ.get("AXIOMA_API_URL", "http://localhost:5001").strip().rstrip("/")
-    if base_url:
-        check_transport_security(
-            base_url,
-            allow_insecure_http=env_flag(ENV_ALLOW_INSECURE_HTTP, unknown_means=False),
+    if not base_url:
+        # Variável definida, mas vazia (ou só espaços ou "/"): antes o servidor subia e só
+        # falhava na primeira ferramenta chamada.
+        raise RuntimeError(
+            "AXIOMA_API_URL está vazio: informe a URL da API (por exemplo, "
+            "https://api.exemplo.org) ou remova a variável para usar http://localhost:5001."
         )
+    check_transport_security(
+        base_url,
+        allow_insecure_http=env_flag(ENV_ALLOW_INSECURE_HTTP, unknown_means=False),
+    )
 
 
 # ---------------------------------------------------------------------------

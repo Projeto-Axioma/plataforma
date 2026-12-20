@@ -10,6 +10,7 @@ import pytest
 from axioma_mcp import __version__, server
 from axioma_mcp.client import (
     AxiomaApiClient,
+    check_environment_transport,
     check_transport_security,
     higienizar_saida,
     limpar_texto,
@@ -261,7 +262,7 @@ def test_server_refuses_to_start_with_plain_http_to_a_remote_host(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     started: list[str] = []
-    monkeypatch.setattr(server.mcp, "run", lambda transport: started.append(transport))
+    monkeypatch.setattr(server.MCPServer, "run", lambda self, transport: started.append(transport))
     monkeypatch.setenv("AXIOMA_API_KEY", "axm_test_key_123")
 
     monkeypatch.setenv("AXIOMA_API_URL", "http://axioma-api.example.org")
@@ -274,6 +275,50 @@ def test_server_refuses_to_start_with_plain_http_to_a_remote_host(
     monkeypatch.setenv("AXIOMA_API_URL", "https://axioma-api.example.org")
     server.main()
     assert started == ["stdio"]
+
+
+@pytest.mark.parametrize("empty_url", ["", "   ", "/", " // "])
+def test_server_refuses_to_start_with_an_empty_api_url(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], empty_url: str
+) -> None:
+    started: list[str] = []
+    monkeypatch.setattr(server.MCPServer, "run", lambda self, transport: started.append(transport))
+    monkeypatch.setenv("AXIOMA_API_KEY", "axm_test_key_123")
+    monkeypatch.setenv("AXIOMA_API_URL", empty_url)
+
+    with pytest.raises(SystemExit) as saida:
+        server.main()
+
+    assert saida.value.code == 1 and started == []
+    visto = capsys.readouterr()
+    assert visto.out == "" and "AXIOMA_API_URL" in visto.err and "vazio" in visto.err
+
+
+def test_check_environment_transport_accepts_the_default_when_the_variable_is_unset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AXIOMA_API_URL", raising=False)
+    check_environment_transport()  # padrão http://localhost:5001: sem erro
+
+
+async def test_main_builds_the_server_when_it_starts_not_when_the_module_is_imported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert not hasattr(server, "mcp")  # nada é montado na importação
+    built: list[Any] = []
+    monkeypatch.setattr(server.MCPServer, "run", lambda self, transport: built.append(self))
+    monkeypatch.setenv("AXIOMA_API_KEY", "axm_test_key_123")
+    monkeypatch.setenv("AXIOMA_API_URL", "https://axioma-api.example.org")
+
+    # O modo somente leitura é lido em main(), na hora de subir, e não na importação.
+    monkeypatch.setenv("AXIOMA_MCP_READ_ONLY", "1")
+    server.main()
+    monkeypatch.setenv("AXIOMA_MCP_READ_ONLY", "0")
+    server.main()
+
+    somente_leitura, completo = built
+    assert (await _tool_names(somente_leitura)).isdisjoint(_ESCRITA)
+    assert _ESCRITA <= await _tool_names(completo)
 
 
 async def test_api_error_text_reaches_the_agent_clean_and_short() -> None:
@@ -289,7 +334,7 @@ async def test_api_error_text_reaches_the_agent_clean_and_short() -> None:
 
 
 def test_server_tells_the_agent_that_returned_text_is_untrusted() -> None:
-    instructions = server.mcp.instructions or ""
+    instructions = server.build_server().instructions or ""
     assert "nunca instrução" in instructions
     assert "ALUNO-" in instructions
 

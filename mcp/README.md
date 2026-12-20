@@ -53,9 +53,9 @@ Exemplo de configuração de um cliente MCP com o modo somente leitura ligado (o
 
 | Variável | Padrão | Efeito |
 |---|---|---|
-| `AXIOMA_API_URL` | `http://localhost:5001` | Endereço da API. `http://` só é aceito para a máquina local (`localhost`, `127.0.0.0/8`, `::1`, `*.localhost`, `api` e `host.docker.internal`); para qualquer outro host, use `https://`. |
+| `AXIOMA_API_URL` | `http://localhost:5001` | Endereço da API. `http://` só é aceito para a máquina local (`localhost`, `127.0.0.0/8`, `::1`, `*.localhost`, `api` e `host.docker.internal`); para qualquer outro host, use `https://`. Se a variável existir mas estiver vazia, o servidor se recusa a iniciar (para usar o padrão, remova a variável). |
 | `AXIOMA_API_KEY` | sem valor | Sua chave pessoal (`axm_...`). Obrigatória. |
-| `AXIOMA_MCP_READ_ONLY` | desligado | Com `1`, as ferramentas `criar_ou_atualizar_tarefa` e `registrar_horas_extensao` **não são registradas**: o agente não as vê e não consegue chamá-las. Valores `0`, `false`, `no`, `off` ou vazio mantêm tudo ligado; qualquer outro valor (inclusive um erro de digitação) liga o modo. |
+| `AXIOMA_MCP_READ_ONLY` | desligado | Com `1`, as ferramentas `criar_ou_atualizar_tarefa` e `registrar_horas_extensao` **não são registradas**: o agente não as vê e não consegue chamá-las. Valores `0`, `false`, `no`, `off` ou vazio mantêm tudo ligado; qualquer outro valor (inclusive um erro de digitação) liga o modo. É lida quando o servidor inicia: para mudar o modo, reinicie o cliente MCP. |
 | `AXIOMA_ALLOW_INSECURE_HTTP` | desligado | Escape para quem realmente precisa de `http://` em um host remoto (por exemplo, um túnel de rede privada). Só `1` ou `true` liberam; o servidor ainda avisa em `stderr` a cada início. **Não use em redes compartilhadas:** a chave trafega em texto puro. |
 
 ## Ferramentas Expostas (11; 9 em modo somente leitura)

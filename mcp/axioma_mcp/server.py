@@ -309,9 +309,6 @@ def build_server(*, read_only: bool | None = None) -> MCPServer:
     return server
 
 
-mcp = build_server()
-
-
 def main() -> None:
     try:
         check_environment_transport()
@@ -319,7 +316,10 @@ def main() -> None:
         # stderr: no transporte stdio, o stdout é reservado às mensagens do protocolo.
         print(f"ERRO axioma-mcp: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
-    mcp.run(transport="stdio")
+    # O servidor é montado aqui, e não na importação do módulo: assim `AXIOMA_MCP_READ_ONLY`
+    # vale como estava quando o processo subiu, e importar o módulo (testes, ferramentas)
+    # não lê o ambiente nem registra nada.
+    build_server().run(transport="stdio")
 
 
 if __name__ == "__main__":
