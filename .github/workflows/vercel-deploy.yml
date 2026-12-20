@@ -23,24 +23,45 @@ concurrency:
   group: vercel-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # CLI da Vercel em versão exata (achado CI-02: antes era vercel@latest, que
+  # instalava no job qualquer versão publicada na hora). Para atualizar, troque
+  # o número aqui, de preferência por uma versão com alguns dias de publicada, e
+  # acompanhe a primeira execução. Não é um segredo.
+  AXIOMA_VERCEL_CLI_VERSION: "69.1.0"
+
+# Este workflow tem dois jobs, um por ambiente (achado CI-02):
+#
+# - deploy-preview: pull requests do próprio repositório e execução manual com
+#   ambiente "preview". Não recebe id-token nem faz a sincronização do Drive,
+#   então o código de um pull request nunca tem acesso a credencial do Google.
+# - deploy-production: push na main e execução manual com ambiente "production".
+#   É o único com id-token: write e com os passos do Drive.
+#
+# O VERCEL_TOKEN só entra no env dos passos que falam com a Vercel (verificação,
+# pull e deploy). O passo de build NÃO recebe o token porque executa código do
+# repositório (scripts do package.json, next.config.ts, dependências). Testado
+# com a CLI 69.1.0: `vercel build` roda sem credencial, e `vercel pull` e
+# `vercel deploy` exigem. VERCEL_ORG_ID e VERCEL_PROJECT_ID são apenas
+# identificadores e ficam no env do job.
 jobs:
-  deploy:
-    name: Build & Deploy (Vercel)
+  deploy-preview:
+    name: Build & Deploy (Vercel, preview)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-      id-token: write # OIDC do GitHub -> token do Google para ler as fotos do Drive
     if: >
-      github.event_name == 'push' ||
-      github.event_name == 'workflow_dispatch' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' && inputs.environment == 'preview')
     env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     steps:
       - name: Verify Vercel secrets
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
             echo "::error::Configure VERCEL_TOKEN, VERCEL_ORG_ID e VERCEL_PROJECT_ID em Settings > Secrets and variables > Actions."
@@ -48,40 +69,102 @@ jobs:
           fi
 
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
 
+      # --ignore-scripts: o pacote da CLI e o binário nativo não têm scripts de
+      # instalação, então nada de código de terceiros roda na instalação.
       - name: Install Vercel CLI
-        run: npm install --global vercel@latest
+        run: |
+          npm install --global --ignore-scripts "vercel@${AXIOMA_VERCEL_CLI_VERSION}"
+          vercel --version
 
       - name: Pull Vercel environment (Preview)
-        if: >
-          (github.event_name == 'pull_request') ||
-          (github.event_name == 'workflow_dispatch' && inputs.environment == 'preview')
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: vercel pull --yes --environment=preview
 
+      - name: Build for Vercel (Preview)
+        run: vercel build
+
+      - name: Deploy prebuilt artifact (Preview)
+        id: deploy_preview
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          URL=$(vercel deploy --prebuilt)
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "### Preview Deploy (Vercel)" >> "$GITHUB_STEP_SUMMARY"
+          echo "$URL" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-production:
+    name: Build & Deploy (Vercel, production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # OIDC do GitHub -> token do Google para ler as fotos do Drive
+    if: >
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - name: Verify Vercel secrets
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "::error::Configure VERCEL_TOKEN, VERCEL_ORG_ID e VERCEL_PROJECT_ID em Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      # --ignore-scripts: o pacote da CLI e o binário nativo não têm scripts de
+      # instalação, então nada de código de terceiros roda na instalação.
+      - name: Install Vercel CLI
+        run: |
+          npm install --global --ignore-scripts "vercel@${AXIOMA_VERCEL_CLI_VERSION}"
+          vercel --version
+
       - name: Pull Vercel environment (Production)
-        if: >
-          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-          (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: vercel pull --yes --environment=production
 
       # Fotos do site: baixa das pastas Fotos_Site do Drive antes do build
-      # (docs/integracao-drive.md). Os dois passos ficam desligados enquanto a
-      # variável GCP_WORKLOAD_IDENTITY_PROVIDER não existir. Se falharem, o
-      # deploy segue com as fotos que estão no repositório.
+      # (docs/integracao-drive.md). Os dois passos só rodam na main, em push ou
+      # em execução manual disparada a partir da main (a execução manual segue
+      # sincronizando as fotos, como descreve o guia do Drive), e ficam
+      # desligados enquanto a variável GCP_WORKLOAD_IDENTITY_PROVIDER não
+      # existir. Nunca rodam em pull request. Se falharem, o deploy segue com as
+      # fotos que estão no repositório.
       - name: Authenticate to Google (Drive photos)
         id: gcp_auth
-        if: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
+        if: >
+          vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         continue-on-error: true
-        uses: google-github-actions/auth@v3
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
@@ -98,34 +181,13 @@ jobs:
           DRIVE_FOTOS_SITE_FOLDER_IDS: ${{ vars.DRIVE_FOTOS_SITE_FOLDER_IDS }}
         run: npm run sync:fotos
 
-      - name: Build for Vercel (Preview)
-        if: >
-          (github.event_name == 'pull_request') ||
-          (github.event_name == 'workflow_dispatch' && inputs.environment == 'preview')
-        run: vercel build
-
       - name: Build for Vercel (Production)
-        if: >
-          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-          (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')
         run: vercel build --prod
-
-      - name: Deploy prebuilt artifact (Preview)
-        id: deploy_preview
-        if: >
-          (github.event_name == 'pull_request') ||
-          (github.event_name == 'workflow_dispatch' && inputs.environment == 'preview')
-        run: |
-          URL=$(vercel deploy --prebuilt)
-          echo "url=$URL" >> "$GITHUB_OUTPUT"
-          echo "### Preview Deploy (Vercel)" >> "$GITHUB_STEP_SUMMARY"
-          echo "$URL" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Deploy prebuilt artifact (Production)
         id: deploy_prod
-        if: >
-          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-          (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           URL=$(vercel deploy --prebuilt --prod)
           echo "url=$URL" >> "$GITHUB_OUTPUT"
