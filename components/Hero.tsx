@@ -53,13 +53,13 @@ export default function Hero({ edition }: { edition: PublicEditionView }) {
         </div>
 
         {/* Foto em gota, com as linhas de construção do compasso. */}
-        <div className="relative order-first h-[clamp(220px,38svh,340px)] w-full md:order-none md:mr-[4%] md:aspect-square md:h-auto md:w-[94%] md:max-w-[32rem]">
+        <div className="relative order-first mx-auto aspect-square w-[min(70vw,17rem)] md:order-none md:mr-[4%] md:w-[94%] md:max-w-[32rem]">
           <svg
             aria-hidden="true"
             focusable="false"
             viewBox="0 0 400 400"
             fill="none"
-            className="absolute inset-0 hidden h-full w-full overflow-visible md:block text-secondary/30"
+            className="absolute inset-0 h-full w-full overflow-visible text-secondary/40 [stroke-width:1.5] md:text-secondary/30 md:[stroke-width:1]"
           >
             <circle
               cx="200"
@@ -88,7 +88,7 @@ export default function Hero({ edition }: { edition: PublicEditionView }) {
             />
           </svg>
 
-          <div className="compasso-foto absolute inset-0 overflow-hidden rounded-[2.5rem] rounded-tr-none bg-background md:inset-[5.5%] md:rounded-full md:rounded-tr-none">
+          <div className="compasso-foto absolute inset-[5.5%] overflow-hidden rounded-full rounded-tr-none bg-background">
             {foto.src && (
               <Image
                 src={foto.src}
@@ -96,27 +96,27 @@ export default function Hero({ edition }: { edition: PublicEditionView }) {
                 fill
                 loading="eager"
                 fetchPriority="high"
-                sizes="(max-width: 767px) calc(100vw - 32px), (max-width: 1440px) 34vw, 32vw"
-                className="object-cover object-[72%_58%] md:object-[78%_62%]"
+                sizes="(max-width: 767px) min(62vw, 242px), (max-width: 1440px) 34vw, 32vw"
+                className="object-cover object-[78%_62%]"
               />
             )}
           </div>
 
-          <p className="rotulo absolute bottom-3 left-3 rounded-[0.9rem] rounded-tr-none bg-surface/95 px-3 py-1.5 text-[0.9375rem] md:hidden">
+          <p className="rotulo absolute bottom-[3%] -left-[14%] rounded-[0.9rem] rounded-tr-none bg-surface/95 px-2.5 py-1 text-[0.875rem] md:hidden">
             <span className="flex shrink-0 gap-1">
-              <Peca forma="quarto" className="size-3.5 text-primary" />
-              <Peca forma="circulo" className="size-3.5 text-fisica" />
+              <Peca forma="quarto" className="size-3 text-primary" />
+              <Peca forma="circulo" className="size-3 text-fisica" />
             </span>
             {edition.registrationBadge}
           </p>
 
           <Peca
             forma="quarto"
-            className="compasso-quarto absolute right-0 top-0 size-14 text-dados md:right-[-4%] md:top-[2%] md:size-auto md:h-[21%] md:w-[21%]"
+            className="compasso-quarto absolute right-[-4%] top-[2%] h-[21%] w-[21%] text-dados"
           />
           <Peca
             forma="circulo"
-            className="compasso-circulo absolute -bottom-4 right-4 size-16 text-fisica md:bottom-[4%] md:right-[-2%] md:size-auto md:h-[26%] md:w-[26%]"
+            className="compasso-circulo absolute bottom-[4%] right-[-2%] h-[26%] w-[26%] text-fisica"
           />
         </div>
       </div>
