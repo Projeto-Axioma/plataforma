@@ -952,3 +952,23 @@ async def test_blocked_candidate_still_sees_a_finished_attempt(
     again = await client.post("/api/v1/exams/attempts/start")
     assert again.status_code == 200
     assert again.json()["attempt"]["status"] == "corrigida"
+
+
+async def test_edition_transitions_lock_the_edition(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """Abrir a prova, publicar o resultado e classificar não correm em paralelo."""
+    edition = await _edition(db_session)
+    await _dev_login(client, UserRole.ADM)
+    base = f"/api/v1/admin/selection/editions/{edition.id}"
+    calls = [
+        ("patch", base, {"exam_open": True}),
+        ("patch", base, {"exam_open": False}),
+        ("post", f"{base}/results", {"published": True}),
+        ("post", f"{base}/run-ranking", {"include_ties_at_cutoff": True}),
+    ]
+    for method, url, body in calls:
+        with capture_selects() as captured:
+            resp = await getattr(client, method)(url, json=body)
+        assert resp.status_code == 200, (url, resp.text)
+        assert locked_selects(captured, "editions"), url

@@ -86,8 +86,16 @@ async def _enforce_application_rate_limit(current_user: Applicants) -> User:
 RateLimitedApplicant = Annotated[User, Depends(_enforce_application_rate_limit)]
 
 
-async def _get_edition_or_404(db: DbSession, edition_id: UUID) -> Edition:
-    res = await db.execute(select(Edition).where(Edition.id == edition_id))
+async def _get_edition_or_404(
+    db: DbSession, edition_id: UUID, *, lock: bool = False
+) -> Edition:
+    query = select(Edition).where(Edition.id == edition_id)
+    if lock:
+        # Abrir a prova, publicar o resultado e classificar conferem o estado um do
+        # outro: com a trava, duas dessas mudanças ao mesmo tempo não passam juntas
+        # (prova aberta com resultado publicado reabriria o gabarito).
+        query = query.with_for_update().execution_options(populate_existing=True)
+    res = await db.execute(query)
     edition = res.scalar_one_or_none()
     if edition is None:
         raise HTTPException(
@@ -290,7 +298,7 @@ async def update_edition_settings(
     db: DbSession,
     admin: AdmUser,
 ) -> SelectionEditionPublic:
-    edition = await _get_edition_or_404(db, edition_id)
+    edition = await _get_edition_or_404(db, edition_id, lock=True)
 
     if payload.exam_open is True and not edition.exam_open and edition.results_published:
         raise HTTPException(
@@ -377,7 +385,7 @@ async def publish_edition_results(
     admin: AdmUser,
 ) -> SelectionEditionPublic:
     """Publica (ou retira) nota e classificação para os candidatos da edição."""
-    edition = await _get_edition_or_404(db, edition_id)
+    edition = await _get_edition_or_404(db, edition_id, lock=True)
 
     if payload.published and edition.exam_open:
         raise HTTPException(
@@ -536,7 +544,7 @@ async def execute_ranking(
     db: DbSession,
     admin: AdmUser,
 ) -> RankingRunResponse:
-    edition = await _get_edition_or_404(db, edition_id)
+    edition = await _get_edition_or_404(db, edition_id, lock=True)
 
     if edition.exam_open:
         # Com a prova aberta ainda há quem esteja fazendo a prova: o ranking sairia
