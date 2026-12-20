@@ -481,7 +481,8 @@ async def test_dashboard_metrics_u_shape_zero_pii_and_csv_audit(
     # e 0% (J,F,F,F): só os dois primeiros alcançam 75%.
     assert kpis["eligible_certificate_count"] == 2
     assert kpis["dropout_alert_count"] == 1  # 25%
-    assert kpis["attendance_rate_pct"] == 75.0  # (4+4+3+1) / 16 = 75%
+    # Taxa agregada também sem justificadas: presenças 4+4+2+0 = 10, faltas 0+0+1+3 = 4.
+    assert kpis["attendance_rate_pct"] == 71.4  # 10 / 14
     assert kpis["total_extension_hours"] == 10.5
     assert kpis["tasks_completed"] == 1
     assert kpis["tasks_open"] == 2

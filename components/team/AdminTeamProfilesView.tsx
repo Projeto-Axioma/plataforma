@@ -826,7 +826,7 @@ function ProfileEditor({
           />
           {draft.section === "professores" && (
             <span className="block text-sm text-text/70">
-              Para aparecer automaticamente em Cursos longos ou Minicursos em /equipe, cite o nome do curso na linha do cartão ou nas funções (ex.: Álgebra, Análise, Cálculo com Probabilidade).
+              Para aparecer automaticamente em Cursos longos ou Minicursos em /equipe, cite o nome do curso na linha do cartão ou nas funções (ex.: Álgebra, Análise, Probabilidade e Cálculo).
             </span>
           )}
         </label>

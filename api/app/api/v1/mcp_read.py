@@ -218,8 +218,9 @@ async def get_mcp_course_attendance_summary(
             if (rec := recs_by_student_session.get((app.user_id, s.id))) is not None
         }
         summary = compute_student_attendance_summary(sessions, s_recs)
-        att_num += summary.present_count + summary.justified_count
-        att_den += summary.total_sessions
+        # Regulamento 4.2: faltas justificadas não entram no cálculo.
+        att_num += summary.present_count
+        att_den += summary.present_count + summary.absent_count
         if summary.eligible_certificate:
             eligible_count += 1
         if summary.dropout_alert:

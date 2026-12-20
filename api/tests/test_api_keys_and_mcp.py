@@ -387,7 +387,8 @@ async def test_api_key_auth_scopes_pii_allowlist_and_mcp_endpoints(
     )
     assert att_resp.status_code == 200, att_resp.text
     att_json = att_resp.json()
-    assert att_json["attendance_rate_pct"] == 50.0
+    # Regulamento 4.2: faltas justificadas fora do cálculo (presenças / (presenças + faltas)).
+    assert att_json["attendance_rate_pct"] == 33.3
     assert att_json["eligible_count"] == 1
     assert att_json["dropout_alert_count"] == 1
     assert att_json["alerts"][0]["student_ref"].startswith("ALUNO-")

@@ -24,7 +24,7 @@
 Cursos longos:
 - Álgebra: teoria de grupos, teorema de Lagrange, ações de grupo e teoremas de Sylow.
 - Análise: construção dos números reais, sequências, séries, limites e continuidade, com demonstrações rigorosas.
-- Cálculo com Probabilidade: probabilidade e combinatória até o Teorema Central do Limite, com o cálculo apresentado conforme a necessidade.
+- Probabilidade e Cálculo: probabilidade e combinatória até o Teorema Central do Limite, com o cálculo apresentado conforme a necessidade.
 
 Minicursos: Aritmética Modular, Combinatória, Corpos e Polinômios, Diferenciabilidade, Estatística, Geometria Analítica, Geometria Euclidiana, Geometria Não Euclidiana, Grupos e Simetria, Integral, Introdução às Provas Matemáticas, Limites e Funções, Números Complexos, Planos Projetivos Finitos, Probabilidade, Probabilidade e Martingais, Sequências e Séries, Teoria dos Números e Trigonometria.
 
