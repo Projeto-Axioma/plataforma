@@ -6,7 +6,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 # Projeto Axioma — IMPA Tech
 
-Plataforma web do Projeto Axioma: site público e área logada (`/painel`) em `pt-BR` com Next.js 16 App Router, React 19, Tailwind CSS v4 e Framer Motion, mais a API em Python (FastAPI, PostgreSQL, Alembic) em `api/` e o servidor MCP em `mcp/`. A visão geral, o deploy e como rodar tudo localmente estão no `README.md`.
+Plataforma web do Projeto Axioma: site público e área logada (`/painel`) em `pt-BR` com Next.js 16 App Router, React 19 e Tailwind CSS v4, mais a API em Python (FastAPI, PostgreSQL, Alembic) em `api/` e o servidor MCP em `mcp/`. A visão geral, o deploy e como rodar tudo localmente estão no `README.md`.
 
 ## Commands
 - Install (frontend): `npm ci`

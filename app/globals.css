@@ -660,7 +660,42 @@ li {
   }
 }
 
+/* Os slides dividem uma célula do grid. O maior reserva a altura do conjunto.
+   visibility retira os links da navegação. A moldura de proporção fixa reserva
+   o lugar da foto mesmo quando a imagem lazy ainda não está em exibição. */
+.slide {
+  grid-area: 1 / 1;
+}
+
+.slide:not([data-ativo]) {
+  visibility: hidden;
+}
+
+.slide:not([data-ativo]) img {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .slide[data-ativo] {
+    animation: surgir 0.32s var(--ease-assenta) both;
+  }
+}
+
 @media (scripting: none) {
+  .controles-slides {
+    display: none;
+  }
+
+  .slide,
+  .slide:not([data-ativo]) {
+    grid-area: auto;
+    visibility: visible;
+  }
+
+  .slide:not([data-ativo]) img {
+    display: block;
+  }
+
   .friso .friso-peca {
     opacity: 1;
     transform: none;

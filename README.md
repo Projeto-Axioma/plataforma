@@ -11,7 +11,7 @@ Plataforma web do **Projeto Axioma**, projeto de extensão do [IMPA Tech](https:
 
 | Parte | Tecnologias |
 |---|---|
-| Front-end (raiz) | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Framer Motion |
+| Front-end (raiz) | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4 |
 | API (`api/`) | Python, FastAPI, SQLAlchemy, Alembic, PostgreSQL, `uv` |
 | MCP (`mcp/`) | Python, SDK oficial do Model Context Protocol, `httpx`, `uv` |
 | Hospedagem | Vercel (site), Render (API em Docker), Neon (PostgreSQL) |

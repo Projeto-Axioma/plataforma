@@ -250,7 +250,7 @@ export default function Navbar() {
       popover={usaPopover ? "auto" : undefined}
       hidden={!usaPopover && !menuOpen}
       onBeforeToggle={aoAlternarMenu}
-      aria-label={nomeNavegacao}
+      aria-label={`${nomeNavegacao}, menu compacto`}
       className="menu-movel surgir border-t border-secondary/20 bg-surface px-4 py-4 text-text sm:px-6 lg:hidden"
     >
       <ul className="flex flex-col">
