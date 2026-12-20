@@ -12,7 +12,6 @@ export interface EditionConfig {
   registrationStatus: RegistrationStatus;
   registrationBadge: string;
   scheduleSummary: string;
-  vacanciesSummary: string;
   vacanciesDetail: string;
   email: string;
   impaTechUrl: string;

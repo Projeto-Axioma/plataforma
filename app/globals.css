@@ -671,10 +671,6 @@ li {
   visibility: hidden;
 }
 
-.slide:not([data-ativo]) img {
-  display: none;
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .slide[data-ativo] {
     animation: surgir 0.32s var(--ease-assenta) both;

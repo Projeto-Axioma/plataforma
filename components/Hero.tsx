@@ -14,7 +14,7 @@ export default function Hero({ edition }: { edition: PublicEditionView }) {
     >
       <div className="mx-auto grid max-w-pagina items-center gap-5 md:grid-cols-[1.15fr_1fr] md:gap-10">
         <div>
-          <p className="rotulo hidden md:flex">
+          <p className="rotulo sr-only md:not-sr-only md:flex">
             <span className="flex shrink-0 gap-1">
               <Peca forma="quarto" className="size-4 text-primary" />
               <Peca forma="circulo" className="size-4 text-fisica" />
@@ -102,7 +102,7 @@ export default function Hero({ edition }: { edition: PublicEditionView }) {
             )}
           </div>
 
-          <p className="rotulo absolute bottom-[3%] -left-[14%] rounded-[0.9rem] rounded-tr-none border border-secondary/25 bg-surface px-2.5 py-1 text-[0.875rem] shadow-[0_4px_14px_-6px] shadow-text/35 md:hidden">
+          <p aria-hidden="true" className="rotulo absolute bottom-[3%] -left-[14%] rounded-[0.9rem] rounded-tr-none border border-secondary/25 bg-surface px-2.5 py-1 text-[0.875rem] shadow-[0_4px_14px_-6px] shadow-text/35 md:hidden">
             <span className="flex shrink-0 gap-1">
               <Peca forma="quarto" className="size-3 text-primary" />
               <Peca forma="circulo" className="size-3 text-fisica" />
