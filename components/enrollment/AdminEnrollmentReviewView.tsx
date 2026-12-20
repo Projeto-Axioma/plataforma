@@ -24,6 +24,7 @@ const DOC_ORDER: EnrollmentDocType[] = [
 
 export default function AdminEnrollmentReviewView() {
   const [items, setItems] = useState<AdminEnrollmentItem[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [noteInputs, setNoteInputs] = useState<Record<string, string>>({});
   const [activeNoteDocId, setActiveNoteDocId] = useState<string | null>(null);
@@ -36,6 +37,7 @@ export default function AdminEnrollmentReviewView() {
     try {
       const resp = await listAdminEnrollments();
       setItems(resp.items);
+      setTotal(resp.total);
     } catch (error) {
       setErrorMessage(
         error instanceof ApiError
@@ -120,6 +122,12 @@ export default function AdminEnrollmentReviewView() {
     }
   }
 
+  // Membros recebem só nome, turma e documentos: e-mail, nascimento e responsável
+  // ficam com ADM. Sem e-mail na resposta, a tela mostra apenas o que veio.
+  const isReducedView =
+    items.length > 0 && items.every((item) => !item.application.user_email);
+  const hiddenCount = Math.max(total - items.length, 0);
+
   return (
     <div className="space-y-6">
       <section className="rounded-tr-[2rem] bg-secondary p-6 text-white">
@@ -127,13 +135,29 @@ export default function AdminEnrollmentReviewView() {
           Conferência documental · ADM e Membros
         </p>
         <h2 className="mt-1 font-display text-2xl font-semibold text-white">
-          Fila de convocados e matrículas ({items.length})
+          Fila de convocados e matrículas ({Math.max(total, items.length)})
         </h2>
         <p className="mt-1 text-sm text-white/85">
           Valide os 3 documentos obrigatórios e confirme a matrícula para
           promover automaticamente a conta do candidato para Aluno.
         </p>
+        {isReducedView && (
+          <p className="mt-2 text-sm text-white/85">
+            Visão reduzida: e-mail, data de nascimento e dados do responsável
+            aparecem apenas para ADM.
+          </p>
+        )}
       </section>
+
+      {hiddenCount > 0 && (
+        <div
+          role="status"
+          className="rounded-tr-[1.25rem] border border-dados/40 bg-dados/15 px-4 py-3 text-sm font-medium text-secondary"
+        >
+          Mostrando {items.length} de {total} matrículas. As demais não cabem em
+          uma única carga; avise a coordenação técnica para paginar esta tela.
+        </div>
+      )}
 
       {feedback && (
         <div
@@ -182,7 +206,7 @@ export default function AdminEnrollmentReviewView() {
                       {app.user_name}
                     </h3>
                     <p className="mt-0.5 text-sm text-text">
-                      {app.user_email} · Turma:{" "}
+                      {app.user_email ? `${app.user_email} · ` : ""}Turma:{" "}
                       <strong>{app.assigned_course_name ?? "—"}</strong>
                     </p>
                   </div>

@@ -1,0 +1,747 @@
+"""Segurança da matrícula: validação dos arquivos, reenvio, auditoria e visão reduzida.
+
+Cobre os achados AUZ-01, AUZ-08, UPL-01 e UPL-02 (complementos) e EXM-06 (envio de
+documentos) da auditoria de segurança.
+"""
+
+import io
+import json
+import zlib
+from pathlib import Path
+
+import pytest
+from httpx import AsyncClient
+from PIL import Image
+from PIL.PngImagePlugin import PngInfo
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+import app.services.storage as storage_module
+from app.api.v1 import enrollments as enrollments_module
+from app.core.config import Settings
+from app.models.audit import AuditLog
+from app.models.user import UserRole
+from app.services.storage import find_unsafe_pdf_feature
+
+PASSWORD = "senha-candidato-123"
+SIMPLE_PDF = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"
+DOC_TYPES = ("identidade", "comprovante_escolar", "termo_aceite")
+
+
+# ----------------------------------------------------------------------------
+# Arquivos de teste
+# ----------------------------------------------------------------------------
+
+
+def _jpeg(
+    size: tuple[int, int] = (20, 10),
+    *,
+    orientation: int | None = None,
+    comment: bytes | None = None,
+    trailer: bytes = b"",
+) -> bytes:
+    image = Image.new("RGB", size, (200, 30, 30))
+    exif = Image.Exif()
+    exif[0x010F] = "Aparelho Secreto"  # fabricante
+    exif[0x013B] = "Fulana de Tal"  # autor
+    if orientation is not None:
+        exif[0x0112] = orientation
+    output = io.BytesIO()
+    image.save(output, format="JPEG", exif=exif, comment=comment)
+    return output.getvalue() + trailer
+
+
+def _png(
+    size: tuple[int, int] = (8, 8),
+    *,
+    mode: str = "RGB",
+    text: str | None = None,
+    trailer: bytes = b"",
+) -> bytes:
+    image = Image.new(mode, size)
+    info = PngInfo()
+    if text is not None:
+        info.add_text("Author", text)
+    output = io.BytesIO()
+    image.save(output, format="PNG", pnginfo=info)
+    return output.getvalue() + trailer
+
+
+def _pdf(extra_catalog: bytes = b"") -> bytes:
+    return b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog " + extra_catalog + b" >>\nendobj\n%%EOF\n"
+
+
+def _pdf_with_stream(content: bytes, dictionary: bytes = b"") -> bytes:
+    compressed = zlib.compress(content)
+    return (
+        b"%PDF-1.5\n4 0 obj\n<< "
+        + dictionary
+        + b"/Filter /FlateDecode /Length "
+        + str(len(compressed)).encode()
+        + b" >>\nstream\n"
+        + compressed
+        + b"\nendstream\nendobj\n%%EOF\n"
+    )
+
+
+# ----------------------------------------------------------------------------
+# Fluxo da matrícula
+# ----------------------------------------------------------------------------
+
+
+async def _dev_login(client: AsyncClient, role: UserRole) -> None:
+    resp = await client.post("/api/v1/auth/dev-login", json={"role": role.value})
+    assert resp.status_code == 200, resp.text
+
+
+async def _login(client: AsyncClient, email: str) -> None:
+    resp = await client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
+    assert resp.status_code == 200, resp.text
+
+
+async def _convocar(
+    client: AsyncClient, email: str, name: str, *, minor: bool = False
+) -> str:
+    """Cria a conta, inscreve no minicurso e convoca como ADM. Termina logado como ADM."""
+    register = await client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "full_name": name, "password": PASSWORD},
+    )
+    assert register.status_code == 201, register.text
+    await _login(client, email)
+
+    course = next(
+        c
+        for c in (await client.get("/api/v1/selection/current")).json()["courses"]
+        if c["modality"] == "minicurso"
+    )
+    payload: dict[str, object] = {
+        "modality": "minicurso",
+        "is_returning_student": False,
+        "school_name": "Colégio Exemplo Reservado",
+        "school_type": "publica",
+        "grade_level": "2_em",
+        "birth_date": "2012-03-15" if minor else "2006-07-07",
+    }
+    if minor:
+        payload["grade_level"] = "1_em"
+        payload["guardian_name"] = "Responsável Reservado"
+        payload["guardian_email"] = "responsavel.reservado@exemplo.org"
+    created = await client.post("/api/v1/selection/applications", json=payload)
+    assert created.status_code == 201, created.text
+    application_id = created.json()["id"]
+
+    await _dev_login(client, UserRole.ADM)
+    convoked = await client.patch(
+        f"/api/v1/admin/selection/applications/{application_id}",
+        json={
+            "status": "convocado",
+            "assigned_course_id": course["id"],
+            "admin_notes": "NOTA INTERNA: não mostrar ao revisor",
+        },
+    )
+    assert convoked.status_code == 200, convoked.text
+    return application_id
+
+
+async def _upload(
+    client: AsyncClient,
+    doc_type: str,
+    content: bytes,
+    *,
+    name: str = "documento.pdf",
+    mime: str = "application/pdf",
+):
+    return await client.post(
+        "/api/v1/enrollments/me/documents",
+        data={"doc_type": doc_type},
+        files={"file": (name, content, mime)},
+    )
+
+
+async def _review(client: AsyncClient, doc_id: str, review_status: str, note: str | None = None):
+    body: dict[str, str] = {"review_status": review_status}
+    if note:
+        body["review_note"] = note
+    return await client.patch(f"/api/v1/admin/enrollments/documents/{doc_id}", json=body)
+
+
+def _queue_item(listing: dict, name: str) -> dict:
+    """Item da fila de um candidato. A semente de desenvolvimento já traz um aluno na fila."""
+    return next(i for i in listing["items"] if i["application"]["user_name"] == name)
+
+
+def _stored_files(settings: Settings) -> list[Path]:
+    return sorted((Path(settings.upload_dir) / "enrollments").glob("*"))
+
+
+async def _audit_rows(db_session: AsyncSession, action: str) -> list[AuditLog]:
+    result = await db_session.execute(
+        select(AuditLog).where(AuditLog.action == action).order_by(AuditLog.created_at.asc())
+    )
+    return list(result.scalars().all())
+
+
+# ----------------------------------------------------------------------------
+# UPL-02: estrutura dos arquivos
+# ----------------------------------------------------------------------------
+
+
+async def test_images_are_reencoded_without_metadata(
+    client: AsyncClient, test_settings: Settings
+) -> None:
+    await _convocar(client, "imagens@exemplo.org", "Candidata Imagens")
+    await _login(client, "imagens@exemplo.org")
+
+    jpeg = _jpeg(orientation=6, comment=b"segredo no comentario", trailer=b"<script>x</script>")
+    png = _png(text="Fulana de Tal", trailer=b"TRAILER-OCULTO")
+    assert b"Aparelho Secreto" in jpeg and b"TRAILER-OCULTO" in png
+
+    sent_jpeg = await _upload(client, "identidade", jpeg, name="rg.jpg", mime="image/jpeg")
+    sent_png = await _upload(
+        client, "comprovante_escolar", png, name="declaracao.png", mime="image/png"
+    )
+    assert sent_jpeg.status_code == 200, sent_jpeg.text
+    assert sent_png.status_code == 200, sent_png.text
+
+    await _dev_login(client, UserRole.ADM)
+    stored_jpeg = await client.get(
+        f"/api/v1/enrollments/documents/{sent_jpeg.json()['id']}/download"
+    )
+    stored_png = await client.get(
+        f"/api/v1/enrollments/documents/{sent_png.json()['id']}/download"
+    )
+    assert stored_jpeg.status_code == stored_png.status_code == 200
+
+    # O tamanho registrado é o do arquivo gravado, não o do enviado.
+    assert sent_jpeg.json()["size_bytes"] == len(stored_jpeg.content)
+    assert sent_png.json()["size_bytes"] == len(stored_png.content)
+
+    for content in (stored_jpeg.content, stored_png.content):
+        for leftover in (
+            b"Aparelho Secreto",
+            b"Fulana de Tal",
+            b"segredo no comentario",
+            b"<script>",
+            b"TRAILER-OCULTO",
+            b"Exif",
+        ):
+            assert leftover not in content
+
+    reopened_jpeg = Image.open(io.BytesIO(stored_jpeg.content))
+    assert reopened_jpeg.format == "JPEG"
+    assert reopened_jpeg.size == (10, 20)  # a rotação do EXIF foi aplicada aos pixels
+    assert len(reopened_jpeg.getexif()) == 0
+    assert "comment" not in reopened_jpeg.info and "exif" not in reopened_jpeg.info
+
+    reopened_png = Image.open(io.BytesIO(stored_png.content))
+    assert reopened_png.format == "PNG"
+    assert reopened_png.size == (8, 8)
+    assert "Author" not in reopened_png.info
+
+    assert len(_stored_files(test_settings)) == 2
+
+
+async def test_png_transparency_survives_cleaning(
+    client: AsyncClient,
+) -> None:
+    await _convocar(client, "alfa@exemplo.org", "Candidata Alfa")
+    await _login(client, "alfa@exemplo.org")
+
+    palette = Image.new("P", (4, 4), 0)
+    palette.putpalette([255, 0, 0, 0, 255, 0])
+    output = io.BytesIO()
+    palette.save(output, format="PNG", transparency=0)
+    sent = await _upload(
+        client, "identidade", output.getvalue(), name="logo.png", mime="image/png"
+    )
+    assert sent.status_code == 200, sent.text
+
+    await _dev_login(client, UserRole.ADM)
+    stored = await client.get(f"/api/v1/enrollments/documents/{sent.json()['id']}/download")
+    reopened = Image.open(io.BytesIO(stored.content)).convert("RGBA")
+    assert reopened.getpixel((0, 0))[3] == 0
+
+
+async def test_corrupt_or_huge_images_are_rejected(
+    client: AsyncClient, test_settings: Settings
+) -> None:
+    await _convocar(client, "corrompido@exemplo.org", "Candidato Corrompido")
+    await _login(client, "corrompido@exemplo.org")
+
+    valid_jpeg = _jpeg(size=(200, 200))
+    huge = io.BytesIO()
+    # 48 milhões de pixels em 1 bit: arquivo pequeno, memória grande ao decodificar.
+    Image.new("1", (8000, 6000)).save(huge, format="PNG")
+    assert len(huge.getvalue()) < test_settings.max_upload_bytes
+
+    cases = {
+        "jpeg com lixo": (b"\xff\xd8\xff\xe0" + b"lixo" * 60, "image/jpeg"),
+        "png com lixo": (b"\x89PNG\r\n\x1a\n" + b"lixo" * 60, "image/png"),
+        "jpeg cortado": (valid_jpeg[: len(valid_jpeg) // 2], "image/jpeg"),
+    }
+    for label, (content, mime) in cases.items():
+        resp = await _upload(client, "identidade", content, name="x", mime=mime)
+        assert resp.status_code == 400, label
+        assert "Formato inválido" in resp.json()["detail"], label
+
+    too_big = await _upload(client, "identidade", huge.getvalue(), name="x.png", mime="image/png")
+    assert too_big.status_code == 400
+    assert "resolução" in too_big.json()["detail"]
+
+    assert _stored_files(test_settings) == []
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        _pdf(b"/OpenAction << /S /JavaScript /JS (app.alert(1)) >>"),
+        _pdf(b"/Names << /JavaScript 5 0 R >>"),
+        _pdf(b"/OpenAction << /S /Launch /F (calc.exe) >>"),
+        _pdf(b"/Names << /EmbeddedFiles 7 0 R >>"),
+        _pdf(b"/Type /EmbeddedFile"),
+        _pdf(b"/AA << /O << /S /Java#53cript /JS (x) >> >>"),  # nome com escape hexadecimal
+        _pdf_with_stream(  # objeto escondido em fluxo comprimido (PDF moderno)
+            b"5 0 obj << /S /Launch /F (calc.exe) >> endobj",
+            b"/Type /ObjStm /N 1 /First 4 ",
+        ),
+        _pdf_with_stream(
+            b"<< /S /Java#53cript >>",
+            b"/Type /ObjStm /N 1 /First 4 ",
+        ),
+    ],
+    ids=[
+        "javascript",
+        "arvore-javascript",
+        "launch",
+        "embedded-files",
+        "embedded-file",
+        "nome-com-escape",
+        "objstm-comprimido",
+        "objstm-com-escape",
+    ],
+)
+async def test_pdf_with_active_content_is_rejected(
+    client: AsyncClient, test_settings: Settings, content: bytes
+) -> None:
+    await _convocar(client, "pdf.ativo@exemplo.org", "Candidato PDF")
+    await _login(client, "pdf.ativo@exemplo.org")
+
+    resp = await _upload(client, "identidade", content)
+    assert resp.status_code == 400, resp.text
+    assert "scripts" in resp.json()["detail"]
+    assert _stored_files(test_settings) == []
+
+
+def test_find_unsafe_pdf_feature_accepts_plain_pdfs_and_flags_hidden_ones() -> None:
+    harmless_stream = _pdf_with_stream(b"BT /F1 12 Tf (Declaracao escolar) Tj ET")
+    assert find_unsafe_pdf_feature(SIMPLE_PDF) is None
+    assert find_unsafe_pdf_feature(harmless_stream) is None
+    # Nomes que só começam como os proibidos não são os proibidos.
+    assert find_unsafe_pdf_feature(_pdf(b"/Launcher 1 /JavaScriptX 2 /OpenActions 3")) is None
+    # Criptografia sem fluxos de objetos: os nomes continuam legíveis, então passa.
+    assert find_unsafe_pdf_feature(_pdf(b"/Encrypt 9 0 R")) is None
+    # Binário qualquer comprimido não é confundido com nada.
+    assert find_unsafe_pdf_feature(_pdf_with_stream(bytes(range(256)) * 400)) is None
+
+    # Com criptografia e objetos comprimidos, nada pode ser verificado.
+    encrypted = _pdf_with_stream(b"qualquer coisa", b"/Type /ObjStm /N 1 /First 4 /Encrypt ")
+    assert find_unsafe_pdf_feature(encrypted) == "opaque"
+
+    # O nome cruza a fronteira entre dois pedaços da descompressão.
+    boundary = b"A" * (storage_module._PDF_SCAN_CHUNK_BYTES - 4) + b"/Launch "
+    assert find_unsafe_pdf_feature(_pdf_with_stream(boundary)) == "active"
+
+    # Fluxo com tamanho múltiplo exato do pedaço: nada fica retido sem ser lido.
+    size = 3 * storage_module._PDF_SCAN_CHUNK_BYTES
+    exact = b"\x00" * (size - 7) + b"/Launch"
+    pieces = list(storage_module._inflate_chunks(memoryview(zlib.compress(exact))))
+    assert sum(len(piece) for piece in pieces) == size
+    assert find_unsafe_pdf_feature(_pdf_with_stream(exact)) == "active"
+
+
+def test_pdf_scan_has_a_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    bomb = _pdf_with_stream(b"\x00" * 4_000_000)
+    assert len(bomb) < 10_000
+    assert find_unsafe_pdf_feature(bomb) is None  # dentro do orçamento padrão
+
+    monkeypatch.setattr(storage_module, "_PDF_SCAN_BUDGET_BYTES", 1024 * 1024)
+    assert find_unsafe_pdf_feature(bomb) == "opaque"
+
+    monkeypatch.setattr(storage_module, "_PDF_SCAN_BUDGET_BYTES", 256 * 1024 * 1024)
+    monkeypatch.setattr(storage_module, "_PDF_MAX_STREAMS", 2)
+    one_stream = _pdf_with_stream(b"x" * 50).split(b"\n", 1)[1]
+    many = b"%PDF-1.5\n" + one_stream * 5
+    assert find_unsafe_pdf_feature(many) == "opaque"
+
+
+async def test_simple_pdfs_still_upload(client: AsyncClient, test_settings: Settings) -> None:
+    await _convocar(client, "pdf.simples@exemplo.org", "Candidata PDF Simples")
+    await _login(client, "pdf.simples@exemplo.org")
+
+    for doc_type, content in zip(
+        DOC_TYPES,
+        (SIMPLE_PDF, _pdf_with_stream(b"BT (Termo) Tj ET"), _pdf(b"/Encrypt 9 0 R")),
+        strict=True,
+    ):
+        resp = await _upload(client, doc_type, content)
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["content_type"] == "application/pdf"
+        assert resp.json()["size_bytes"] == len(content)  # PDF é guardado como veio
+    assert len(_stored_files(test_settings)) == 3
+
+
+# ----------------------------------------------------------------------------
+# UPL-01: formulário de envio
+# ----------------------------------------------------------------------------
+
+
+async def test_upload_form_has_low_limits_and_authenticates_first(
+    client: AsyncClient, test_settings: Settings
+) -> None:
+    await _convocar(client, "formulario@exemplo.org", "Candidato Formulário")
+    await client.post("/api/v1/auth/logout")
+
+    two_files = [
+        ("file", ("a.pdf", SIMPLE_PDF, "application/pdf")),
+        ("file", ("b.pdf", SIMPLE_PDF, "application/pdf")),
+    ]
+    # Sem login, o corpo nem chega a ser processado: 401, não 400.
+    anonymous = await client.post(
+        "/api/v1/enrollments/me/documents", data={"doc_type": "identidade"}, files=two_files
+    )
+    assert anonymous.status_code == 401
+
+    await _login(client, "formulario@exemplo.org")
+    url = "/api/v1/enrollments/me/documents"
+
+    several_files = await client.post(url, data={"doc_type": "identidade"}, files=two_files)
+    assert several_files.status_code == 400
+    assert "um único arquivo" in several_files.json()["detail"]
+
+    many_fields = await client.post(
+        url,
+        data={"doc_type": "identidade", "a": "1", "b": "2"},
+        files={"file": ("a.pdf", SIMPLE_PDF, "application/pdf")},
+    )
+    assert many_fields.status_code == 400
+
+    long_field = await client.post(
+        url,
+        data={"doc_type": "identidade" + "x" * 2048},
+        files={"file": ("a.pdf", SIMPLE_PDF, "application/pdf")},
+    )
+    assert long_field.status_code == 400
+
+    no_file = await client.post(url, data={"doc_type": "identidade"})
+    assert no_file.status_code == 422
+    bad_type = await _upload(client, "cpf", SIMPLE_PDF)
+    assert bad_type.status_code == 422
+    json_body = await client.post(url, json={"doc_type": "identidade"})
+    assert json_body.status_code == 422
+
+    assert _stored_files(test_settings) == []
+    assert (await _upload(client, "identidade", SIMPLE_PDF)).status_code == 200
+
+
+# ----------------------------------------------------------------------------
+# AUZ-08: reenvio
+# ----------------------------------------------------------------------------
+
+
+async def test_approved_document_and_confirmed_enrollment_block_replacement(
+    client: AsyncClient, test_settings: Settings, db_session: AsyncSession
+) -> None:
+    application_id = await _convocar(client, "reenvio@exemplo.org", "Candidata Reenvio")
+    await _login(client, "reenvio@exemplo.org")
+
+    docs: dict[str, dict[str, str]] = {}
+    for doc_type in DOC_TYPES:
+        resp = await _upload(client, doc_type, SIMPLE_PDF + doc_type.encode())
+        assert resp.status_code == 200, resp.text
+        docs[doc_type] = resp.json()
+
+    # Documento ainda pendente pode ser trocado; o arquivo antigo é apagado.
+    swap = await _upload(client, "identidade", SIMPLE_PDF + b"segunda versao")
+    assert swap.status_code == 200
+    assert len(_stored_files(test_settings)) == 3
+
+    await _dev_login(client, UserRole.MEMBRO)
+    identity_id = docs["identidade"]["id"]
+    assert (await _review(client, identity_id, "aprovado")).status_code == 200
+
+    # Aprovado: não troca. O arquivo aprovado continua lá, intacto.
+    files_before = {f.name: f.read_bytes() for f in _stored_files(test_settings)}
+    await _login(client, "reenvio@exemplo.org")
+    blocked = await _upload(client, "identidade", SIMPLE_PDF + b"troca indevida")
+    assert blocked.status_code == 409
+    assert "aprovado" in blocked.json()["detail"]
+    assert {f.name: f.read_bytes() for f in _stored_files(test_settings)} == files_before
+
+    # A equipe reabre a análise (pede correção): agora o candidato pode reenviar.
+    await _dev_login(client, UserRole.MEMBRO)
+    reopen = await _review(client, identity_id, "pendencia_correcao", "Foto desfocada.")
+    assert reopen.status_code == 200
+    await _login(client, "reenvio@exemplo.org")
+    again = await _upload(client, "identidade", SIMPLE_PDF + b"nova foto")
+    assert again.status_code == 200
+    assert again.json()["review_status"] == "pendente"
+
+    # Aprova tudo e confirma a matrícula.
+    await _dev_login(client, UserRole.MEMBRO)
+    for doc_type in DOC_TYPES:
+        current = await client.get("/api/v1/admin/enrollments")
+        assert current.status_code == 200
+        item = _queue_item(current.json(), "Candidata Reenvio")
+        document = next(d for d in item["documents"] if d["doc_type"] == doc_type)
+        assert (await _review(client, document["id"], "aprovado")).status_code == 200
+    confirm = await client.post(f"/api/v1/admin/enrollments/{application_id}/confirm")
+    assert confirm.status_code == 200, confirm.text
+
+    # Matriculado: nenhum documento é trocado, nem os que a equipe ainda não reabriu.
+    await _login(client, "reenvio@exemplo.org")
+    for doc_type in DOC_TYPES:
+        resp = await _upload(client, doc_type, SIMPLE_PDF + b"depois da matricula")
+        assert resp.status_code == 409, doc_type
+        assert "reabra a análise" in resp.json()["detail"]
+
+    # Só o documento reaberto pela equipe pode ser trocado.
+    await _dev_login(client, UserRole.ADM)
+    listing = await client.get("/api/v1/admin/enrollments")
+    term = next(
+        d
+        for d in _queue_item(listing.json(), "Candidata Reenvio")["documents"]
+        if d["doc_type"] == "termo_aceite"
+    )
+    refused = await _review(client, term["id"], "recusado", "Assinatura faltando.")
+    assert refused.status_code == 200
+    await _login(client, "reenvio@exemplo.org")
+    assert (await _upload(client, "termo_aceite", SIMPLE_PDF + b"termo novo")).status_code == 200
+    assert (await _upload(client, "identidade", SIMPLE_PDF + b"x")).status_code == 409
+
+    # A reabertura fica na trilha, com o estado anterior.
+    reviews = await _audit_rows(db_session, "enrollment.document_reviewed")
+    reopened = [r for r in reviews if r.metadata_json["review_status"] != "aprovado"]
+    assert {r.metadata_json["previous_review_status"] for r in reopened} == {"aprovado"}
+
+
+# ----------------------------------------------------------------------------
+# EXM-06: falha na transação
+# ----------------------------------------------------------------------------
+
+
+async def test_failed_transaction_removes_the_new_file(
+    client: AsyncClient,
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await _convocar(client, "falha@exemplo.org", "Candidata Falha")
+    await _login(client, "falha@exemplo.org")
+
+    first = await _upload(client, "identidade", SIMPLE_PDF + b"original")
+    assert first.status_code == 200
+    files_before = {f.name: f.read_bytes() for f in _stored_files(test_settings)}
+    assert len(files_before) == 1
+
+    async def conflicting_audit(*_args: object, **_kwargs: object) -> None:
+        raise IntegrityError("INSERT", {}, Exception("duplicate key"))
+
+    monkeypatch.setattr(enrollments_module, "record_audit", conflicting_audit)
+
+    # Troca de um documento existente: 409 e o arquivo antigo continua valendo.
+    replace = await _upload(client, "identidade", SIMPLE_PDF + b"substituto")
+    assert replace.status_code == 409
+    assert "tente novamente" in replace.json()["detail"].lower()
+    assert {f.name: f.read_bytes() for f in _stored_files(test_settings)} == files_before
+
+    # Primeiro envio de um documento: 409 e nenhum arquivo sobra.
+    created = await _upload(client, "termo_aceite", SIMPLE_PDF + b"novo")
+    assert created.status_code == 409
+    assert {f.name: f.read_bytes() for f in _stored_files(test_settings)} == files_before
+
+    # Qualquer outra falha antes do commit também apaga o arquivo gravado.
+    async def broken_audit(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("falha inesperada")
+
+    monkeypatch.setattr(enrollments_module, "record_audit", broken_audit)
+    with pytest.raises(RuntimeError):
+        await _upload(client, "termo_aceite", SIMPLE_PDF + b"novo de novo")
+    assert {f.name: f.read_bytes() for f in _stored_files(test_settings)} == files_before
+
+    monkeypatch.undo()
+    mine = await client.get("/api/v1/enrollments/me")
+    assert [d["doc_type"] for d in mine.json()["documents"]] == ["identidade"]
+    assert (await _upload(client, "termo_aceite", SIMPLE_PDF + b"agora vai")).status_code == 200
+
+
+# ----------------------------------------------------------------------------
+# AUZ-01: auditoria do download
+# ----------------------------------------------------------------------------
+
+
+async def test_document_download_is_audited_with_identifiers_only(
+    client: AsyncClient, test_settings: Settings, db_session: AsyncSession
+) -> None:
+    application_id = await _convocar(client, "download@exemplo.org", "Candidata Download")
+    await _login(client, "download@exemplo.org")
+    sent = await _upload(client, "identidade", SIMPLE_PDF, name="RG Candidata Download.pdf")
+    doc_id = sent.json()["id"]
+    owner_id = (await client.get("/api/v1/auth/me")).json()["user"]["id"]
+    url = f"/api/v1/enrollments/documents/{doc_id}/download"
+
+    assert (await client.get(url)).status_code == 200  # o próprio candidato
+    await _dev_login(client, UserRole.MEMBRO)
+    assert (await client.get(url)).status_code == 200
+    reviewer_id = (await client.get("/api/v1/auth/me")).json()["user"]["id"]
+
+    rows = await _audit_rows(db_session, "enrollment.document_downloaded")
+    assert len(rows) == 2
+    by_owner, by_reviewer = rows
+    assert by_owner.actor_id is not None and str(by_owner.actor_id) == owner_id
+    assert str(by_reviewer.actor_id) == reviewer_id
+    for row in rows:
+        assert row.target == doc_id
+        assert set(row.metadata_json) == {
+            "application_id",
+            "student_user_id",
+            "doc_type",
+            "as_owner",
+        }
+        assert row.metadata_json["application_id"] == application_id
+        assert row.metadata_json["student_user_id"] == owner_id
+        assert row.metadata_json["doc_type"] == "identidade"
+        serialized = json.dumps(row.metadata_json)
+        assert "download@exemplo.org" not in serialized
+        assert "RG Candidata Download" not in serialized
+    assert by_owner.metadata_json["as_owner"] is True
+    assert by_reviewer.metadata_json["as_owner"] is False
+
+    # Acesso negado e arquivo ausente não geram registro de download.
+    await _dev_login(client, UserRole.ALUNO)
+    assert (await client.get(url)).status_code == 403
+    for stored in _stored_files(test_settings):
+        stored.unlink()
+    await _dev_login(client, UserRole.MEMBRO)
+    assert (await client.get(url)).status_code == 404
+    assert len(await _audit_rows(db_session, "enrollment.document_downloaded")) == 2
+
+
+# ----------------------------------------------------------------------------
+# AUZ-01: visão reduzida e paginação
+# ----------------------------------------------------------------------------
+
+REVIEWER_APPLICATION_KEYS = {
+    "id",
+    "user_name",
+    "user_role",
+    "assigned_course_name",
+    "status",
+    "approved_docs_count",
+    "total_docs_count",
+}
+
+
+async def test_member_sees_reduced_queue_and_admin_sees_everything(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    application_id = await _convocar(
+        client, "reduzida@exemplo.org", "Candidata Reduzida", minor=True
+    )
+    await _login(client, "reduzida@exemplo.org")
+    assert (await _upload(client, "identidade", SIMPLE_PDF)).status_code == 200
+
+    await _dev_login(client, UserRole.MEMBRO)
+    member_view = await client.get("/api/v1/admin/enrollments")
+    assert member_view.status_code == 200
+    body = member_view.json()
+    assert set(body) == {"total", "limit", "offset", "items"}
+    assert body["total"] == len(body["items"]) and body["offset"] == 0
+    item = _queue_item(body, "Candidata Reduzida")
+    assert all(set(i["application"]) == REVIEWER_APPLICATION_KEYS for i in body["items"])
+    assert set(item) == {"application", "documents", "ready_to_confirm"}
+    assert set(item["application"]) == REVIEWER_APPLICATION_KEYS
+    assert item["application"]["user_name"] == "Candidata Reduzida"
+    assert item["application"]["assigned_course_name"] == "Minicursos de Matemática"
+    assert item["application"]["approved_docs_count"] == 0
+    assert item["application"]["total_docs_count"] == 1
+    assert [d["doc_type"] for d in item["documents"]] == ["identidade"]
+    raw = member_view.text
+    for private in (
+        "reduzida@exemplo.org",
+        "2012-03-15",
+        "Responsável Reservado",
+        "responsavel.reservado",
+        "Colégio Exemplo Reservado",
+        "NOTA INTERNA",
+        "exam_score",
+        "ranking_position",
+    ):
+        assert private not in raw, private
+
+    await _dev_login(client, UserRole.ADM)
+    admin_view = await client.get("/api/v1/admin/enrollments")
+    assert admin_view.status_code == 200
+    full = _queue_item(admin_view.json(), "Candidata Reduzida")["application"]
+    assert admin_view.json()["limit"] == 200
+    assert full["user_email"] == "reduzida@exemplo.org"
+    assert full["birth_date"] == "2012-03-15"
+    assert full["guardian_name"] == "Responsável Reservado"
+    assert full["guardian_email"] == "responsavel.reservado@exemplo.org"
+    assert full["school_name"] == "Colégio Exemplo Reservado"
+    assert full["admin_notes"].startswith("NOTA INTERNA")
+
+    # A listagem fica registrada, com o nível de detalhe e sem dados pessoais.
+    rows = await _audit_rows(db_session, "enrollment.listed")
+    assert [r.metadata_json["view"] for r in rows] == ["reduced", "full"]
+    for row in rows:
+        assert set(row.metadata_json) == {"view", "total", "returned", "limit", "offset"}
+        assert row.metadata_json["total"] == row.metadata_json["returned"] >= 1
+        assert "Reduzida" not in json.dumps(row.metadata_json)
+
+    # A confirmação devolve o mesmo nível de detalhe do perfil que a pediu.
+    queue = (await client.get("/api/v1/admin/enrollments")).json()
+    for doc in _queue_item(queue, "Candidata Reduzida")["documents"]:
+        assert (await _review(client, doc["id"], "aprovado")).status_code == 200
+    await _login(client, "reduzida@exemplo.org")
+    for doc_type in DOC_TYPES[1:]:
+        assert (await _upload(client, doc_type, SIMPLE_PDF + doc_type.encode())).status_code == 200
+    await _dev_login(client, UserRole.MEMBRO)
+    queue = (await client.get("/api/v1/admin/enrollments")).json()
+    for doc in _queue_item(queue, "Candidata Reduzida")["documents"]:
+        assert (await _review(client, doc["id"], "aprovado")).status_code == 200
+    confirmed = await client.post(f"/api/v1/admin/enrollments/{application_id}/confirm")
+    assert confirmed.status_code == 200, confirmed.text
+    assert set(confirmed.json()["application"]) == REVIEWER_APPLICATION_KEYS
+    assert confirmed.json()["application"]["status"] == "matriculado"
+    assert confirmed.json()["application"]["user_role"] == "ALUNO"
+    assert "reduzida@exemplo.org" not in confirmed.text
+    assert "2012-03-15" not in confirmed.text
+
+
+async def test_enrollment_queue_is_paginated(client: AsyncClient) -> None:
+    for index in range(3):
+        await _convocar(client, f"fila{index}@exemplo.org", f"Candidato Fila {index}")
+
+    everything = await client.get("/api/v1/admin/enrollments")
+    assert everything.status_code == 200
+    all_names = [i["application"]["user_name"] for i in everything.json()["items"]]
+    total = everything.json()["total"]
+    assert total == len(all_names) >= 4  # os três novos e o aluno da semente
+    assert len(set(all_names)) == total
+
+    paged: list[str] = []
+    for offset in range(0, total, 2):
+        page = await client.get(f"/api/v1/admin/enrollments?limit=2&offset={offset}")
+        assert page.status_code == 200, page.text
+        data = page.json()
+        assert (data["total"], data["limit"], data["offset"]) == (total, 2, offset)
+        assert len(data["items"]) == min(2, total - offset)
+        paged.extend(item["application"]["user_name"] for item in data["items"])
+    assert paged == all_names  # sem repetir nem pular ninguém entre páginas
+
+    beyond = await client.get("/api/v1/admin/enrollments?limit=2&offset=1000")
+    assert beyond.json()["items"] == [] and beyond.json()["total"] == total
+
+    for query in ("limit=0", "limit=201", "offset=-1", "limit=abc"):
+        assert (await client.get(f"/api/v1/admin/enrollments?{query}")).status_code == 422, query
