@@ -87,7 +87,7 @@ export default function CourseCatalog({ catalog }: CourseCatalogProps) {
         {/* Cursos longos */}
         <h2
           id="cursos-longos"
-          className="mt-16 scroll-mt-24 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl">
+          className="mt-16 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl">
           Cursos longos
         </h2>
         <p className="mt-4 max-w-2xl text-lg leading-relaxed text-text">
@@ -120,7 +120,7 @@ export default function CourseCatalog({ catalog }: CourseCatalogProps) {
         {/* Minicursos, na ordem em que estão previstos */}
         <h2
           id="minicursos"
-          className="mt-20 scroll-mt-24 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl">
+          className="mt-20 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl">
           Minicursos
         </h2>
         <p className="mt-5 max-w-2xl text-lg leading-relaxed text-text">
@@ -133,7 +133,7 @@ export default function CourseCatalog({ catalog }: CourseCatalogProps) {
           <div
             key={period.id}
             id={`semestre-${period.id}`}
-            className="mt-14 scroll-mt-24 border-t-2 border-secondary pt-7"
+            className="mt-14 border-t-2 border-secondary pt-7"
           >
             <h3 className="font-display text-3xl font-semibold leading-tight text-text sm:text-4xl">
               {period.title}

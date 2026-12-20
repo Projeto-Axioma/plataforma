@@ -24,6 +24,8 @@
 
 html {
   scroll-behavior: smooth;
+  /* Âncoras e focos de teclado precisam parar abaixo do cabeçalho fixo. */
+  scroll-padding-top: 5.5rem;
   /*
    * A página acompanha a tela. Até 1440 px de largura vale o tamanho de fonte
    * do navegador; acima disso a base cresce junto (115% em 1728 px, 125% em
@@ -40,7 +42,10 @@ html {
 
 h1,
 h2,
-h3 {
+h3,
+h4 {
+  min-width: 0;
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
@@ -49,14 +54,61 @@ li {
   text-wrap: pretty;
 }
 
-/* O menu fica preso no topo: âncoras param abaixo dele. */
-section[id] {
-  scroll-margin-top: 5.5rem;
+:focus-visible {
+  /* O aro claro separa o contorno dos fundos escuros. */
+  box-shadow: 0 0 0 3px var(--color-surface);
+  outline: 3px solid var(--color-fisica);
+  outline-offset: 3px;
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-fisica);
-  outline-offset: 3px;
+/* No celular, a lista ainda cabe quando a tela é baixa ou o texto cresce. */
+.menu-movel {
+  --fim-barra: 4.25rem;
+  max-height: calc(100vh - var(--fim-barra));
+  max-height: calc(100dvh - var(--fim-barra));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (min-width: 40rem) {
+  .menu-movel {
+    --fim-barra: 4.75rem;
+  }
+}
+
+.menu-movel[popover] {
+  position: fixed;
+  inset: var(--fim-barra) 0 auto;
+  margin: 0;
+  width: auto;
+  height: auto;
+}
+
+/* O ícone também acompanha o popover nativo antes do JavaScript. */
+.botao-menu .fechar,
+.botao-menu[aria-expanded="true"] .abrir {
+  display: none;
+}
+
+.botao-menu[aria-expanded="true"] .fechar {
+  display: inline;
+}
+
+@supports selector(:popover-open) {
+  header:has(> .menu-movel:popover-open) .botao-menu .abrir {
+    display: none;
+  }
+
+  header:has(> .menu-movel:popover-open) .botao-menu .fechar {
+    display: inline;
+  }
+}
+
+@supports not selector(:popover-open) {
+  /* Até a hidratação, navegadores antigos ignoram o atributo popover. */
+  .menu-movel[popover] {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -75,12 +127,12 @@ section[id] {
  */
 @layer base {
   @media (pointer: coarse) {
-    :where(a[href]:not(p a), button, [role="button"], [role="tab"], summary) {
+    :where(a[href]:not(p a, .sr-only), button, [role="button"], [role="tab"], summary) {
       position: relative;
     }
 
     :where(
-        a[href]:not(p a),
+        a[href]:not(p a, .sr-only),
         button,
         [role="button"],
         [role="tab"],
@@ -599,11 +651,19 @@ section[id] {
 
 @media (prefers-reduced-motion: reduce) {
   .botao,
+  .botao-mini,
   .link-menu {
     transition:
       background-color 0.2s,
       color 0.2s,
       border-color 0.2s;
+  }
+}
+
+@media (scripting: none) {
+  .friso .friso-peca {
+    opacity: 1;
+    transform: none;
   }
 }
 

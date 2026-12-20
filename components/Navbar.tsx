@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
+import NavigationLink from "@/components/NavigationLink";
 import { usePathname, useRouter } from "next/navigation";
 import {
   useCallback,
@@ -36,7 +36,9 @@ function navegadorTemPopover(): boolean {
 }
 
 function fecharPopover(elemento: HTMLElement | null) {
-  if (elemento?.matches(":popover-open")) elemento.hidePopover();
+  if (elemento?.hidePopover && elemento.matches(":popover-open")) {
+    elemento.hidePopover();
+  }
 }
 
 /*
@@ -47,7 +49,8 @@ function fecharPopover(elemento: HTMLElement | null) {
  *  - o menu do celular fica preso logo abaixo da barra, e um espaçador no
  *    cabeçalho, com a altura dele, empurra o conteúdo como antes;
  *  - o menu da conta é posicionado a partir do grupo de botões da conta.
- * No servidor e em navegador sem popover vale o caminho antigo, com estado.
+ * O HTML do servidor já abre a navegação pública sem JavaScript. Em navegador
+ * sem popover vale o caminho antigo, com estado, depois da hidratação.
  */
 export default function Navbar() {
   const pathname = usePathname();
@@ -55,7 +58,7 @@ export default function Navbar() {
   const usaPopover = useSyncExternalStore(
     semAssinatura,
     navegadorTemPopover,
-    () => false,
+    () => true,
   );
 
   // Rota em que cada menu foi aberto: ao mudar de rota, o menu conta como fechado.
@@ -67,9 +70,11 @@ export default function Navbar() {
 
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const barraRef = useRef<HTMLDivElement>(null);
-  const menuPopoverRef = useRef<HTMLDivElement>(null);
+  const menuPopoverRef = useRef<HTMLElement>(null);
   const contaPopoverRef = useRef<HTMLDivElement>(null);
   const espacadorRef = useRef<HTMLDivElement>(null);
+  const botaoMenuRef = useRef<HTMLButtonElement>(null);
+  const botaoContaRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -93,12 +98,14 @@ export default function Navbar() {
     };
   }, [pathname]);
 
-  // Caminho sem popover: Esc fecha os dois, clique fora fecha o da conta.
+  // Caminho sem popover: Esc devolve o foco e o clique fora fecha o menu.
   useEffect(() => {
     if (usaPopover || (!menuOpen && !accountMenuOpen)) return;
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        if (accountMenuOpen) botaoContaRef.current?.focus();
+        else botaoMenuRef.current?.focus();
         setMenuAbertoEm(null);
         setContaAbertaEm(null);
       }
@@ -110,6 +117,12 @@ export default function Navbar() {
         !accountMenuRef.current.contains(event.target as Node)
       ) {
         setContaAbertaEm(null);
+      }
+      if (
+        !menuPopoverRef.current?.contains(event.target as Node) &&
+        !botaoMenuRef.current?.contains(event.target as Node)
+      ) {
+        setMenuAbertoEm(null);
       }
     }
 
@@ -132,7 +145,7 @@ export default function Navbar() {
     const barra = barraRef.current;
     const menu = menuPopoverRef.current;
     if (barra && menu) {
-      menu.style.top = `${barra.getBoundingClientRect().bottom}px`;
+      menu.style.setProperty("--fim-barra", `${barra.getBoundingClientRect().bottom}px`);
     }
     const conta = accountMenuRef.current;
     const contaMenu = contaPopoverRef.current;
@@ -178,7 +191,7 @@ export default function Navbar() {
     return () => observador.disconnect();
   }, [usaPopover]);
 
-  function aoAlternarMenu(event: ToggleEvent<HTMLDivElement>) {
+  function aoAlternarMenu(event: ToggleEvent<HTMLElement>) {
     if (event.newState === "open") posicionarMenus();
     setMenuAbertoEm(event.newState === "open" ? pathname : null);
   }
@@ -218,7 +231,6 @@ export default function Navbar() {
       </div>
       <button
         type="button"
-        role="menuitem"
         onClick={handleLogout}
         className="mt-2 w-full px-1 py-2 text-left font-display text-base font-medium text-fisica underline-offset-4 hover:underline"
       >
@@ -227,18 +239,26 @@ export default function Navbar() {
     </>
   ) : null;
 
+  const nomeNavegacao = sessionUser
+    ? `Navegação do perfil ${ROLE_LABELS[sessionUser.role]}`
+    : "Navegação principal";
+
   const menuDoCelular = (
     <nav
-      id={menuOpen ? "menu-mobile" : undefined}
-      aria-label="Navegação mobile"
-      className="surgir border-t border-secondary/20 bg-surface px-4 py-4 sm:px-6 lg:px-12 lg:hidden"
+      id="menu-mobile"
+      ref={menuPopoverRef}
+      popover={usaPopover ? "auto" : undefined}
+      hidden={!usaPopover && !menuOpen}
+      onBeforeToggle={aoAlternarMenu}
+      aria-label={nomeNavegacao}
+      className="menu-movel surgir border-t border-secondary/20 bg-surface px-4 py-4 text-text sm:px-6 lg:hidden"
     >
       <ul className="flex flex-col">
         {activeLinks.map((item) => {
           const isActive = pathname === item.href;
           return (
             <li key={item.href}>
-              <Link
+              <NavigationLink
                 href={item.href}
                 onClick={fecharMenu}
                 aria-current={isActive ? "page" : undefined}
@@ -249,20 +269,20 @@ export default function Navbar() {
                 }`}
               >
                 {item.label}
-              </Link>
+              </NavigationLink>
             </li>
           );
         })}
         <li className="mt-3 border-t border-secondary/20 pt-4 sm:hidden">
           {sessionUser ? (
             <div className="space-y-2">
-              <Link
+              <NavigationLink
                 href="/painel"
                 onClick={fecharMenu}
                 className="botao botao-principal w-full"
               >
                 {ROLE_LABELS[sessionUser.role]}
-              </Link>
+              </NavigationLink>
               <button
                 type="button"
                 onClick={handleLogout}
@@ -272,13 +292,13 @@ export default function Navbar() {
               </button>
             </div>
           ) : (
-            <Link
+            <NavigationLink
               href="/entrar"
               onClick={fecharMenu}
               className="botao botao-principal w-full"
             >
               Entrar
-            </Link>
+            </NavigationLink>
           )}
         </li>
       </ul>
@@ -286,14 +306,24 @@ export default function Navbar() {
   );
 
   return (
-    <header className="sticky top-0 z-50 w-full bg-surface/95 backdrop-blur-sm">
+    <header
+      className="sticky top-0 z-50 w-full border-b border-secondary/15 bg-surface"
+      onBlur={(event) => {
+        // Tab para o conteúdo não deve deixar o foco escondido atrás do menu.
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          fecharMenu();
+          fecharPopover(contaPopoverRef.current);
+          setContaAbertaEm(null);
+        }
+      }}
+    >
       <div
         ref={barraRef}
-        className="mx-auto flex max-w-[calc(var(--container-pagina)+6rem)] items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-12"
+        className="mx-auto flex max-w-[calc(var(--container-pagina)+6rem)] items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4 lg:px-12"
       >
-        <Link
+        <NavigationLink
           href="/"
-          className="flex shrink-0 items-center py-0.5 transition-opacity hover:opacity-80"
+          className="flex min-h-11 min-w-0 items-center transition-opacity hover:opacity-80"
           aria-label="Projeto Axioma, voltar ao início"
         >
           <Image
@@ -301,41 +331,37 @@ export default function Navbar() {
             alt="Axioma"
             width={161}
             height={32}
-            priority
-            className="h-7 w-auto sm:h-8"
+            preload
+            className="h-auto w-[min(36vw,8.75rem)] sm:w-[10.0625rem] lg:max-xl:w-36"
           />
-        </Link>
+        </NavigationLink>
 
         <nav
-          aria-label={
-            sessionUser
-              ? `Navegação do perfil ${ROLE_LABELS[sessionUser.role]}`
-              : "Navegação principal"
-          }
-          className="hidden items-center gap-7 lg:flex"
+          aria-label={nomeNavegacao}
+          className="hidden items-center gap-4 lg:flex xl:gap-7"
         >
           {activeLinks.map((item) => {
             const isActive = pathname === item.href;
             return (
-              <Link
+              <NavigationLink
                 key={item.href}
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
                 className="link-menu whitespace-nowrap text-[1.0625rem]"
               >
                 {item.label}
-              </Link>
+              </NavigationLink>
             );
           })}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-4">
+        <div className="flex shrink-0 items-center gap-3 xl:gap-4">
           <a
             href={EDITION_CONFIG.impaTechUrl}
             target="_blank"
             rel="noopener noreferrer"
             aria-label="IMPA Tech, abrir o site em nova aba"
-            className="inline-flex items-center py-1 transition-opacity hover:opacity-70"
+            className="inline-flex min-h-11 items-center transition-opacity hover:opacity-70"
           >
             {/* Logo oficial, baixado de impatech.edu.br (tema do site institucional). */}
             <Image
@@ -343,7 +369,8 @@ export default function Navbar() {
               alt=""
               width={370}
               height={50}
-              className="h-4 w-auto sm:h-5"
+              sizes="(max-width: 639px) 29vw, 148px"
+              className="h-auto w-[min(29vw,7.4rem)] sm:w-[9.25rem] lg:max-xl:w-32"
             />
           </a>
 
@@ -352,13 +379,14 @@ export default function Navbar() {
               ref={accountMenuRef}
               className="relative hidden items-stretch sm:inline-flex"
             >
-              <Link
+              <NavigationLink
                 href="/painel"
                 className="botao botao-principal botao-pequeno"
               >
                 {ROLE_LABELS[sessionUser.role]}
-              </Link>
+              </NavigationLink>
               <button
+                ref={botaoContaRef}
                 type="button"
                 onClick={
                   usaPopover
@@ -370,9 +398,9 @@ export default function Navbar() {
                 }
                 popoverTarget={usaPopover ? "menu-conta" : undefined}
                 aria-expanded={accountMenuOpen}
-                aria-haspopup="menu"
+                aria-controls="menu-conta"
                 aria-label="Opções da conta"
-                className="inline-flex min-h-11 items-center justify-center border-l border-white/30 bg-secondary px-2.5 text-white transition-colors hover:bg-text"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center border-l border-white/30 bg-secondary text-white transition-colors hover:bg-text"
               >
                 <svg
                   aria-hidden="true"
@@ -388,41 +416,35 @@ export default function Navbar() {
                 </svg>
               </button>
 
-              {usaPopover ? (
-                // Na camada superior: `fixed`, com topo e direita medidos do grupo da conta.
-                <div
-                  ref={contaPopoverRef}
-                  id="menu-conta"
-                  popover="auto"
-                  onBeforeToggle={aoAlternarConta}
-                  role="menu"
-                  aria-label="Menu da conta"
-                  className="painel fixed bottom-auto left-auto mt-2 h-auto w-64 overflow-visible p-4 text-text max-sm:hidden"
-                >
-                  {conteudoDaConta}
-                </div>
-              ) : (
-                accountMenuOpen && (
-                  <div
-                    role="menu"
-                    aria-label="Menu da conta"
-                    className="painel absolute right-0 top-full z-50 mt-2 w-64 p-4"
-                  >
-                    {conteudoDaConta}
-                  </div>
-                )
-              )}
+              {/* Na camada superior, topo e direita vêm do grupo da conta. */}
+              <div
+                ref={contaPopoverRef}
+                id="menu-conta"
+                popover={usaPopover ? "auto" : undefined}
+                hidden={!usaPopover && !accountMenuOpen}
+                onBeforeToggle={aoAlternarConta}
+                role="group"
+                aria-label="Opções da conta"
+                className={`painel mt-2 max-h-[calc(100dvh-5rem)] w-64 overflow-auto p-4 text-text max-sm:hidden ${
+                  usaPopover
+                    ? "fixed bottom-auto left-auto h-auto"
+                    : "absolute right-0 top-full z-50"
+                }`}
+              >
+                {conteudoDaConta}
+              </div>
             </div>
           ) : (
-            <Link
+            <NavigationLink
               href="/entrar"
               className="botao botao-principal botao-pequeno hidden sm:inline-flex"
             >
               Entrar
-            </Link>
+            </NavigationLink>
           )}
 
           <button
+            ref={botaoMenuRef}
             type="button"
             onClick={
               usaPopover
@@ -432,62 +454,32 @@ export default function Navbar() {
                       atual === pathname ? null : pathname,
                     )
             }
-            popoverTarget={usaPopover ? "menu-mobile-popover" : undefined}
+            popoverTarget={usaPopover ? "menu-mobile" : undefined}
             aria-expanded={menuOpen}
             aria-controls="menu-mobile"
-            aria-label={
-              menuOpen
-                ? "Fechar menu de navegação"
-                : "Abrir menu de navegação"
-            }
-            className="inline-flex h-11 w-11 items-center justify-center border-2 border-secondary text-secondary transition-colors hover:bg-secondary hover:text-white lg:hidden"
-            style={{ borderTopRightRadius: "0.95rem" }}
+            aria-label="Menu de navegação"
+            className="botao-menu inline-flex h-11 w-11 items-center justify-center rounded-tr-[0.95rem] border-2 border-secondary text-secondary transition-colors hover:bg-secondary hover:text-white lg:hidden"
           >
-            {menuOpen ? (
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                className="h-5 w-5"
-              >
-                <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
-              </svg>
-            ) : (
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                className="h-5 w-5"
-              >
-                <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
-              </svg>
-            )}
-          </button>
-
-          {usaPopover && (
-            // Na camada superior, de ponta a ponta, logo abaixo da barra.
-            <div
-              ref={menuPopoverRef}
-              id="menu-mobile-popover"
-              popover="auto"
-              onBeforeToggle={aoAlternarMenu}
-              className="fixed bottom-auto left-0 right-0 h-auto w-auto overflow-visible bg-transparent text-text lg:hidden"
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              className="h-5 w-5"
             >
-              {menuDoCelular}
-            </div>
-          )}
+              <path className="abrir" d="M4 7h16M4 12h16M4 17h16" />
+              <path className="fechar" d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
         </div>
       </div>
 
-      {usaPopover ? (
+      {menuDoCelular}
+      {usaPopover && (
         // Ocupa no cabeçalho a altura do menu aberto, como o menu fazia antes.
         <div ref={espacadorRef} aria-hidden="true" className="lg:hidden" />
-      ) : (
-        menuOpen && menuDoCelular
       )}
     </header>
   );
