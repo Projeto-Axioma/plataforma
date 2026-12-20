@@ -64,9 +64,9 @@ export default function Historia() {
                   </div>
 
                   <Reveal
-                    className={`grid min-w-0 flex-1 grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-12 ${ultimo ? "" : "pb-14"}`}
+                    className={`grid min-w-0 flex-1 grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:items-stretch lg:gap-10 ${ultimo ? "" : "pb-14"}`}
                   >
-                    <div className="lg:col-span-7">
+                    <div className="lg:col-span-8">
                       <p className="font-display text-base font-medium text-secondary">
                         {marco.quando}
                         {marco.proximo && (
@@ -82,7 +82,7 @@ export default function Historia() {
                         {marco.texto}
                       </p>
                     </div>
-                    <div className="max-w-md lg:col-span-5 lg:max-w-none">
+                    <div className="max-w-sm lg:col-span-4 lg:max-w-none">
                       <EditorialMediaFrame
                         slot={{
                           src: marco.imagem.src,
@@ -90,8 +90,9 @@ export default function Historia() {
                           title: marco.imagem.legenda,
                           caption: marco.imagem.alt,
                         }}
-                        aspectClass="aspect-[4/3]"
-                        sizes="(max-width: 1024px) 90vw, 35vw"
+                        aspectClass="aspect-[4/3] lg:aspect-auto lg:min-h-40 lg:flex-1"
+                        className="lg:h-full"
+                        sizes="(max-width: 1024px) 90vw, 28vw"
                       />
                     </div>
                   </Reveal>
