@@ -40,7 +40,7 @@ Datas e regras definitivas são publicadas na chamada de cada ciclo, na página 
 ## Quem organiza
 
 - O Projeto Axioma é uma iniciativa de extensão do IMPA Tech, a faculdade de tecnologia e inovação ligada ao IMPA (Instituto de Matemática Pura e Aplicada).
-- Foi criado em outubro de 2025 por graduandos do IMPA Tech, que planejam e dão as aulas.
+- Foi criado em julho de 2025 por graduandos do IMPA Tech, que planejam e dão as aulas.
 - Orientação: Profª Cilene Rodrigues. Consultoria científica: Prof. Vinicius Ramos.
 - Em três períodos, o projeto já atendeu de 70 a 80 estudantes.
 
