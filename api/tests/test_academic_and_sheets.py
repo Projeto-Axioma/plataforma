@@ -307,7 +307,8 @@ async def test_sheets_b64_config_csv_diff_preview_apply_and_mocked_google_push(
         assert loaded is not None
         assert loaded["client_email"] == fake_sa["client_email"]
 
-    await _dev_login(client, UserRole.MEMBRO)
+    # Só ADM vincula a planilha da turma (T-06); o restante do fluxo é do MEMBRO.
+    await _dev_login(client, UserRole.ADM)
     courses = await _get_courses(client)
     calc_id = str(courses["calculo-probabilidade"]["id"])
 
@@ -315,13 +316,15 @@ async def test_sheets_b64_config_csv_diff_preview_apply_and_mocked_google_push(
     cfg_resp = await client.patch(
         f"/api/v1/academic/courses/{calc_id}",
         json={
-            "sheets_spreadsheet_id": "https://docs.google.com/spreadsheets/d/1TestSheetABC_123/edit#gid=0",
+            "sheets_spreadsheet_id": "https://docs.google.com/spreadsheets/d/1TestSheetABC_1234567890/edit#gid=0",
             "sheets_tab_name": "Turma_Calc",
         },
     )
     assert cfg_resp.status_code == 200
-    assert cfg_resp.json()["sheets_spreadsheet_id"] == "1TestSheetABC_123"
+    assert cfg_resp.json()["sheets_spreadsheet_id"] == "1TestSheetABC_1234567890"
     assert cfg_resp.json()["sheets_tab_name"] == "Turma_Calc"
+
+    await _dev_login(client, UserRole.MEMBRO)
 
     csv_resp = await client.get(
         f"/api/v1/academic/courses/{calc_id}/sheets/export.csv"
@@ -404,7 +407,7 @@ async def test_sheets_b64_config_csv_diff_preview_apply_and_mocked_google_push(
     assert push_resp.status_code == 200, push_resp.text
     assert push_resp.json()["tab_name"] == "Turma_Calc"
     assert push_resp.json()["rows_written"] == 2
-    assert "1TestSheetABC_123" in captured_urls[0]
+    assert "1TestSheetABC_1234567890" in captured_urls[0]
 
     sync_logs = (
         await db_session.execute(

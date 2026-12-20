@@ -108,8 +108,9 @@ async def _get_assessment_or_404(db: DbSession, assessment_id: UUID) -> Assessme
 
 
 async def _build_course_summary(
-    db: DbSession, course: Course
+    db: DbSession, course: Course, *, include_internal: bool = True
 ) -> AcademicCourseSummary:
+    """Resumo da turma. `include_internal=False` (aluno) omite GitHub e Sheets."""
     enrolled_count = (
         await db.execute(
             select(func.count(Application.id)).where(
@@ -137,6 +138,16 @@ async def _build_course_summary(
             )
         )
     ).scalar_one()
+    internal_fields = (
+        {
+            "github_path": course.github_path,
+            "sheets_spreadsheet_id": course.sheets_spreadsheet_id,
+            "sheets_tab_name": course.sheets_tab_name,
+            "last_synced_at": course.last_synced_at,
+        }
+        if include_internal
+        else {}
+    )
     return AcademicCourseSummary(
         id=course.id,
         edition_id=course.edition_id,
@@ -144,10 +155,7 @@ async def _build_course_summary(
         name=course.name,
         modality=course.modality,
         capacity=course.capacity,
-        github_path=course.github_path,
-        sheets_spreadsheet_id=course.sheets_spreadsheet_id,
-        sheets_tab_name=course.sheets_tab_name,
-        last_synced_at=course.last_synced_at,
+        **internal_fields,
         enrolled_count=int(enrolled_count or 0),
         sessions_count=int(sessions_count or 0),
         assessments_count=int(assessments_count or 0),
@@ -226,7 +234,12 @@ async def _ensure_student_enrolled(
     return app
 
 
-@router.get("/courses", response_model=list[AcademicCourseSummary])
+@router.get(
+    "/courses",
+    response_model=list[AcademicCourseSummary],
+    # Para o aluno os campos internos não são preenchidos e saem da resposta.
+    response_model_exclude_unset=True,
+)
 async def list_academic_courses(
     db: DbSession,
     current_user: CurrentUser,
@@ -256,7 +269,11 @@ async def list_academic_courses(
     else:
         return []
 
-    return [await _build_course_summary(db, course) for course in courses]
+    include_internal = current_user.role != UserRole.ALUNO
+    return [
+        await _build_course_summary(db, course, include_internal=include_internal)
+        for course in courses
+    ]
 
 
 @router.get("/courses/{course_id}/roster", response_model=CourseRosterResponse)
@@ -308,6 +325,40 @@ async def update_course_config(
             detail="Apenas ADM pode alterar o caminho pedagógico do GitHub.",
         )
 
+    # Valor antigo e novo de cada campo que muda, para a auditoria.
+    changes: dict[str, dict[str, str | None]] = {}
+    if "github_path" in payload.model_fields_set and (
+        payload.github_path != course.github_path
+    ):
+        changes["github_path"] = {
+            "old": course.github_path,
+            "new": payload.github_path,
+        }
+    if "sheets_spreadsheet_id" in payload.model_fields_set and (
+        payload.sheets_spreadsheet_id != course.sheets_spreadsheet_id
+    ):
+        changes["sheets_spreadsheet_id"] = {
+            "old": course.sheets_spreadsheet_id,
+            "new": payload.sheets_spreadsheet_id,
+        }
+    if "sheets_tab_name" in payload.model_fields_set:
+        new_tab_name = payload.sheets_tab_name or "Axioma"
+        if new_tab_name != (course.sheets_tab_name or "Axioma"):
+            changes["sheets_tab_name"] = {
+                "old": course.sheets_tab_name,
+                "new": new_tab_name,
+            }
+
+    # A planilha e a aba definem para onde as notas e os dados dos alunos são enviados:
+    # só ADM muda. Reenviar o valor atual não altera nada e segue permitido.
+    if (
+        "sheets_spreadsheet_id" in changes or "sheets_tab_name" in changes
+    ) and actor.role != UserRole.ADM:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Apenas ADM pode alterar a planilha e a aba do Google Sheets da turma.",
+        )
+
     if "github_path" in payload.model_fields_set:
         course.github_path = payload.github_path
     if "sheets_spreadsheet_id" in payload.model_fields_set:
@@ -320,7 +371,7 @@ async def update_course_config(
         actor_id=actor.id,
         action="academic.course_config_updated",
         target=str(course.id),
-        metadata={"sheets_tab_name": course.sheets_tab_name},
+        metadata={"sheets_tab_name": course.sheets_tab_name, "changes": changes},
     )
     await db.commit()
     await db.refresh(course)
@@ -421,6 +472,12 @@ async def update_session_attendance(
     actor: TeamStaff,
 ) -> SessionAttendanceResponse:
     session = await _get_session_or_404(db, session_id)
+    submitted_ids = [item.student_user_id for item in payload.records]
+    if len(set(submitted_ids)) != len(submitted_ids):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Há estudante repetido na lista de frequência.",
+        )
     roster = await _load_enrolled_roster(db, session.course_id)
     enrolled_ids = {user.id for _app, user in roster}
 
@@ -437,6 +494,7 @@ async def update_session_attendance(
         .all()
     }
 
+    audit_changes: list[dict[str, str | None]] = []
     for item in payload.records:
         if item.student_user_id not in enrolled_ids:
             raise HTTPException(
@@ -444,6 +502,14 @@ async def update_session_attendance(
                 detail="Há estudante informado que não está matriculado nesta turma.",
             )
         rec = existing_recs.get(item.student_user_id)
+        audit_changes.append(
+            {
+                "student_user_id": str(item.student_user_id),
+                "old_status": rec.status.value if rec is not None else None,
+                "old_method": rec.method.value if rec is not None else None,
+                "new_status": item.status.value,
+            }
+        )
         if rec is None:
             db.add(
                 AttendanceRecord(
@@ -466,7 +532,7 @@ async def update_session_attendance(
         actor_id=actor.id,
         action="academic.attendance_updated",
         target=str(session.id),
-        metadata={"count": len(payload.records)},
+        metadata={"count": len(payload.records), "changes": audit_changes},
     )
     await db.commit()
     return await get_session_attendance(session.id, db, actor)
@@ -921,6 +987,12 @@ async def upsert_assessment_grades(
     actor: TeamStaff,
 ) -> CourseGradebookResponse:
     assessment = await _get_assessment_or_404(db, assessment_id)
+    submitted_ids = [item.student_user_id for item in payload.grades]
+    if len(set(submitted_ids)) != len(submitted_ids):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Há estudante repetido na lista de notas.",
+        )
     roster = await _load_enrolled_roster(db, assessment.course_id)
     enrolled_ids = {user.id for _app, user in roster}
 
@@ -935,6 +1007,7 @@ async def upsert_assessment_grades(
         .all()
     }
 
+    audit_changes: list[dict[str, str | float | None]] = []
     for item in payload.grades:
         if item.student_user_id not in enrolled_ids:
             raise HTTPException(
@@ -945,6 +1018,14 @@ async def upsert_assessment_grades(
             assessment, item.score, item.question_scores_json
         )
         existing = existing_by_student.get(item.student_user_id)
+        audit_changes.append(
+            {
+                "student_user_id": str(item.student_user_id),
+                "assessment_id": str(assessment.id),
+                "old_score": existing.score if existing is not None else None,
+                "new_score": computed,
+            }
+        )
         if existing is None:
             db.add(
                 Grade(
@@ -968,7 +1049,7 @@ async def upsert_assessment_grades(
         actor_id=actor.id,
         action="academic.grades_upserted",
         target=str(assessment.id),
-        metadata={"count": len(payload.grades)},
+        metadata={"count": len(payload.grades), "changes": audit_changes},
     )
     await db.commit()
     return await get_course_gradebook(assessment.course_id, db, actor)

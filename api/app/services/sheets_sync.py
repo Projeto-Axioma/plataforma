@@ -1,6 +1,8 @@
 import asyncio
 import csv
 import io
+import math
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
@@ -19,6 +21,7 @@ from app.models.academic import Assessment, AttendanceRecord, ClassSession, Grad
 from app.models.base import utc_now
 from app.models.selection import Application, ApplicationStatus, Course
 from app.models.user import User
+from app.schemas.academic import is_valid_spreadsheet_id
 from app.services.attendance import compute_student_attendance_summary
 from app.services.grades import compute_weighted_average
 
@@ -41,6 +44,64 @@ class GradesImportPreview:
     changes: list[GradeDiffItem]
     unchanged_count: int
     warnings: list[str]
+
+
+@dataclass
+class GradesImportResult:
+    applied_count: int
+    # Um item por nota gravada: aluno, avaliação, valor anterior e novo (só identificadores
+    # e números), para a trilha de auditoria.
+    audit_changes: list[dict[str, Any]]
+
+
+# Teto de avisos devolvidos na prévia: uma planilha cheia de erros não pode gerar uma
+# resposta gigante.
+_MAX_PREVIEW_WARNINGS = 50
+
+_UNSAFE_FILENAME_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def safe_filename_part(value: str, *, fallback: str = "arquivo", max_length: int = 64) -> str:
+    """Reduz um texto a `[A-Za-z0-9._-]` para uso em nome de arquivo de download.
+
+    `slug` e `code` hoje só vêm do seed, mas um valor com aspas, barras ou quebras de
+    linha quebraria o cabeçalho `Content-Disposition`. Sequências de caracteres fora do
+    conjunto viram um único hífen; sobrando só pontuação, usa-se o texto padrão.
+    """
+    cleaned = _UNSAFE_FILENAME_CHARS.sub("-", value).strip("._-")[:max_length].strip("._-")
+    return cleaned or fallback
+
+
+def _column_label(index: int) -> str:
+    """Posição de coluna (base 0) no estilo planilha: 0 -> A, 25 -> Z, 26 -> AA."""
+    label = ""
+    number = index + 1
+    while number > 0:
+        number, remainder = divmod(number - 1, 26)
+        label = chr(ord("A") + remainder) + label
+    return label
+
+
+def require_valid_spreadsheet_id(course: Course) -> str:
+    """Devolve o ID da planilha da turma, recusando valor ausente ou fora do padrão.
+
+    O ID entra no caminho da chamada ao Google. Valores gravados antes da validação
+    (com `/`, `?` ou `#`) não podem mudar esse caminho.
+    """
+    if not course.sheets_spreadsheet_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Informe primeiro o ID da planilha do Google Sheets nesta turma.",
+        )
+    if not is_valid_spreadsheet_id(course.sheets_spreadsheet_id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "O ID da planilha vinculado a esta turma é inválido. Peça a um ADM para "
+                "corrigi-lo na aba Turmas."
+            ),
+        )
+    return course.sheets_spreadsheet_id
 
 
 def _refresh_sa_token_sync(sa_info: dict[str, Any]) -> str:
@@ -254,11 +315,7 @@ async def push_course_to_google_sheets(
     course: Course,
     settings: Settings,
 ) -> tuple[int, str, str]:
-    if not course.sheets_spreadsheet_id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Informe primeiro o ID da planilha do Google Sheets nesta turma.",
-        )
+    spreadsheet_id = require_valid_spreadsheet_id(course)
 
     tab = (course.sheets_tab_name or "Axioma").strip() or "Axioma"
     token, sa_email = await get_sheets_access_token(settings)
@@ -266,7 +323,7 @@ async def push_course_to_google_sheets(
 
     url = (
         f"https://sheets.googleapis.com/v4/spreadsheets/"
-        f"{course.sheets_spreadsheet_id}/values/{_sheet_range(tab, 'A1')}"
+        f"{spreadsheet_id}/values/{_sheet_range(tab, 'A1')}"
         f"?valueInputOption=USER_ENTERED"
     )
     try:
@@ -293,17 +350,13 @@ async def pull_rows_from_google_sheets(
     course: Course,
     settings: Settings,
 ) -> list[list[str]]:
-    if not course.sheets_spreadsheet_id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Informe primeiro o ID da planilha do Google Sheets nesta turma.",
-        )
+    spreadsheet_id = require_valid_spreadsheet_id(course)
 
     tab = (course.sheets_tab_name or "Axioma").strip() or "Axioma"
     token, sa_email = await get_sheets_access_token(settings)
     url = (
         f"https://sheets.googleapis.com/v4/spreadsheets/"
-        f"{course.sheets_spreadsheet_id}/values/{_sheet_range(tab, 'A1:ZZ')}"
+        f"{spreadsheet_id}/values/{_sheet_range(tab, 'A1:ZZ')}"
     )
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
@@ -391,7 +444,18 @@ async def build_grades_import_diff(
     changes: list[GradeDiffItem] = []
     unchanged_count = 0
     warnings: list[str] = []
+    omitted_warnings = 0
 
+    def warn(message: str) -> None:
+        # Os avisos citam só linha e coluna: o conteúdo das células não volta na resposta,
+        # para a prévia não servir de leitura de uma planilha alheia.
+        nonlocal omitted_warnings
+        if len(warnings) < _MAX_PREVIEW_WARNINGS:
+            warnings.append(message)
+        else:
+            omitted_warnings += 1
+
+    email_column = _column_label(email_col)
     for row_idx, row in enumerate(rows[1:], start=2):
         if email_col >= len(row):
             continue
@@ -400,8 +464,9 @@ async def build_grades_import_diff(
             continue
         student = students_by_email.get(email)
         if student is None:
-            warnings.append(
-                f"Linha {row_idx}: aluno '{email}' não está matriculado nesta turma."
+            warn(
+                f"Linha {row_idx}, coluna {email_column}: o e-mail não corresponde "
+                "a um aluno matriculado nesta turma."
             )
             continue
 
@@ -409,18 +474,21 @@ async def build_grades_import_diff(
             raw_cell = row[col_idx].strip() if col_idx < len(row) else ""
             if raw_cell == "":
                 continue
+            column = _column_label(col_idx)
             try:
                 parsed = round(float(raw_cell.replace(",", ".")), 2)
             except ValueError:
-                warnings.append(
-                    f"Linha {row_idx} ({assessment.title}): valor inválido '{raw_cell}'."
-                )
+                warn(f"Linha {row_idx}, coluna {column}: o valor não é um número.")
+                continue
+
+            if not math.isfinite(parsed):
+                warn(f"Linha {row_idx}, coluna {column}: o valor não é um número válido.")
                 continue
 
             if parsed < 0 or parsed > assessment.max_score:
-                warnings.append(
-                    f"Linha {row_idx} ({assessment.title}): nota {parsed} "
-                    f"fora do intervalo 0..{assessment.max_score}."
+                warn(
+                    f"Linha {row_idx}, coluna {column}: a nota está fora do intervalo "
+                    f"permitido (0 a {assessment.max_score})."
                 )
                 continue
 
@@ -440,6 +508,9 @@ async def build_grades_import_diff(
             else:
                 unchanged_count += 1
 
+    if omitted_warnings:
+        warnings.append(f"Mais {omitted_warnings} aviso(s) não foram exibidos.")
+
     return GradesImportPreview(
         changes=changes,
         unchanged_count=unchanged_count,
@@ -452,7 +523,17 @@ async def apply_grades_import_diff(
     course: Course,
     changes: list[tuple[UUID, UUID, float]],
     actor_id: UUID,
-) -> int:
+) -> GradesImportResult:
+    seen_pairs: set[tuple[UUID, UUID]] = set()
+    for student_user_id, assessment_id, _score in changes:
+        pair = (student_user_id, assessment_id)
+        if pair in seen_pairs:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Há alteração repetida para o mesmo aluno e a mesma avaliação.",
+            )
+        seen_pairs.add(pair)
+
     roster_ids = set(
         (
             await db.execute(
@@ -476,7 +557,7 @@ async def apply_grades_import_diff(
         .all()
     }
 
-    applied = 0
+    audit_changes: list[dict[str, Any]] = []
     for student_user_id, assessment_id, new_score in changes:
         if student_user_id not in roster_ids:
             raise HTTPException(
@@ -488,6 +569,11 @@ async def apply_grades_import_diff(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Há avaliação na alteração que não pertence a esta turma.",
+            )
+        if not math.isfinite(new_score):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Há nota inválida na alteração.",
             )
         rounded = round(new_score, 2)
         if rounded < 0 or rounded > assessment.max_score:
@@ -507,6 +593,7 @@ async def apply_grades_import_diff(
                 )
             )
         ).scalar_one_or_none()
+        old_score = existing.score if existing is not None else None
         if existing is None:
             db.add(
                 Grade(
@@ -520,7 +607,14 @@ async def apply_grades_import_diff(
         else:
             existing.score = rounded
             existing.updated_by_id = actor_id
-        applied += 1
+        audit_changes.append(
+            {
+                "student_user_id": str(student_user_id),
+                "assessment_id": str(assessment.id),
+                "old_score": old_score,
+                "new_score": rounded,
+            }
+        )
 
     course.last_synced_at = utc_now()
-    return applied
+    return GradesImportResult(applied_count=len(audit_changes), audit_changes=audit_changes)
