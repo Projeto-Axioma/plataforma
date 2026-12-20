@@ -5,21 +5,28 @@ de horas. O limite de horas por lançamento (AUZ-07) fica de fora de propósito:
 depende da coordenação (o limite de 24 h foi retirado no commit 85af2f8).
 """
 
+import asyncio
 import base64
 import csv
 import io
 import json
+from collections.abc import AsyncGenerator, Callable
+from contextlib import asynccontextmanager
 
+import httpx
 import pytest
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
+from app.db.session import get_db
+from app.main import create_app
 from app.models.audit import AuditLog
 from app.models.edition import Edition
 from app.models.user import UserRole
 from app.services import extension_hours_sheets as svc
+from app.services.seed import ensure_initial_data
 
 SHEET_ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-aBcD"  # 44 caracteres, como os reais
 SA_EMAIL = "axioma-sheets@axioma-test.iam.gserviceaccount.com"
@@ -489,4 +496,319 @@ async def test_hours_listing_paginates_with_full_totals(client: AsyncClient) -> 
     for bad in ({"limit": 0}, {"limit": 1001}, {"offset": -1}):
         assert (await client.get("/api/v1/extension-hours", params=bad)).status_code == 422
 
+
+@pytest.fixture(autouse=True)
+def _reset_sheets_state() -> None:
+    svc.reset_sheets_runtime_state()
+
+
+# --- INF-07: espelhamento no Sheets fora da requisição -----------------------------
+
+
+class _Recorder:
+    """Envolve o app ASGI e anota o momento em que a resposta termina de ser enviada."""
+
+    def __init__(self, app: Callable, events: list[str]) -> None:
+        self.app = app
+        self.events = events
+
+    async def __call__(self, scope: dict, receive: Callable, send: Callable) -> None:
+        async def send_wrapper(message: dict) -> None:
+            await send(message)
+            if message["type"] == "http.response.body" and not message.get("more_body"):
+                self.events.append("response_sent")
+
+        await self.app(scope, receive, send_wrapper)
+
+
+@pytest.fixture
+async def mirror_client(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> AsyncGenerator[tuple[AsyncClient, list[str]]]:
+    events: list[str] = []
+    test_settings.google_service_account_json_b64 = _fake_sa_b64()
+
+    async def fake_token(_settings: Settings) -> tuple[str, str]:
+        events.append("token")
+        return "fake-token", SA_EMAIL
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        events.append(f"google {request.method}")
+        if request.method == "GET":
+            return httpx.Response(
+                200, json={"sheets": [{"properties": {"title": "Página1"}}, {"properties": {
+                    "title": "Resumo"}}]}
+            )
+        return httpx.Response(200, json={})
+
+    mock_http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    original = svc._http_session
+    monkeypatch.setattr(svc, "get_sheets_access_token", fake_token)
+    monkeypatch.setattr(svc, "_http_session", lambda _c, timeout: original(mock_http, timeout))
+
+    app = create_app(settings_override=test_settings)
+
+    async def override_get_db() -> AsyncGenerator[AsyncSession]:
+        async with db_session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    async with db_session_factory() as session:
+        await ensure_initial_data(session, test_settings)
+
+    transport = ASGITransport(app=_Recorder(app, events))
+    async with AsyncClient(transport=transport, base_url="http://testserver") as async_client:
+        yield async_client, events
+    await mock_http.aclose()
+
+
+@pytest.mark.parametrize("operation", ["create", "delete"])
+async def test_mirror_runs_after_the_response_is_sent(
+    mirror_client: tuple[AsyncClient, list[str]],
+    db_session_factory: async_sessionmaker[AsyncSession],
+    operation: str,
+) -> None:
+    client, events = mirror_client
+    await _login(client, UserRole.ADM)
+    configured = await client.patch(
+        "/api/v1/extension-hours/sheets", json={"spreadsheet_id": SHEET_ID}
+    )
+    assert configured.status_code == 200, configured.text
+    entry = await _post_hours(client, notes="primeira")
+    events.clear()
+
+    if operation == "create":
+        resp = await client.post(
+            "/api/v1/extension-hours",
+            json={"category": "aula", "hours": 2, "activity_date": "2027-04-10"},
+        )
+        assert resp.status_code == 201, resp.text
+    else:
+        resp = await client.delete(f"/api/v1/extension-hours/{entry['id']}")
+        assert resp.status_code == 204, resp.text
+
+    assert "response_sent" in events
+    google_events = [index for index, name in enumerate(events) if name.startswith("google")]
+    assert google_events, events
+    # Nenhuma chamada ao Google acontece antes de a resposta terminar
+    assert events.index("response_sent") < google_events[0], events
+
+    audit = await _audit(db_session_factory, "extension_hours.sheets_auto_pushed")
+    assert len(audit) >= 1
+    assert audit[-1].channel == "sync"
+
+
+async def test_mirror_is_skipped_when_sheet_is_not_linked(
+    mirror_client: tuple[AsyncClient, list[str]],
+) -> None:
+    client, events = mirror_client
+    await _login(client, UserRole.ADM)
+    await _post_hours(client)
+    assert not [name for name in events if name.startswith("google") or name == "token"]
+
+
+async def _seed_entries(
+    factory: async_sessionmaker[AsyncSession], client: AsyncClient, count: int
+) -> Edition:
+    await _login(client, UserRole.ADM)
+    for index in range(count):
+        await _post_hours(client, notes=f"lançamento {index}", activity_date="2027-03-10")
+    async with factory() as session:
+        edition = (await session.execute(select(Edition))).scalars().first()
+        assert edition is not None
+        edition.hours_sheets_spreadsheet_id = SHEET_ID
+        await session.commit()
+        return edition
+
+
+async def test_burst_of_writes_collapses_into_few_syncs(
+    mirror_client: tuple[AsyncClient, list[str]],
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+) -> None:
+    client, events = mirror_client
+    edition = await _seed_entries(db_session_factory, client, 6)
+    events.clear()
+
+    await asyncio.gather(
+        *(
+            svc.run_auto_sync_in_background(
+                db_session_factory, edition.id, test_settings, actor_id=None
+            )
+            for _ in range(6)
+        )
+    )
+
+    # Cada espelhamento limpa e reescreve duas abas (4 chamadas POST/PUT de valores)
+    pushes = events.count("google PUT") // 2
+    assert 1 <= pushes <= 2, events
+    audit = await _audit(db_session_factory, "extension_hours.sheets_auto_pushed")
+    assert len(audit) == pushes
+    # A última passada enxergou os seis lançamentos
+    assert audit[-1].metadata_json["entries_count"] == 6
+
+    # Depois de terminar, a trava é liberada: uma nova rodada funciona
+    events.clear()
+    await svc.run_auto_sync_in_background(
+        db_session_factory, edition.id, test_settings, actor_id=None
+    )
+    assert events.count("google PUT") == 2
+
+
+async def test_background_sync_never_raises(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import uuid
+
+    # Edição inexistente: não levanta nem deixa a trava presa
+    await svc.run_auto_sync_in_background(
+        db_session_factory, uuid.uuid4(), test_settings, actor_id=None
+    )
+
+    def broken_factory() -> None:
+        raise RuntimeError("banco indisponível")
+
+    edition_id = uuid.uuid4()
+    await svc.run_auto_sync_in_background(
+        broken_factory,  # type: ignore[arg-type]
+        edition_id,
+        test_settings,
+        actor_id=None,
+    )
+    # A trava foi liberada mesmo com falha: a próxima chamada executa de novo
+    seen: list[int] = []
+
+    def counting_factory() -> None:
+        seen.append(1)
+        raise RuntimeError("ainda indisponível")
+
+    await svc.run_auto_sync_in_background(
+        counting_factory,  # type: ignore[arg-type]
+        edition_id,
+        test_settings,
+        actor_id=None,
+    )
+    assert seen == [1]
+
+
+async def test_token_is_reused_and_dropped_after_a_google_failure(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    test_settings.google_service_account_json_b64 = _fake_sa_b64()
+    token_calls: list[str] = []
+    failing = {"on": False}
+
+    async def fake_token(_settings: Settings) -> tuple[str, str]:
+        token_calls.append("token")
+        return f"token-{len(token_calls)}", SA_EMAIL
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if failing["on"]:
+            return httpx.Response(401, json={"error": {"message": "expirado"}})
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "sheets": [
+                        {"properties": {"title": "Página1"}},
+                        {"properties": {"title": "Resumo"}},
+                    ]
+                },
+            )
+        return httpx.Response(200, json={})
+
+    mock_http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    original = svc._http_session
+    monkeypatch.setattr(svc, "get_sheets_access_token", fake_token)
+    monkeypatch.setattr(svc, "_http_session", lambda _c, timeout: original(mock_http, timeout))
+
+    await _seed_entries(db_session_factory, client, 1)
+    await _login(client, UserRole.ADM)
+
+    for _ in range(3):
+        assert (await client.post("/api/v1/extension-hours/sheets/push")).status_code == 200
+    # Três envios, uma só autenticação na conta de serviço
+    assert token_calls == ["token"]
+
+    # Falha do Google: o token guardado é descartado e o próximo envio pede outro
+    failing["on"] = True
+    assert (await client.post("/api/v1/extension-hours/sheets/push")).status_code >= 400
+    failing["on"] = False
+    assert (await client.post("/api/v1/extension-hours/sheets/push")).status_code == 200
+    assert token_calls == ["token", "token"]
+
+    # Trocar a credencial invalida o token guardado
+    test_settings.google_service_account_json_b64 = base64.b64encode(
+        json.dumps(
+            {
+                "type": "service_account",
+                "client_email": "outra@axioma-test.iam.gserviceaccount.com",
+                "private_key": "x",
+                "token_uri": "https://oauth2.googleapis.com/token",
+            }
+        ).encode()
+    ).decode()
+    assert (await client.post("/api/v1/extension-hours/sheets/push")).status_code == 200
+    assert len(token_calls) == 3
+    await mock_http.aclose()
+
+
+async def test_pushes_for_the_same_edition_do_not_overlap(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    test_settings.google_service_account_json_b64 = _fake_sa_b64()
+    state = {"active": 0, "max_active": 0}
+
+    async def fake_token(_settings: Settings) -> tuple[str, str]:
+        return "token", SA_EMAIL
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "sheets": [
+                        {"properties": {"title": "Página1"}},
+                        {"properties": {"title": "Resumo"}},
+                    ]
+                },
+            )
+        return httpx.Response(200, json={})
+
+    mock_http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+    @asynccontextmanager
+    async def slow_session(_client: object, _timeout: float) -> AsyncGenerator[httpx.AsyncClient]:
+        state["active"] += 1
+        state["max_active"] = max(state["max_active"], state["active"])
+        try:
+            await asyncio.sleep(0.05)
+            yield mock_http
+        finally:
+            state["active"] -= 1
+
+    monkeypatch.setattr(svc, "get_sheets_access_token", fake_token)
+    monkeypatch.setattr(svc, "_http_session", slow_session)
+
+    edition = await _seed_entries(db_session_factory, client, 2)
+
+    async def one_push() -> None:
+        async with db_session_factory() as session:
+            fresh = await session.get(Edition, edition.id)
+            assert fresh is not None
+            await svc.push_extension_hours_to_google_sheets(session, fresh, test_settings)
+
+    await asyncio.gather(one_push(), one_push(), one_push())
+    assert state["max_active"] == 1
+    await mock_http.aclose()
 

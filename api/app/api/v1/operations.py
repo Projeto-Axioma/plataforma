@@ -10,6 +10,7 @@ from uuid import UUID
 
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     Depends,
     HTTPException,
     Query,
@@ -54,7 +55,7 @@ from app.services.audit import record_audit
 from app.services.extension_hours_sheets import (
     push_extension_hours_to_google_sheets,
     resolve_hours_tabs,
-    try_auto_sync_extension_hours,
+    schedule_auto_sync,
 )
 
 tasks_router = APIRouter(prefix="/tasks", tags=["tarefas"])
@@ -622,6 +623,7 @@ async def list_extension_hours(
 async def create_extension_hour(
     payload: ExtensionHourCreateRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     db: DbSession,
     user: WriteStaffUser,
     settings: AppSettings,
@@ -700,17 +702,17 @@ async def create_extension_hour(
     created_public = _to_hour_public(
         result.scalar_one(), include_email=not _is_mcp_channel(request)
     )
+    # O espelhamento no Sheets roda depois da resposta: a gravação não espera o Google.
     refreshed_edition = await db.get(Edition, target_edition_id)
     if refreshed_edition is not None:
-        await try_auto_sync_extension_hours(
-            db, refreshed_edition, settings, actor_id=actor_id
-        )
+        schedule_auto_sync(background_tasks, db, refreshed_edition, settings, actor_id=actor_id)
     return created_public
 
 
 @hours_router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_extension_hour(
     entry_id: UUID,
+    background_tasks: BackgroundTasks,
     db: DbSession,
     user: WriteStaffUser,
     settings: AppSettings,
@@ -740,9 +742,7 @@ async def delete_extension_hour(
     await db.commit()
     refreshed_edition = await db.get(Edition, entry_edition_id)
     if refreshed_edition is not None:
-        await try_auto_sync_extension_hours(
-            db, refreshed_edition, settings, actor_id=actor_id
-        )
+        schedule_auto_sync(background_tasks, db, refreshed_edition, settings, actor_id=actor_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
