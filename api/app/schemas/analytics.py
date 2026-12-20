@@ -4,6 +4,12 @@ from uuid import UUID
 
 from app.schemas.common import StrictSchema
 
+# Menor grupo de alunos para o qual médias, medianas, desvios, faixas de notas e
+# recortes demográficos são divulgados. Abaixo disso a estatística é a própria nota (ou
+# o próprio perfil) de uma ou poucas pessoas, e comparar respostas antes e depois de
+# um lançamento revelaria dados individuais.
+MIN_GROUP_SIZE = 5
+
 
 class DashboardEditionOption(StrictSchema):
     id: UUID
@@ -51,6 +57,9 @@ class GradeDistributionPanel(StrictSchema):
     stddev: float | None
     u_shape_alert: bool
     buckets: list[GradeBucket]
+    # Verdadeiro quando há notas, mas menos de MIN_GROUP_SIZE alunos: média, mediana,
+    # desvio e faixas não são divulgados (ficam nulos e a lista de faixas, vazia).
+    suppressed: bool = False
 
 
 class AttendanceSessionPoint(StrictSchema):
@@ -105,6 +114,10 @@ class FunnelAndDemographicsPanel(StrictSchema):
     school_type: list[DemographicSlice]
     grade_level: list[DemographicSlice]
     entry_type: list[DemographicSlice]
+    # Verdadeiro quando o recorte tem inscritos, mas menos de MIN_GROUP_SIZE: os
+    # recortes demográficos não são divulgados (listas vazias). As etapas do funil,
+    # que são só contagens, continuam.
+    demographics_suppressed: bool = False
 
 
 class ExtensionMemberHoursItem(StrictSchema):

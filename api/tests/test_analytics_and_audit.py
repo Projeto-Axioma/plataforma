@@ -1,4 +1,3 @@
-import statistics
 import uuid
 from datetime import date, timedelta
 
@@ -486,16 +485,20 @@ async def test_dashboard_metrics_u_shape_zero_pii_and_csv_audit(
     assert kpis["tasks_open"] == 2
     assert kpis["tasks_overdue"] == 1
 
-    # Panel 1: U-shape grades
-    scores = [1.0, 1.5, 9.0, 9.5]
+    # Panel 1: com 4 alunos avaliados (menos de 5) média, mediana, desvio, faixas e o
+    # alerta de polarização não são divulgados (KEY-05). Os cálculos para grupos maiores
+    # são conferidos em test_analytics_privacy.py.
     grades = payload["grades"]
     assert grades["sample_size"] == 4
-    assert grades["mean"] == round(statistics.fmean(scores), 2)
-    assert grades["median"] == round(statistics.median(scores), 2)
-    assert grades["stddev"] == round(statistics.pstdev(scores), 2)
-    assert grades["u_shape_alert"] is True
-    buckets_map = {b["label"]: b["count"] for b in grades["buckets"]}
-    assert buckets_map == {"0–2": 2, "2–4": 0, "4–6": 0, "6–8": 0, "8–10": 2}
+    assert grades["suppressed"] is True
+    assert grades["mean"] is None
+    assert grades["median"] is None
+    assert grades["stddev"] is None
+    assert grades["u_shape_alert"] is False
+    assert grades["buckets"] == []
+    assert kpis["grade_average"] is None
+    assert kpis["grade_median"] is None
+    assert kpis["grade_stddev"] is None
 
     # Panel 2: Attendance evolution
     attendance = payload["attendance"]
@@ -538,7 +541,8 @@ async def test_dashboard_metrics_u_shape_zero_pii_and_csv_audit(
     assert cmp_2026["enrolled_count"] == 1
     assert cmp_2026["eligible_count"] == 1
     assert cmp_2026["retention_pct"] == 100.0
-    assert cmp_2026["avg_grade"] == 7.5
+    # Um único aluno com nota: a média da edição seria a nota dele.
+    assert cmp_2026["avg_grade"] is None
     assert cmp_2026["total_extension_hours"] == 12.0
 
     # 2. Filter by modality & course & 404 checks
