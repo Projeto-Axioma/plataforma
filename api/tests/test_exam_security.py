@@ -994,3 +994,54 @@ async def test_question_created_outside_the_api_is_draft_by_default(
     server_default = ExamQuestion.__table__.c.is_published.server_default
     assert server_default is not None
     assert str(server_default.arg.compile(dialect=postgresql.dialect())) == "false"
+
+
+# --- Convocação oculta até a publicação do resultado ------------------------------
+
+
+async def test_ranking_outcome_hidden_from_candidate_until_published(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    created = await _candidate_with_application(client, "espera@exemplo.org")
+    edition = await _edition(db_session)
+    results_url = f"/api/v1/admin/selection/editions/{edition.id}/results"
+
+    for ranked_status in (ApplicationStatus.CONVOCADO, ApplicationStatus.LISTA_ESPERA):
+        app = await _application(db_session, str(created["id"]))
+        app.status = ranked_status
+        await db_session.commit()
+
+        await _login(client, "espera@exemplo.org")
+        me = (await client.get("/api/v1/selection/applications/me")).json()["application"]
+        assert me["status"] == "inscrito"
+        assert me["assigned_course_id"] is None and me["assigned_course_name"] is None
+
+        # A equipe continua vendo a situação real.
+        await _dev_login(client, UserRole.ADM)
+        items = (await client.get("/api/v1/admin/selection/applications")).json()["items"]
+        item = next(i for i in items if i["user_email"] == "espera@exemplo.org")
+        assert item["status"] == ranked_status.value
+
+        assert (await client.post(results_url, json={"published": True})).status_code == 200
+        await _login(client, "espera@exemplo.org")
+        me = (await client.get("/api/v1/selection/applications/me")).json()["application"]
+        assert me["status"] == ranked_status.value
+
+        await _dev_login(client, UserRole.ADM)
+        assert (await client.post(results_url, json={"published": False})).status_code == 200
+
+
+async def test_returning_student_sees_manual_convocation_without_publication(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """O reingresso não é ranqueado: a convocação manual não espera a publicação."""
+    created = await _candidate_with_application(
+        client, "egresso.convocado@exemplo.org", returning=True
+    )
+    app = await _application(db_session, str(created["id"]))
+    app.status = ApplicationStatus.CONVOCADO
+    await db_session.commit()
+    assert (await _edition(db_session)).results_published is False
+
+    me = (await client.get("/api/v1/selection/applications/me")).json()["application"]
+    assert me["status"] == "convocado"

@@ -146,6 +146,12 @@ async def _convocar(
         },
     )
     assert convoked.status_code == 200, convoked.text
+    # A convocação só vale para o candidato depois da publicação do resultado.
+    edition_id = (await client.get("/api/v1/selection/current")).json()["edition"]["id"]
+    published = await client.post(
+        f"/api/v1/admin/selection/editions/{edition_id}/results", json={"published": True}
+    )
+    assert published.status_code == 200, published.text
     return application_id
 
 
@@ -1052,10 +1058,14 @@ async def test_enrollment_me_shows_result_only_after_publication(
     await db_session.commit()
     edition = (await client.get("/api/v1/selection/current")).json()["edition"]
     results_url = f"/api/v1/admin/selection/editions/{edition['id']}/results"
+    # `_convocar` já publica; aqui o teste começa com o resultado ainda não publicado.
+    assert (await client.post(results_url, json={"published": False})).status_code == 200
 
     await _login(client, "resultado.matricula@exemplo.org")
     hidden = (await client.get("/api/v1/enrollments/me")).json()["application"]
     assert hidden["exam_score"] is None and hidden["ranking_position"] is None
+    assert hidden["status"] == "inscrito"
+    assert hidden["assigned_course_id"] is None
 
     await _dev_login(client, UserRole.ADM)
     assert (await client.post(results_url, json={"published": True})).status_code == 200
@@ -1063,6 +1073,8 @@ async def test_enrollment_me_shows_result_only_after_publication(
     shown = (await client.get("/api/v1/enrollments/me")).json()["application"]
     assert shown["exam_score"] == 8.5
     assert shown["ranking_position"] == 3
+    assert shown["status"] == "convocado"
+    assert shown["assigned_course_id"] is not None
 
     await _dev_login(client, UserRole.ADM)
     assert (await client.post(results_url, json={"published": False})).status_code == 200

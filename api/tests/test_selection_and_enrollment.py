@@ -441,8 +441,36 @@ async def test_enrollment_uploads_security_review_and_publico_to_aluno_promotion
     )
     assert conv_resp.status_code == 200
 
-    # Candidata testa upload inválido (magic bytes falsificados e tamanho excedido)
+    # Enquanto o resultado não é publicado, a candidata não vê a convocação nem a
+    # turma, e o envio responde como para quem não foi convocado.
     await _login(client, "cand.matricula@exemplo.org")
+    hidden = (await client.get("/api/v1/selection/applications/me")).json()["application"]
+    assert hidden["status"] == "inscrito"
+    assert hidden["assigned_course_id"] is None
+    assert hidden["assigned_course_name"] is None
+    hidden_enrollment = (await client.get("/api/v1/enrollments/me")).json()["application"]
+    assert hidden_enrollment["status"] == "inscrito"
+    assert hidden_enrollment["assigned_course_id"] is None
+    early_upload = await client.post(
+        "/api/v1/enrollments/me/documents",
+        data={"doc_type": "identidade"},
+        files={"file": ("id.pdf", VALID_PDF, "application/pdf")},
+    )
+    assert early_upload.status_code == 403
+    assert early_upload.json()["detail"] == pre_upload.json()["detail"]
+
+    await _dev_login(client, UserRole.ADM)
+    publish_now = await client.post(
+        f"/api/v1/admin/selection/editions/{info['edition']['id']}/results",
+        json={"published": True},
+    )
+    assert publish_now.status_code == 200
+    await _login(client, "cand.matricula@exemplo.org")
+    shown = (await client.get("/api/v1/selection/applications/me")).json()["application"]
+    assert shown["status"] == "convocado"
+    assert shown["assigned_course_id"] == mini_course["id"]
+
+    # Candidata testa upload inválido (magic bytes falsificados e tamanho excedido)
     fake_pdf = await client.post(
         "/api/v1/enrollments/me/documents",
         data={"doc_type": "identidade"},

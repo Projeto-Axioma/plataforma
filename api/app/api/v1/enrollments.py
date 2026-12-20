@@ -37,6 +37,7 @@ from app.services.selection_helpers import (
     REQUIRED_ENROLLMENT_DOC_TYPES,
     get_courses_map,
     get_current_edition,
+    outcome_hidden_from_candidate,
     serialize_admin_application,
     serialize_application,
 )
@@ -275,6 +276,12 @@ async def upload_my_enrollment_document(
 
     if application.status not in _UPLOAD_STATUSES:
         raise _forbid_upload_outside_convocation()
+    # Antes da publicação, a convocação não aparece para o candidato: a resposta é a
+    # mesma de quem não foi convocado, para o envio não servir de consulta ao resultado.
+    if outcome_hidden_from_candidate(
+        application, results_published=edition.results_published
+    ):
+        raise _forbid_upload_outside_convocation()
 
     doc_type, raw_bytes, filename = await _read_upload_form(request, settings)
 
@@ -299,7 +306,9 @@ async def upload_my_enrollment_document(
         ).scalar_one()
         # O status pode ter mudado enquanto o arquivo era conferido (desistência, por
         # exemplo): vale o que está no banco agora.
-        if application.status not in _UPLOAD_STATUSES:
+        if application.status not in _UPLOAD_STATUSES or outcome_hidden_from_candidate(
+            application, results_published=edition.results_published
+        ):
             raise _forbid_upload_outside_convocation()
         document = await _get_document(db, application.id, doc_type, lock=True)
         _ensure_can_replace(application, document)
