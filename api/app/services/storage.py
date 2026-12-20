@@ -16,6 +16,9 @@ _MAX_ORIGINAL_NAME_LEN = 160
 # descompressão). 30 milhões de pixels cobrem fotos de celular e digitalizações A4 a 300 dpi.
 _MAX_IMAGE_PIXELS = 30_000_000
 _JPEG_QUALITY_STEPS = (90, 82, 74, 66)
+# Modos de PNG em que a transparência é uma cor (ou entradas da paleta) e pode ser
+# regravada sem trocar o modo da imagem.
+_PNG_MODES_WITH_KEYED_TRANSPARENCY = frozenset({"P", "L", "RGB"})
 _IMAGE_FORMATS_BY_MIME: dict[str, tuple[str, ...]] = {
     "image/png": ("PNG",),
     # Fotos de alguns celulares saem como MPO (JPEG com imagens extras): fica só a primeira.
@@ -460,16 +463,29 @@ def _encode_clean_image(image: Image.Image, mime_type: str, settings: Settings) 
                 return output.getvalue()
         raise _too_large(settings)
 
-    if "transparency" in image.info:
-        # A transparência de PNG com paleta ou cor-chave mora fora dos pixels e se
-        # perderia ao limpar os metadados: vira canal alfa.
-        image = image.convert("RGBA")
+    # A transparência de PNG com paleta ou cor-chave mora fora dos pixels e se perderia
+    # ao limpar os metadados. Ela é regravada à parte, no mesmo modo: virar canal alfa
+    # (RGBA) quadruplica os bytes de uma imagem com paleta e estourava o limite.
+    transparency = image.info.get("transparency")
     image.info = {}
-    output = io.BytesIO()
-    image.save(output, format="PNG", optimize=True)
-    if output.tell() > settings.max_upload_bytes:
-        raise _too_large(settings)
-    return output.getvalue()
+    attempts: list[tuple[Image.Image, dict[str, object]]] = []
+    if transparency is None:
+        attempts.append((image, {}))
+    else:
+        if image.mode in _PNG_MODES_WITH_KEYED_TRANSPARENCY:
+            attempts.append((image, {"transparency": transparency}))
+        attempts.append((image.convert("RGBA"), {}))
+
+    for candidate, extra in attempts:
+        output = io.BytesIO()
+        try:
+            candidate.save(output, format="PNG", optimize=True, **extra)
+        except (OSError, TypeError, ValueError):
+            # Transparência em formato que o Pillow não regrava: tenta a próxima forma.
+            continue
+        if output.tell() <= settings.max_upload_bytes:
+            return output.getvalue()
+    raise _too_large(settings)
 
 
 def _enrollments_dir(settings: Settings) -> Path:

@@ -265,6 +265,31 @@ async def test_png_transparency_survives_cleaning(
     assert reopened.getpixel((0, 0))[3] == 0
 
 
+def test_palette_png_with_transparency_keeps_its_size(test_settings: Settings) -> None:
+    """Revisão externa: virar RGBA quadruplicava o PNG com paleta e estourava o limite."""
+    noise = bytes((i * 7919 + (i >> 3) * 104729) % 251 for i in range(400 * 400))
+    palette = Image.frombytes("P", (400, 400), noise)
+    palette.putpalette(bytes((i * 37) % 256 for i in range(768)))
+    output = io.BytesIO()
+    palette.save(output, format="PNG", transparency=0)
+    original = output.getvalue()
+    as_rgba = io.BytesIO()
+    palette.convert("RGBA").save(as_rgba, format="PNG", optimize=True)
+
+    limit = (len(original) + len(as_rgba.getvalue())) // 2
+    assert len(original) < limit < len(as_rgba.getvalue())
+    settings = test_settings.model_copy(update={"max_upload_bytes": limit})
+    cleaned = storage_module.sanitize_image(original, "image/png", settings)
+
+    assert len(cleaned) <= limit
+    reopened = Image.open(io.BytesIO(cleaned))
+    assert reopened.mode == "P"
+    transparent = noise.index(0)
+    rgba = reopened.convert("RGBA")
+    assert rgba.getpixel((transparent % 400, transparent // 400))[3] == 0
+    assert rgba.getpixel((1, 0))[3] == 255
+
+
 async def test_corrupt_or_huge_images_are_rejected(
     client: AsyncClient, test_settings: Settings
 ) -> None:
