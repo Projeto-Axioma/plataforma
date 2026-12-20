@@ -20,12 +20,16 @@ from app.models.edition import Edition
 from app.models.selection import Application, ApplicationStatus, Course, CourseModality
 from app.services.exam_grading import finalize_pending_attempts
 
-# Situações que a reexecução do ranking não pode alterar: quem já se matriculou, quem
-# desistiu e quem a coordenação desclassificou ("não selecionado").
+# Fora da classificação: quem desistiu e quem a coordenação desclassificou.
 EXCLUDED_FROM_RANKING = (
-    ApplicationStatus.MATRICULADO,
     ApplicationStatus.DESISTENTE,
     ApplicationStatus.NAO_SELECIONADO,
+)
+# Quem já tem vaga: o convocado (mesmo sem ter se matriculado ainda) e o matriculado.
+# Reexecutar a classificação não tira a vaga deles; ela só conta como ocupada.
+SEAT_HOLDER_STATUSES = (
+    ApplicationStatus.CONVOCADO,
+    ApplicationStatus.MATRICULADO,
 )
 
 _SEED_ATTR = {
@@ -43,6 +47,8 @@ class RankingResultSummary:
     attempts_finalized: int = 0
     tiebreak_seeds: dict[str, str] = field(default_factory=dict)
     seeds_created: list[str] = field(default_factory=list)
+    # Convocados e matriculados que a reexecução manteve na vaga.
+    seat_holders_kept: int = 0
 
 
 def draw_key(seed: str, application_id: UUID) -> str:
@@ -99,6 +105,9 @@ async def run_edition_ranking(
 ) -> RankingResultSummary:
     """Ranqueia candidatos não-reingressantes, aloca nas vagas e marca convocados.
 
+    Convocações anteriores são preservadas: quem já foi convocado (ou se matriculou)
+    mantém a vaga e a turma; a reexecução só distribui as vagas que sobraram.
+
     Antes de ranquear, corrige as tentativas que ficaram "em andamento" depois do prazo
     (o candidato deixou o cronômetro acabar sem voltar ao site): as respostas salvas
     contam. Quem chama deve garantir que a prova está fechada.
@@ -124,11 +133,13 @@ async def run_edition_ranking(
     )
     all_apps = list(apps_res.scalars().all())
 
+    # Vagas já ocupadas por quem foi convocado ou se matriculou (reingressantes ocupam
+    # vagas à parte e não entram nesta conta).
     already_enrolled_counts: dict[UUID, int] = {c.id: 0 for c in active_courses}
     for app in all_apps:
         if (
             not app.is_returning_student
-            and app.status == ApplicationStatus.MATRICULADO
+            and app.status in SEAT_HOLDER_STATUSES
             and app.assigned_course_id in already_enrolled_counts
         ):
             already_enrolled_counts[app.assigned_course_id] += 1
@@ -158,6 +169,7 @@ async def run_edition_ranking(
     convocados_minicurso = 0
     convocados_extensivo = 0
     lista_espera = 0
+    kept = 0
 
     course_counts: dict[UUID, int] = dict(already_enrolled_counts)
 
@@ -176,7 +188,11 @@ async def run_edition_ranking(
 
     for idx, app in enumerate(ordered[CourseModality.MINICURSO]):
         app.ranking_position = idx + 1
-        if idx < remaining_mini:
+        if app.status in SEAT_HOLDER_STATUSES:
+            kept += 1
+            continue
+        if remaining_mini > 0:
+            remaining_mini -= 1
             app.status = ApplicationStatus.CONVOCADO
             app.assigned_course_id = (
                 minicurso_course.id if minicurso_course is not None else None
@@ -197,7 +213,11 @@ async def run_edition_ranking(
 
     for idx, app in enumerate(ordered[CourseModality.EXTENSIVO]):
         app.ranking_position = idx + 1
-        if idx < remaining_ext:
+        if app.status in SEAT_HOLDER_STATUSES:
+            kept += 1
+            continue
+        if remaining_ext > 0:
+            remaining_ext -= 1
             chosen_cid = _pick_balanced_extensivo_course(
                 app, extensivo_by_id, course_counts
             )
@@ -223,4 +243,5 @@ async def run_edition_ranking(
         attempts_finalized=attempts_finalized,
         tiebreak_seeds=seeds,
         seeds_created=seeds_created,
+        seat_holders_kept=kept,
     )

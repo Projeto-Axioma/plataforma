@@ -575,6 +575,7 @@ async def execute_ranking(
             "lista_espera": summary.lista_espera,
             "course_allocations": summary.course_allocations,
             "attempts_finalized": summary.attempts_finalized,
+            "seat_holders_kept": summary.seat_holders_kept,
             # Sorteio de desempate: com a semente, qualquer pessoa refaz a ordem
             # (SHA-256 de "<semente>:<id da inscrição>", do menor para o maior).
             "tiebreak_method": "sha256(seed:application_id)",
@@ -591,6 +592,7 @@ async def execute_ranking(
         course_allocations=summary.course_allocations,
         attempts_finalized=summary.attempts_finalized,
         tiebreak_seeds=summary.tiebreak_seeds,
+        seat_holders_kept=summary.seat_holders_kept,
     )
 
 

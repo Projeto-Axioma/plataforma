@@ -321,3 +321,33 @@ async def test_include_ties_option_was_removed(
         json={"include_ties_at_cutoff": True},
     )
     assert resp.status_code == 422
+
+
+# --- Reexecutar a classificação não desconvoca ninguém ------------------------------
+
+
+async def test_rerun_keeps_convoked_candidates(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _set_capacity(db_session, {"minicursos": 2})
+    a = await _make_app(db_session, client, score=6.0)
+    b = await _make_app(db_session, client, score=5.0)
+    late = await _make_app(db_session, client, score=1.0)
+    await _run_ranking(client, db_session)
+    assert (await _reload(db_session, late)).status == ApplicationStatus.LISTA_ESPERA
+
+    # Uma questão anulada sobe a nota de quem estava na lista de espera.
+    late = await _reload(db_session, late)
+    late.exam_score = 10.0
+    await db_session.commit()
+
+    summary = await _run_ranking(client, db_session)
+    assert summary["seat_holders_kept"] == 2
+    assert summary["convocados_minicurso"] == 0
+    for app in (a, b):
+        app = await _reload(db_session, app)
+        assert app.status == ApplicationStatus.CONVOCADO
+        assert app.assigned_course_id is not None
+    late = await _reload(db_session, late)
+    assert late.status == ApplicationStatus.LISTA_ESPERA
+    assert late.ranking_position == 1

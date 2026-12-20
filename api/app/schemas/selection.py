@@ -272,6 +272,8 @@ class RankingRunResponse(StrictSchema):
     course_allocations: dict[str, int]
     # Semente do sorteio de desempate de cada modalidade classificada.
     tiebreak_seeds: dict[str, str] = Field(default_factory=dict)
+    # Convocados e matriculados mantidos na vaga ao reexecutar a classificação.
+    seat_holders_kept: int = 0
     # Tentativas que estavam "em andamento" e foram corrigidas antes de ranquear.
     attempts_finalized: int = 0
 
