@@ -58,14 +58,27 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: process.env.DOCKER_BUILD === "true" ? "standalone" : undefined,
   poweredByHeader: false,
+  // O otimizador de imagens (/_next/image) só aceita as imagens estáticas do site (WEB-04).
+  // As fotos da equipe vêm da API pelo proxy e usam `unoptimized` (não passam pelo
+  // otimizador); por isso /api/backend/... fica de fora de propósito.
+  images: {
+    localPatterns: [
+      { pathname: "/images/**", search: "" },
+      { pathname: "/brand/**", search: "" },
+    ],
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
+  // Só as rotas da API versionada passam pelo proxy. O resto da API (/docs, /redoc,
+  // /openapi.json, /health) não é publicado na origem do site (WEB-01). Todo uso do
+  // proxy no código começa por /api/backend/api/v1/ (lib/api.ts, lib/team.ts e o
+  // redirecionamento do OAuth em api/app/api/v1/auth.py).
   async rewrites() {
     return [
       {
-        source: "/api/backend/:path*",
-        destination: `${apiOrigin}/:path*`,
+        source: "/api/backend/api/v1/:path*",
+        destination: `${apiOrigin}/api/v1/:path*`,
       },
     ];
   },
