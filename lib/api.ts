@@ -108,9 +108,6 @@ export interface EditionPublic {
   exam_duration_minutes: number;
   starts_at: string | null;
   ends_at: string | null;
-  hours_sheets_spreadsheet_id?: string | null;
-  hours_sheets_tab_name?: string | null;
-  hours_last_synced_at?: string | null;
   created_at: string;
 }
 
