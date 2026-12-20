@@ -12,6 +12,7 @@ from app.core.security import (
     create_access_token,
     create_oauth_exchange_ticket,
     create_oauth_state,
+    generate_oauth_browser_binding,
     hash_password,
 )
 from app.db.session import get_db
@@ -306,10 +307,15 @@ async def test_google_oauth_exchange_sets_cookie_and_validates_ticket(
     assert bad_resp.status_code == 302
     assert bad_resp.headers["location"].endswith("/entrar?erro=oauth_estado_invalido")
 
-    # Ticket válido para ADM ativo grava cookie de sessão e redireciona para /painel
-    valid_ticket = create_oauth_exchange_ticket(adm_id, test_settings)
+    # Ticket válido para ADM ativo, no navegador que iniciou o login, grava cookie de
+    # sessão e redireciona para /painel
+    binding_value, binding_hash = generate_oauth_browser_binding()
+    valid_ticket = create_oauth_exchange_ticket(
+        adm_id, test_settings, browser_binding_hash=binding_hash
+    )
     ok_resp = await client.get(
         f"/api/v1/auth/google/exchange?ticket={valid_ticket}",
+        headers={"Cookie": f"axioma_oauth_binding={binding_value}"},
         follow_redirects=False,
     )
     assert ok_resp.status_code == 302
@@ -329,9 +335,13 @@ async def test_google_oauth_exchange_sets_cookie_and_validates_ticket(
         json={"is_active": False},
         headers={"Cookie": f"axioma_session={ok_resp.cookies['axioma_session']}"},
     )
-    inactive_ticket = create_oauth_exchange_ticket(aluno_id, test_settings)
+    inactive_binding_value, inactive_binding_hash = generate_oauth_browser_binding()
+    inactive_ticket = create_oauth_exchange_ticket(
+        aluno_id, test_settings, browser_binding_hash=inactive_binding_hash
+    )
     inactive_resp = await client.get(
         f"/api/v1/auth/google/exchange?ticket={inactive_ticket}",
+        headers={"Cookie": f"axioma_oauth_binding={inactive_binding_value}"},
         follow_redirects=False,
     )
     assert inactive_resp.status_code == 302
@@ -455,15 +465,20 @@ async def test_google_oauth_callback_reconciles_existing_user_role_and_blocks_un
     app.dependency_overrides[get_db] = override_get_db
     transport = ASGITransport(app=app)
 
+    # O callback pode rodar no domínio da API, onde o cookie de vínculo não chega: aqui
+    # ele vem sem cookie, e a conferência fica para a troca do ticket.
+    _binding_value, binding_hash = generate_oauth_browser_binding()
+
     async with AsyncClient(transport=transport, base_url="http://testserver") as oauth_client:
         # 1) Usuário pré-existente como PUBLICO em ADM_EMAILS deve ser promovido para ADM
         current_userinfo = {
             "email": "al.theo.ambrosio@impatech.edu.br",
             "email_verified": True,
+            "hd": "impatech.edu.br",
             "sub": "sub-theo",
             "name": "Theo Veiga",
         }
-        state_theo = create_oauth_state(oauth_settings)
+        state_theo = create_oauth_state(oauth_settings, browser_binding_hash=binding_hash)
         resp_theo = await oauth_client.get(
             f"/api/v1/auth/google/callback?code=ok&state={state_theo}",
             follow_redirects=False,
@@ -477,10 +492,11 @@ async def test_google_oauth_callback_reconciles_existing_user_role_and_blocks_un
         current_userinfo = {
             "email": "nao.autorizado@impatech.edu.br",
             "email_verified": True,
+            "hd": "impatech.edu.br",
             "sub": "sub-unlisted",
             "name": "Nao Autorizado",
         }
-        state_unlisted = create_oauth_state(oauth_settings)
+        state_unlisted = create_oauth_state(oauth_settings, browser_binding_hash=binding_hash)
         resp_unlisted = await oauth_client.get(
             f"/api/v1/auth/google/callback?code=ok&state={state_unlisted}",
             follow_redirects=False,
@@ -492,10 +508,11 @@ async def test_google_oauth_callback_reconciles_existing_user_role_and_blocks_un
         current_userinfo = {
             "email": "manual.adm@impatech.edu.br",
             "email_verified": True,
+            "hd": "impatech.edu.br",
             "sub": "sub-manual",
             "name": "Admin Manual",
         }
-        state_manual = create_oauth_state(oauth_settings)
+        state_manual = create_oauth_state(oauth_settings, browser_binding_hash=binding_hash)
         resp_manual = await oauth_client.get(
             f"/api/v1/auth/google/callback?code=ok&state={state_manual}",
             follow_redirects=False,
