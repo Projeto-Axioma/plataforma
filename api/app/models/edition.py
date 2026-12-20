@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Integer, String, true
+from sqlalchemy import Boolean, Date, DateTime, Integer, String, false, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -19,8 +19,21 @@ class Edition(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     registration_open: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=true()
     )
+    # Padrão seguro: a prova nasce fechada e o ADM a abre quando o caderno estiver pronto.
     exam_open: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=True, server_default=true()
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    # Janela absoluta da prova (opcional): fora dela não se inicia nem se salva resposta,
+    # e nenhuma tentativa termina depois de `exam_ends_at`.
+    exam_starts_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    exam_ends_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Nota e classificação só chegam ao candidato depois que o ADM publica o resultado.
+    results_published: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
     )
     exam_duration_minutes: Mapped[int] = mapped_column(
         Integer, nullable=False, default=180, server_default="180"

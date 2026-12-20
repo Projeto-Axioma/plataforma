@@ -57,6 +57,15 @@ async def _dev_login(client: AsyncClient, role: UserRole) -> None:
     assert resp.status_code == 200, resp.text
 
 
+async def _set_exam_open(db_session: AsyncSession, is_open: bool) -> None:
+    """A prova nasce fechada no seed; os testes do fluxo a abrem direto no banco."""
+    edition = (
+        await db_session.execute(select(Edition).where(Edition.code == "2027.1"))
+    ).scalar_one()
+    edition.exam_open = is_open
+    await db_session.commit()
+
+
 async def test_application_validation_choices_minor_guardian_and_reingresso(
     client: AsyncClient,
 ) -> None:
@@ -131,7 +140,9 @@ async def test_application_validation_choices_minor_guardian_and_reingresso(
 
 async def test_exam_flow_no_answer_leak_resume_save_submit_and_annulment_regrade(
     client: AsyncClient,
+    db_session: AsyncSession,
 ) -> None:
+    await _set_exam_open(db_session, True)
     await _register_candidate(client, "cand.prova@exemplo.org", "Candidato Prova")
     info = (await client.get("/api/v1/selection/current")).json()
     extensivos = [c for c in info["courses"] if c["modality"] == "extensivo"]
@@ -176,12 +187,14 @@ async def test_exam_flow_no_answer_leak_resume_save_submit_and_annulment_regrade
     assert resume_resp.status_code == 200
     assert len(resume_resp.json()["answers"]) == 3
 
-    # Enviar prova -> 2 acertos * 2.0 pts = 4.0 pts
+    # Enviar prova -> 2 acertos * 2.0 pts = 4.0 pts, mas a nota só aparece ao
+    # candidato depois que o resultado for publicado.
     submit_resp = await client.post("/api/v1/exams/attempts/me/submit")
     assert submit_resp.status_code == 200
     submitted = submit_resp.json()
     assert submitted["attempt"]["status"] == "corrigida"
-    assert submitted["attempt"]["score"] == 4.0
+    assert submitted["attempt"]["score"] is None
+    assert submitted["results_published"] is False
 
     # Alterar resposta após envio falha com 409
     late_save = await client.put(
@@ -190,8 +203,16 @@ async def test_exam_flow_no_answer_leak_resume_save_submit_and_annulment_regrade
     )
     assert late_save.status_code == 409
 
-    # ADM anula q3 (onde candidato havia errado) -> nota sobe para 6.0!
+    # ADM vê a nota corrigida (4.0) antes da publicação
     await _dev_login(client, UserRole.ADM)
+    adm_list = await client.get("/api/v1/admin/selection/applications")
+    assert adm_list.status_code == 200
+    graded = next(
+        item for item in adm_list.json()["items"] if item["user_email"] == "cand.prova@exemplo.org"
+    )
+    assert graded["exam_score"] == 4.0
+
+    # ADM anula q3 (onde candidato havia errado) -> nota sobe para 6.0!
     annul_resp = await client.patch(
         f"/api/v1/admin/selection/questions/{q3['id']}",
         json={"is_annulled": True},
@@ -200,17 +221,33 @@ async def test_exam_flow_no_answer_leak_resume_save_submit_and_annulment_regrade
     assert annul_resp.json()["is_annulled"] is True
     assert annul_resp.json()["regraded_attempts"] == 1
 
-    # Confirma nota recalculada tanto no histórico do candidato quanto no painel ADM
+    # ADM fecha a prova e publica o resultado
+    edition_id = info["edition"]["id"]
+    close_resp = await client.patch(
+        f"/api/v1/admin/selection/editions/{edition_id}", json={"exam_open": False}
+    )
+    assert close_resp.status_code == 200, close_resp.text
+    publish_resp = await client.post(
+        f"/api/v1/admin/selection/editions/{edition_id}/results",
+        json={"published": True},
+    )
+    assert publish_resp.status_code == 200, publish_resp.text
+    assert publish_resp.json()["results_published"] is True
+
+    # Confirma nota recalculada no histórico do candidato depois da publicação
     await _login(client, "cand.prova@exemplo.org")
     me_after = await client.get("/api/v1/exams/attempts/me")
     assert me_after.status_code == 200
     assert me_after.json()["attempt"]["score"] == 6.0
+    app_after = await client.get("/api/v1/selection/applications/me")
+    assert app_after.json()["application"]["exam_score"] == 6.0
 
 
 async def test_exam_auto_submit_when_timer_expires(
     client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
+    await _set_exam_open(db_session, True)
     await _register_candidate(client, "cand.expira@exemplo.org", "Candidato Tempo")
     apply_resp = await client.post(
         "/api/v1/selection/applications",
@@ -251,7 +288,10 @@ async def test_exam_auto_submit_when_timer_expires(
     state_after = await client.get("/api/v1/exams/attempts/me")
     assert state_after.status_code == 200
     assert state_after.json()["attempt"]["status"] == "corrigida"
-    assert state_after.json()["attempt"]["score"] == 2.0
+    # Nota oculta ao candidato até a publicação; no banco, a correção valeu 2.0.
+    assert state_after.json()["attempt"]["score"] is None
+    await db_session.refresh(att)
+    assert att.score == 2.0
 
 
 async def test_balanced_ranking_ties_at_cutoff_and_returning_approval(

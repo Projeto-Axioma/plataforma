@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import EmailStr, Field, field_validator, model_validator
 
+from app.core.security import ensure_utc
 from app.models.selection import (
     ApplicationStatus,
     CourseModality,
@@ -49,8 +50,22 @@ class CoursePublic(StrictORMResponse):
     is_active: bool
 
 
+class SelectionEditionPublic(EditionPublic):
+    """Edição vista pelas telas de seleção: acrescenta a janela da prova e o resultado."""
+
+    exam_starts_at: datetime | None = None
+    exam_ends_at: datetime | None = None
+    results_published: bool = False
+
+    @field_validator("exam_starts_at", "exam_ends_at")
+    @classmethod
+    def as_utc(cls, value: datetime | None) -> datetime | None:
+        # O SQLite devolve sem fuso; a API responde sempre em UTC explícito.
+        return ensure_utc(value) if value is not None else None
+
+
 class SelectionCurrentResponse(StrictSchema):
-    edition: EditionPublic
+    edition: SelectionEditionPublic
     courses: list[CoursePublic]
     published_questions_count: int
     total_exam_points: float
@@ -123,6 +138,13 @@ class ApplicationCreateRequest(StrictSchema):
 
 
 class ApplicationResponse(StrictORMResponse):
+    """Inscrição vista pelo próprio candidato.
+
+    `exam_score` e `ranking_position` vêm nulos até o ADM publicar o resultado da edição.
+    A anotação interna da equipe (`admin_notes`) nunca vem aqui: só na resposta
+    administrativa.
+    """
+
     id: UUID
     edition_id: UUID
     user_id: UUID
@@ -144,7 +166,6 @@ class ApplicationResponse(StrictORMResponse):
     status: ApplicationStatus
     exam_score: float | None
     ranking_position: int | None
-    admin_notes: str | None
     created_at: datetime
     updated_at: datetime
 
@@ -154,6 +175,10 @@ class ApplicationMeResponse(StrictSchema):
 
 
 class AdminApplicationItemResponse(ApplicationResponse):
+    admin_notes: str | None = None
+    # Reingresso: True com matrícula encontrada em outra edição, False sem ela
+    # ("não verificado": a equipe confere), None quando não é reingresso.
+    returning_verified: bool | None = None
     user_name: str
     user_email: EmailStr
     user_role: UserRole
@@ -171,6 +196,22 @@ class AdminEditionUpdateRequest(StrictSchema):
     registration_open: bool | None = None
     exam_open: bool | None = None
     exam_duration_minutes: int | None = Field(default=None, ge=10, le=360)
+    # Para apagar um limite da janela, envie o campo com `null`.
+    exam_starts_at: datetime | None = None
+    exam_ends_at: datetime | None = None
+
+    @field_validator("exam_starts_at", "exam_ends_at")
+    @classmethod
+    def require_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.utcoffset() is None:
+            raise ValueError(
+                "Informe data e hora com fuso horário (por exemplo, 2027-03-10T14:00:00-03:00)."
+            )
+        return value
+
+
+class ResultsPublicationRequest(StrictSchema):
+    published: bool = True
 
 
 class AdminApplicationUpdateRequest(StrictSchema):
@@ -194,6 +235,8 @@ class RankingRunResponse(StrictSchema):
     lista_espera: int
     ties_included: int
     course_allocations: dict[str, int]
+    # Tentativas que estavam "em andamento" e foram corrigidas antes de ranquear.
+    attempts_finalized: int = 0
 
 
 class CandidateExamQuestionResponse(StrictORMResponse):
@@ -222,7 +265,8 @@ class ExamQuestionCreateRequest(StrictSchema):
     options_json: dict[str, str]
     correct_option: Literal["A", "B", "C", "D", "E"]
     points: float = Field(default=1.0, gt=0.0, le=100.0)
-    is_published: bool = True
+    # Padrão seguro: a questão nasce como rascunho e só entra na prova quando publicada.
+    is_published: bool = False
 
     @field_validator("statement", mode="before")
     @classmethod
@@ -264,6 +308,8 @@ class ExamAnswerPublic(StrictORMResponse):
 
 
 class ExamAttemptPublic(StrictORMResponse):
+    """Tentativa vista pelo candidato; `score` vem nulo até o resultado ser publicado."""
+
     id: UUID
     application_id: UUID
     edition_id: UUID
@@ -280,6 +326,7 @@ class ExamAttemptStateResponse(StrictSchema):
     answers: list[ExamAnswerPublic] = Field(default_factory=list)
     max_score: float = 0.0
     remaining_seconds: int = 0
+    results_published: bool = False
 
 
 class SaveExamAnswerRequest(StrictSchema):
