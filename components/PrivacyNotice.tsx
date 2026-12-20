@@ -12,7 +12,8 @@ const AVISO_IMPA_URL = "https://impa.br/aviso-de-privacidade/";
 const DADOS_COLETADOS: Array<{ momento: string; dados: string }> = [
   {
     momento: "Cadastro no site",
-    dados: "nome, e-mail e senha.",
+    dados:
+      "nome, e-mail e senha. A senha não fica guardada do jeito que você digita: ela é embaralhada por criptografia, e ninguém, nem a equipe do projeto, consegue vê-la.",
   },
   {
     momento: "Inscrição no processo seletivo",
