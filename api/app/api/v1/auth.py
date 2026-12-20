@@ -67,6 +67,12 @@ _GOOGLE_USERINFO_ENDPOINT = "https://openidconnect.googleapis.com/v1/userinfo"
 # cookie não chega; por isso a conferência obrigatória é a da troca.
 OAUTH_BINDING_COOKIE_NAME = "axioma_oauth_binding"
 
+# Limite de tentativas de registro (AUT-02). Por par (e-mail, IP), sempre ligado. Por IP,
+# só as respostas "e-mail já cadastrado" contam (é o sinal de quem testa uma lista de
+# e-mails), e só quando `TRUSTED_PROXY_HOPS` está configurado: sem ele, todos os
+# visitantes aparecem com o IP do proxy e o limite travaria o registro de todo mundo.
+REGISTER_MAX_ATTEMPTS_PER_EMAIL_IP = 5
+REGISTER_MAX_CONFLICTS_PER_IP = 10
 
 
 def _set_session_cookie(response: Response, token: str, settings: Settings) -> None:
@@ -185,6 +191,7 @@ async def get_auth_config(settings: AppSettings) -> AuthConfigResponse:
 )
 async def register(
     payload: RegisterRequest,
+    request: Request,
     response: Response,
     db: DbSession,
     settings: AppSettings,
@@ -198,8 +205,37 @@ async def register(
             ),
         )
 
+    client_ip = get_client_ip(request, settings)
+    window_seconds = settings.login_failure_window_minutes * 60
+    ip_limit_enabled = settings.trusted_proxy_hops > 0
+    conflict_key = f"register-conflict-ip:{client_ip}"
+    if ip_limit_enabled:
+        conflict_state = login_failure_limiter.peek(
+            conflict_key,
+            limit=REGISTER_MAX_CONFLICTS_PER_IP,
+            window_seconds=window_seconds,
+        )
+        if not conflict_state.allowed:
+            raise _too_many_attempts(conflict_state.retry_after_seconds)
+    pair_state = login_failure_limiter.hit(
+        f"register:{payload.email}:{client_ip}",
+        limit=REGISTER_MAX_ATTEMPTS_PER_EMAIL_IP,
+        window_seconds=window_seconds,
+    )
+    if not pair_state.allowed:
+        raise _too_many_attempts(pair_state.retry_after_seconds)
+
+    # O 409 abaixo confirma que o e-mail tem conta (AUT-04). Ele fica até existir o envio
+    # de e-mail de confirmação (T-21), quando o registro passará a responder sempre
+    # "enviamos uma mensagem". Até lá, o limite acima só reduz a velocidade da varredura.
     existing = await db.execute(select(User).where(User.email == payload.email))
     if existing.scalar_one_or_none() is not None:
+        if ip_limit_enabled:
+            login_failure_limiter.hit(
+                conflict_key,
+                limit=REGISTER_MAX_CONFLICTS_PER_IP,
+                window_seconds=window_seconds,
+            )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Já existe uma conta cadastrada com este e-mail.",
@@ -311,6 +347,34 @@ async def logout(
 ) -> MessageResponse:
     _clear_session_cookie(response, settings)
     return MessageResponse(message="Sessão encerrada com sucesso.")
+
+
+@router.post("/logout-all", response_model=MessageResponse)
+async def logout_all_devices(
+    response: Response,
+    current_user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+) -> MessageResponse:
+    """Encerra todas as sessões do usuário, em qualquer aparelho (AUT-06).
+
+    Incrementa `session_version`: todo JWT emitido antes deixa de valer na requisição
+    seguinte. As chaves de API não são afetadas (têm revogação própria).
+    """
+    await db.execute(
+        update(User)
+        .where(User.id == current_user.id)
+        .values(session_version=User.session_version + 1)
+    )
+    await record_audit(
+        db,
+        actor_id=current_user.id,
+        action="auth.logout_all",
+        target=str(current_user.id),
+    )
+    await db.commit()
+    _clear_session_cookie(response, settings)
+    return MessageResponse(message="Sessões encerradas em todos os aparelhos.")
 
 
 @router.get("/me", response_model=AuthSessionResponse)

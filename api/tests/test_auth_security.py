@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlparse
+from uuid import uuid4
 
 import jwt
 import pytest
@@ -15,6 +16,7 @@ from app.api.v1 import auth as auth_module
 from app.core.config import Settings
 from app.core.security import (
     UsedTicketRegistry,
+    create_access_token,
     create_oauth_exchange_ticket,
     create_oauth_state,
     generate_oauth_browser_binding,
@@ -23,6 +25,7 @@ from app.core.security import (
 )
 from app.db.session import get_db
 from app.main import create_app
+from app.models.audit import AuditLog
 from app.models.user import AuthProvider, User, UserRole
 
 BINDING_COOKIE = "axioma_oauth_binding"
@@ -404,6 +407,222 @@ async def test_google_hd_comparison_ignores_case(
     location = await _callback(oauth_client, state)
     ok = await _exchange(oauth_client, location, cookie=binding_value)
     assert ok.headers["location"] == "http://localhost:5000/painel"
+
+
+# --- AUT-02 / AUT-04: registro --------------------------------------------------------
+
+
+def _register_payload(email: str) -> dict[str, str]:
+    return {"email": email, "full_name": "Candidato Teste", "password": "senha-forte-123"}
+
+
+async def test_register_is_rate_limited_per_email_and_ip(client: AsyncClient) -> None:
+    email = "repetido@exemplo.org"
+    first = await client.post("/api/v1/auth/register", json=_register_payload(email))
+    assert first.status_code == 201
+    await client.post("/api/v1/auth/logout")
+
+    statuses = []
+    for _ in range(auth_module.REGISTER_MAX_ATTEMPTS_PER_EMAIL_IP):
+        resp = await client.post("/api/v1/auth/register", json=_register_payload(email))
+        statuses.append(resp.status_code)
+    assert statuses[:-1] == [409] * (auth_module.REGISTER_MAX_ATTEMPTS_PER_EMAIL_IP - 1)
+    assert statuses[-1] == 429
+
+    blocked = await client.post("/api/v1/auth/register", json=_register_payload(email))
+    assert blocked.status_code == 429
+    assert int(blocked.headers["retry-after"]) >= 1
+
+    # Outros e-mails do mesmo IP continuam podendo se registrar (o par é e-mail + IP).
+    other = await client.post("/api/v1/auth/register", json=_register_payload("outro@exemplo.org"))
+    assert other.status_code == 201
+
+
+async def test_register_keeps_409_for_existing_email_until_email_verification(
+    client: AsyncClient,
+) -> None:
+    """Risco aceito (AUT-04): o 409 continua até T-21 trazer o e-mail de confirmação."""
+    await client.post("/api/v1/auth/register", json=_register_payload("ja@exemplo.org"))
+    await client.post("/api/v1/auth/logout")
+    dup = await client.post("/api/v1/auth/register", json=_register_payload("ja@exemplo.org"))
+    assert dup.status_code == 409
+
+
+async def _client_for(
+    db_session_factory: async_sessionmaker[AsyncSession], settings: Settings
+) -> AsyncClient:
+    app = create_app(settings_override=settings)
+
+    async def override_get_db() -> AsyncGenerator[AsyncSession]:
+        async with db_session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    return AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver")
+
+
+async def test_register_enumeration_is_limited_per_ip_when_proxy_is_trusted(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+) -> None:
+    settings = test_settings.model_copy(update={"trusted_proxy_hops": 1})
+    async with db_session_factory() as session:
+        for index in range(auth_module.REGISTER_MAX_CONFLICTS_PER_IP + 1):
+            session.add(
+                User(
+                    email=f"aluno{index}@exemplo.org",
+                    full_name="Aluno",
+                    password_hash=None,
+                    role=UserRole.PUBLICO,
+                    auth_provider=AuthProvider.LOCAL,
+                    is_active=True,
+                )
+            )
+        await session.commit()
+
+    attacker = {"X-Forwarded-For": "203.0.113.9"}
+    async with await _client_for(db_session_factory, settings) as api_client:
+        for index in range(auth_module.REGISTER_MAX_CONFLICTS_PER_IP):
+            resp = await api_client.post(
+                "/api/v1/auth/register",
+                json=_register_payload(f"aluno{index}@exemplo.org"),
+                headers=attacker,
+            )
+            assert resp.status_code == 409
+
+        # Varredura bloqueada, inclusive para e-mails que não existem (não revela nada).
+        blocked = await api_client.post(
+            "/api/v1/auth/register",
+            json=_register_payload(f"aluno{auth_module.REGISTER_MAX_CONFLICTS_PER_IP}@exemplo.org"),
+            headers=attacker,
+        )
+        assert blocked.status_code == 429
+        unknown = await api_client.post(
+            "/api/v1/auth/register",
+            json=_register_payload("inexistente@exemplo.org"),
+            headers=attacker,
+        )
+        assert unknown.status_code == 429
+
+        # Outro IP registra normalmente.
+        legit = await api_client.post(
+            "/api/v1/auth/register",
+            json=_register_payload("novo.candidato@exemplo.org"),
+            headers={"X-Forwarded-For": "198.51.100.20"},
+        )
+        assert legit.status_code == 201
+
+
+async def test_register_ip_limit_stays_off_without_trusted_proxy(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+) -> None:
+    """Sem TRUSTED_PROXY_HOPS, todo mundo tem o IP do proxy: o limite por IP travaria todos."""
+    assert test_settings.trusted_proxy_hops == 0
+    total = auth_module.REGISTER_MAX_CONFLICTS_PER_IP + 3
+    async with db_session_factory() as session:
+        for index in range(total):
+            session.add(
+                User(
+                    email=f"turma{index}@exemplo.org",
+                    full_name="Aluno",
+                    password_hash=None,
+                    role=UserRole.PUBLICO,
+                    auth_provider=AuthProvider.LOCAL,
+                    is_active=True,
+                )
+            )
+        await session.commit()
+
+    async with await _client_for(db_session_factory, test_settings) as api_client:
+        for index in range(total):
+            resp = await api_client.post(
+                "/api/v1/auth/register", json=_register_payload(f"turma{index}@exemplo.org")
+            )
+            assert resp.status_code == 409
+        new = await api_client.post(
+            "/api/v1/auth/register", json=_register_payload("nova.turma@exemplo.org")
+        )
+        assert new.status_code == 201
+
+
+# --- AUT-06: sair de todos os aparelhos ----------------------------------------------
+
+
+async def test_logout_all_invalidates_every_session_of_the_user(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    test_settings: Settings,
+) -> None:
+    laptop = await client.post("/api/v1/auth/dev-login", json={"role": "MEMBRO"})
+    assert laptop.status_code == 200
+    laptop_token = laptop.cookies["axioma_session"]
+    user_id = laptop.json()["user"]["id"]
+
+    phone = await client.post("/api/v1/auth/dev-login", json={"role": "MEMBRO"})
+    phone_token = phone.cookies["axioma_session"]
+
+    other = await client.post("/api/v1/auth/dev-login", json={"role": "SUPERVISOR"})
+    other_token = other.cookies["axioma_session"]
+
+    for token in (laptop_token, phone_token):
+        me = await client.get("/api/v1/auth/me", headers={"Cookie": f"axioma_session={token}"})
+        assert me.status_code == 200
+
+    resp = await client.post(
+        "/api/v1/auth/logout-all", headers={"Cookie": f"axioma_session={laptop_token}"}
+    )
+    assert resp.status_code == 200
+    assert resp.json() == {"message": "Sessões encerradas em todos os aparelhos."}
+    cleared = [h for h in resp.headers.get_list("set-cookie") if h.startswith("axioma_session=")]
+    assert cleared and "max-age=0" in cleared[0].lower()
+
+    for token in (laptop_token, phone_token):
+        me = await client.get("/api/v1/auth/me", headers={"Cookie": f"axioma_session={token}"})
+        assert me.status_code == 401
+        assert me.json()["detail"] == "Sessão encerrada. Entre novamente."
+
+    # Sessões de outras pessoas não são afetadas.
+    other_me = await client.get(
+        "/api/v1/auth/me", headers={"Cookie": f"axioma_session={other_token}"}
+    )
+    assert other_me.status_code == 200
+
+    # Um novo login funciona normalmente.
+    again = await client.post("/api/v1/auth/dev-login", json={"role": "MEMBRO"})
+    again_me = await client.get(
+        "/api/v1/auth/me",
+        headers={"Cookie": f"axioma_session={again.cookies['axioma_session']}"},
+    )
+    assert again_me.status_code == 200
+
+    audit = (
+        (await db_session.execute(select(AuditLog).where(AuditLog.action == "auth.logout_all")))
+        .scalars()
+        .all()
+    )
+    assert [entry.target for entry in audit] == [user_id]
+
+
+async def test_logout_all_requires_authentication(client: AsyncClient) -> None:
+    resp = await client.post("/api/v1/auth/logout-all")
+    assert resp.status_code == 401
+
+    forged = create_access_token(uuid4(), UserRole.ADM, _oauth_settings())
+    resp_forged = await client.post(
+        "/api/v1/auth/logout-all", headers={"Cookie": f"axioma_session={forged}"}
+    )
+    assert resp_forged.status_code == 401
+
+
+async def test_simple_logout_is_unchanged(client: AsyncClient) -> None:
+    login = await client.post("/api/v1/auth/dev-login", json={"role": "MEMBRO"})
+    assert login.status_code == 200
+    resp = await client.post("/api/v1/auth/logout")
+    assert resp.status_code == 200
+    assert resp.json() == {"message": "Sessão encerrada com sucesso."}
+    session = await client.get("/api/v1/auth/session")
+    assert session.json() == {"authenticated": False, "user": None}
 
 
 async def test_create_oauth_state_requires_binding_hash() -> None:
