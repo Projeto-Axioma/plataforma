@@ -848,13 +848,41 @@ def test_dev_bypass_cannot_be_enabled_on_hosted_platform(
         )
 
 
+_HOST_MARKERS = ("RENDER", "RENDER_SERVICE_ID", "RAILWAY_ENVIRONMENT", "FLY_APP_NAME")
+
+
+@pytest.mark.parametrize("marker", _HOST_MARKERS)
+def test_hosted_platform_with_development_env_gets_production_checks(
+    monkeypatch: pytest.MonkeyPatch, marker: str
+) -> None:
+    """Revisão externa: APP_ENV=development por engano no host não afrouxa as travas."""
+    for name in _HOST_MARKERS:
+        monkeypatch.delenv(name, raising=False)
+    base = {"app_env": "development", "database_url": "sqlite+aiosqlite:///:memory:"}
+    owner = "dono.plataforma@impatech.edu.br"
+
+    # Na máquina local, development segue aceitando segredo curto e sem proprietário.
+    assert Settings(**base, jwt_secret_key="curto").app_env == "development"
+
+    monkeypatch.setenv(marker, "1")
+    with pytest.raises(ValueError, match="JWT_SECRET_KEY.*ambiente hospedado"):
+        Settings(**base, jwt_secret_key="curto-demais", owner_emails=owner)
+    with pytest.raises(ValueError, match="JWT_SECRET_KEY"):
+        Settings(**base, jwt_secret_key=_DEV_FALLBACK_SECRET, owner_emails=owner)
+    with pytest.raises(ValueError, match="OWNER_EMAILS.*ambiente hospedado"):
+        Settings(**base, jwt_secret_key=JWT_SECRET)
+    hosted = Settings(**base, jwt_secret_key=JWT_SECRET, owner_emails=owner)
+    assert hosted.running_on_managed_host is True
+
+
 async def test_hosted_platform_disables_dev_login_route(
     db_session_factory: async_sessionmaker[AsyncSession],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("RENDER", "true")
-    settings = _settings(tmp_path)
+    # Hospedado, mesmo em development, OWNER_EMAILS é obrigatório (revisão externa).
+    settings = _settings(tmp_path, owner_emails="dono.plataforma@impatech.edu.br")
     async with _client_for(db_session_factory, settings) as client:
         assert (
             await client.post("/api/v1/auth/dev-login", json={"role": "ADM"})

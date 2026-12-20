@@ -167,24 +167,27 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
-        if self.app_env != "development":
-            if self.jwt_secret_key == _DEV_FALLBACK_SECRET or len(self.jwt_secret_key) < 32:
-                raise ValueError(
-                    "JWT_SECRET_KEY precisa ter ao menos 32 caracteres fora de development."
-                )
-            if not self.owner_email_set:
-                # Sem proprietário, nenhuma conta ADM fica protegida contra rebaixamento
-                # ou desativação por outro ADM (AUT-08).
-                raise ValueError(
-                    "OWNER_EMAILS precisa ter ao menos um e-mail fora de development: "
-                    "são as contas ADM protegidas contra rebaixamento e desativação."
-                )
-        elif self.running_on_managed_host and self.jwt_secret_key == _DEV_FALLBACK_SECRET:
-            # APP_ENV ausente em um serviço publicado cairia em development com o
-            # segredo público deste repositório: qualquer pessoa forjaria sessões.
+        # Um serviço publicado (Render, Railway, Fly) com APP_ENV=development por engano
+        # recebe as mesmas travas de produção: o segredo público deste repositório ou um
+        # segredo curto deixariam qualquer pessoa forjar sessões.
+        hosted_as_development = self.app_env == "development" and self.running_on_managed_host
+        if self.app_env == "development" and not hosted_as_development:
+            return self
+        where = (
+            "em ambiente hospedado (defina APP_ENV=production)"
+            if hosted_as_development
+            else "fora de development"
+        )
+        if self.jwt_secret_key == _DEV_FALLBACK_SECRET or len(self.jwt_secret_key) < 32:
             raise ValueError(
-                "JWT_SECRET_KEY de desenvolvimento não pode ser usada em ambiente "
-                "hospedado. Defina APP_ENV=production e um JWT_SECRET_KEY próprio."
+                f"JWT_SECRET_KEY precisa ser própria e ter ao menos 32 caracteres {where}."
+            )
+        if not self.owner_email_set:
+            # Sem proprietário, nenhuma conta ADM fica protegida contra rebaixamento
+            # ou desativação por outro ADM (AUT-08).
+            raise ValueError(
+                f"OWNER_EMAILS precisa ter ao menos um e-mail {where}: "
+                "são as contas ADM protegidas contra rebaixamento e desativação."
             )
         return self
 
