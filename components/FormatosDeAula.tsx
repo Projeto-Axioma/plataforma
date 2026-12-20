@@ -49,7 +49,7 @@ export default function FormatosDeAula() {
             </a>
           </h3>
           <p className="mt-1 max-w-[54ch] text-[1.0625rem] leading-normal">
-            Você estuda um tema durante todo o semestre. A cada sábado, tem uma
+            Você estuda um tema durante todo o ciclo. A cada sábado, tem uma
             aula e uma monitoria opcional.
           </p>
           <ul className="mt-4 flex gap-2" aria-label="Um sábado de curso longo">

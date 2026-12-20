@@ -28,7 +28,7 @@ const ETAPAS = [
   {
     titulo: "Início das aulas no campus",
     descricao:
-      "Os encontros acontecem aos sábados no Porto Maravalley, no Rio de Janeiro. No painel, você acompanha os materiais e a frequência ao longo do semestre.",
+      "Os encontros acontecem aos sábados no Porto Maravalley, no Rio de Janeiro. No painel, você acompanha os materiais e a frequência ao longo do ciclo.",
     fundo: "text-fisica",
     numero: "text-white",
   },

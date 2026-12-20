@@ -6,7 +6,7 @@ const { location } = EDITION_CONFIG;
 const INFORMACOES = [
   {
     titulo: "8h30 às 12h30",
-    descricao: "Um encontro por semana, aos sábados, durante um semestre.",
+    descricao: "Um encontro por semana, aos sábados, ao longo de cada ciclo.",
     marca: <Peca forma="semicirculo" className="h-4 w-8 text-dados" />,
   },
   {
