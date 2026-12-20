@@ -9,8 +9,8 @@ import {
   type ApiKeyUsageResponse,
   type AuthUser,
   createApiKey,
-  getApiBaseUrl,
   getApiKeyUsage,
+  getAuthConfig,
   listApiKeys,
   revokeAllApiKeys,
   revokeApiKey,
@@ -72,6 +72,26 @@ function getKeyStatus(item: ApiKeyPublic): {
   };
 }
 
+// A chave revelada some da memória da página depois deste tempo e ao sair dela.
+const REVEALED_KEY_TTL_MS = 5 * 60 * 1000;
+
+// Trecho de configuração do cliente MCP: o cliente roda fora do navegador, então
+// o endereço tem de ser o da API (`PUBLIC_API_URL`), nunca o proxy `/api/backend`.
+const LOCAL_API_URL = "http://localhost:5001";
+const API_URL_PLACEHOLDER = "https://COLE-AQUI-A-URL-DA-API";
+
+function resolveSnippetApiUrl(publicApiUrl: string | null): {
+  url: string;
+  needsManualUrl: boolean;
+} {
+  if (publicApiUrl) return { url: publicApiUrl, needsManualUrl: false };
+  const host = typeof window === "undefined" ? "" : window.location.hostname;
+  if (host === "localhost" || host === "127.0.0.1") {
+    return { url: LOCAL_API_URL, needsManualUrl: false };
+  }
+  return { url: API_URL_PLACEHOLDER, needsManualUrl: true };
+}
+
 const inputClass =
   "w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3 py-2 text-sm text-text focus:border-secondary";
 
@@ -100,6 +120,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
 
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const [copiedFlag, setCopiedFlag] = useState<"key" | "mcp" | null>(null);
+  const [publicApiUrl, setPublicApiUrl] = useState<string | null>(null);
 
   const loadKeys = useCallback(async () => {
     setErrorMessage(null);
@@ -123,13 +144,50 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
     loadKeys();
   }, [loadKeys]);
 
+  useEffect(() => {
+    let active = true;
+    getAuthConfig()
+      .then((config) => {
+        if (active) setPublicApiUrl(config.public_api_url ?? null);
+      })
+      .catch(() => {
+        // Sem a configuração, o trecho usa um marcador que a pessoa precisa trocar.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // A chave só deve existir na memória pelo tempo de ser copiada: some depois de
+  // alguns minutos e quando a página é deixada (inclusive ao voltar pelo histórico).
+  useEffect(() => {
+    if (!revealedKey) return;
+    const timer = window.setTimeout(() => {
+      setRevealedKey(null);
+      setCopiedFlag(null);
+      setNoticeMessage(
+        "A chave foi ocultada após 5 minutos. Se não a guardou, revogue-a e emita outra.",
+      );
+    }, REVEALED_KEY_TTL_MS);
+    const hideOnLeave = () => {
+      setRevealedKey(null);
+      setCopiedFlag(null);
+    };
+    window.addEventListener("pagehide", hideOnLeave);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pagehide", hideOnLeave);
+    };
+  }, [revealedKey]);
+
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
     setErrorMessage(null);
+    setNoticeMessage(null);
     setSubmitting(true);
     try {
-      const parsedDays =
-        expiresDays === "none" ? null : Number.parseInt(expiresDays, 10);
+      // Toda chave tem prazo: a API recusa pedido sem validade.
+      const parsedDays = Number.parseInt(expiresDays, 10);
       const response = await createApiKey({
         name: name.trim(),
         scope: isSupervisor ? "read_only" : scope,
@@ -219,7 +277,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
   const activeKeyCount = keys.filter((item) => !item.is_revoked).length;
   const columnCount = showAllUsers ? 8 : 7;
 
-  const apiBase = getApiBaseUrl() || "http://localhost:5001";
+  const { url: apiBase, needsManualUrl } = resolveSnippetApiUrl(publicApiUrl);
   const mcpSnippet = revealedKey
     ? JSON.stringify(
         {
@@ -320,7 +378,6 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
               <option value="90">90 dias</option>
               <option value="180">180 dias</option>
               <option value="365">365 dias</option>
-              <option value="none">Sem expiração</option>
             </select>
           </label>
 
@@ -360,7 +417,8 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
               </p>
               <p className="mt-1 text-xs text-secondary">
                 Por segurança, armazenamos apenas o hash criptográfico. Caso
-                perca este segredo, revogue a chave e emita uma nova.
+                perca este segredo, revogue a chave e emita uma nova. Esta tela
+                oculta a chave sozinha em 5 minutos.
               </p>
             </div>
             <button
@@ -401,6 +459,13 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
             <pre className="overflow-x-auto rounded-lg border border-secondary/15 bg-surface p-3 font-mono text-xs text-text">
               {mcpSnippet}
             </pre>
+            {needsManualUrl ? (
+              <p className="mt-2 text-xs font-semibold text-fisica">
+                O endereço público da API não está configurado neste ambiente.
+                Troque <code className="font-mono">{API_URL_PLACEHOLDER}</code>{" "}
+                pelo endereço da API antes de usar o JSON.
+              </p>
+            ) : null}
           </div>
         </section>
       ) : null}
@@ -535,8 +600,13 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                         Expira:{" "}
                         {item.expires_at
                           ? formatDateTimeBr(item.expires_at)
-                          : "Sem expiração"}
+                          : "Sem prazo (chave antiga)"}
                       </p>
+                      {!item.expires_at && !item.is_revoked ? (
+                        <p className="mt-1 text-[11px] font-semibold text-fisica">
+                          Emitida antes da regra de prazo: revogue e emita outra.
+                        </p>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3 text-xs text-secondary">
                       <p className="tabular-nums">

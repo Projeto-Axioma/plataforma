@@ -1,11 +1,13 @@
 import logging
 from datetime import timedelta
-from urllib.parse import urlencode
+from functools import lru_cache
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 import jwt
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -193,12 +195,78 @@ def _resolve_oauth_role(email: str, settings: Settings) -> UserRole | None:
     return None
 
 
-@router.get("/config", response_model=AuthConfigResponse)
+_PUBLIC_API_URL_MAX_LENGTH = 2048
+_LOCAL_HOSTNAMES = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+class _PublicApiUrlSource(BaseSettings):
+    """Lê `PUBLIC_API_URL` do ambiente e de `.env.local`, do mesmo jeito que `Settings`.
+
+    Fica aqui, e não em `Settings`, porque a T-16 não pode tocar `core/config.py`; ao
+    integrar, o campo pode migrar para lá sem mudar o nome da variável.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=".env.local", env_file_encoding="utf-8", extra="ignore"
+    )
+
+    public_api_url: str | None = None
+
+
+def _clean_public_api_url(candidate: str) -> str | None:
+    if (
+        len(candidate) > _PUBLIC_API_URL_MAX_LENGTH
+        or not candidate.isascii()
+        or not candidate.isprintable()
+        or " " in candidate
+        or "\\" in candidate
+    ):
+        return None
+    try:
+        parts = urlsplit(candidate)
+        hostname = parts.hostname
+        _ = parts.port  # levanta ValueError para porta inválida
+    except ValueError:
+        return None
+    secure_enough = parts.scheme == "https" or (
+        parts.scheme == "http" and hostname in _LOCAL_HOSTNAMES
+    )
+    if (
+        not hostname
+        or not secure_enough
+        or "@" in parts.netloc
+        or parts.query
+        or parts.fragment
+    ):
+        return None
+    return f"{parts.scheme}://{parts.netloc}{parts.path.rstrip('/')}"
+
+
+@lru_cache(maxsize=16)
+def _normalize_public_api_url(raw: str | None) -> str | None:
+    """Devolve a URL pública da API pronta para exibir, ou `None` se não servir.
+
+    Esse valor aparece na tela de chaves, dentro de um trecho de configuração que a
+    pessoa copia para o cliente MCP. Por isso só passa `https://` (ou `http://` para a
+    máquina local), sem usuário e senha, sem consulta e sem fragmento. Um valor ruim é
+    ignorado com aviso: esta rota alimenta a tela de login e não pode falhar por isso.
+    """
+    if raw is None or not raw.strip():
+        return None
+    cleaned = _clean_public_api_url(raw.strip())
+    if cleaned is None:
+        # Sem o valor no registro: se alguém pôs usuário e senha na URL, não vazam.
+        logger.warning("PUBLIC_API_URL ignorada: use uma URL https:// (ou http:// local).")
+    return cleaned
+
+
+@router.get("/config", response_model=AuthConfigResponse, response_model_exclude_none=True)
 async def get_auth_config(settings: AppSettings) -> AuthConfigResponse:
     return AuthConfigResponse(
         google_oauth_enabled=settings.google_oauth_enabled,
         dev_auth_bypass=settings.dev_bypass_enabled,
         institutional_domain=settings.institutional_email_domain,
+        public_api_url=_normalize_public_api_url(_PublicApiUrlSource().public_api_url),
     )
 
 

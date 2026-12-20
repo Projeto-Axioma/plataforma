@@ -2,6 +2,7 @@ from datetime import datetime
 from uuid import UUID
 
 from pydantic import Field, field_validator
+from pydantic_core import PydanticCustomError
 
 from app.models.api_key import ApiKeyScope
 from app.schemas.common import StrictSchema
@@ -11,7 +12,20 @@ class ApiKeyCreateRequest(StrictSchema):
     name: str = Field(min_length=2, max_length=120)
     scope: ApiKeyScope = ApiKeyScope.READ_ONLY
     # Validade curta por padrão: uma chave esquecida ou vazada deixa de valer sozinha.
-    expires_in_days: int | None = Field(default=30, ge=1, le=365)
+    # Não existe chave sem prazo (KEY-02): `null` é recusado para qualquer perfil. As
+    # chaves antigas sem prazo continuam valendo, e `expires_at` segue anulável nas
+    # respostas só por causa delas.
+    expires_in_days: int = Field(default=30, ge=1, le=365)
+
+    @field_validator("expires_in_days", mode="before")
+    @classmethod
+    def require_expiry(cls, value: object) -> object:
+        if value is None:
+            raise PydanticCustomError(
+                "expiry_required",
+                "Toda chave de API precisa de prazo de validade (de 1 a 365 dias).",
+            )
+        return value
 
     @field_validator("name", mode="before")
     @classmethod

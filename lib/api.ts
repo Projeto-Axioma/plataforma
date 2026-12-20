@@ -63,6 +63,8 @@ export interface AuthConfig {
   google_oauth_enabled: boolean;
   dev_auth_bypass: boolean;
   institutional_domain: string;
+  /** Endereço público da API (`PUBLIC_API_URL`). Ausente quando não configurado. */
+  public_api_url?: string | null;
 }
 
 export interface AuthSessionResponse {
@@ -2062,7 +2064,8 @@ export interface ApiKeyRevokeAllResponse {
 export interface ApiKeyCreateRequest {
   name: string;
   scope: ApiKeyScope;
-  expires_in_days: number | null;
+  /** De 1 a 365. Toda chave nova tem prazo; a API recusa `null`. */
+  expires_in_days: number;
 }
 
 export interface ApiKeyCreateResponse {

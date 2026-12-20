@@ -163,11 +163,7 @@ async def create_api_key(
         )
 
     raw_key, key_prefix, key_hash = generate_api_key()
-    expires_at = (
-        now + timedelta(days=payload.expires_in_days)
-        if payload.expires_in_days is not None
-        else None
-    )
+    expires_at = now + timedelta(days=payload.expires_in_days)
     api_key = ApiKey(
         user_id=actor.id,
         name=payload.name,
