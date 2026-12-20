@@ -1,8 +1,10 @@
 import base64
 import json
+import logging
 import os
 from functools import lru_cache
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -14,6 +16,40 @@ _DEV_FALLBACK_SECRET = "axioma-dev-only-insecure-secret-change-in-prod-32chars"
 _MANAGED_HOST_MARKERS = ("RENDER", "RENDER_SERVICE_ID", "RAILWAY_ENVIRONMENT", "FLY_APP_NAME")
 
 MaintenanceMode = Literal["off", "read_only", "maintenance"]
+
+logger = logging.getLogger("axioma.config")
+
+_PUBLIC_API_URL_MAX_LENGTH = 2048
+_LOCAL_HOSTNAMES = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _clean_public_api_url(candidate: str) -> str | None:
+    if (
+        len(candidate) > _PUBLIC_API_URL_MAX_LENGTH
+        or not candidate.isascii()
+        or not candidate.isprintable()
+        or " " in candidate
+        or "\\" in candidate
+    ):
+        return None
+    try:
+        parts = urlsplit(candidate)
+        hostname = parts.hostname
+        _ = parts.port  # levanta ValueError para porta inválida
+    except ValueError:
+        return None
+    secure_enough = parts.scheme == "https" or (
+        parts.scheme == "http" and hostname in _LOCAL_HOSTNAMES
+    )
+    if (
+        not hostname
+        or not secure_enough
+        or "@" in parts.netloc
+        or parts.query
+        or parts.fragment
+    ):
+        return None
+    return f"{parts.scheme}://{parts.netloc}{parts.path.rstrip('/')}"
 
 
 class Settings(BaseSettings):
@@ -94,6 +130,10 @@ class Settings(BaseSettings):
     # Tamanho máximo do corpo de qualquer requisição. Sem valor, usa o limite de upload
     # mais 1 MiB de folga para os demais campos do formulário. 0 desliga o limite.
     max_request_body_bytes: int | None = Field(default=None, ge=0)
+    # Endereço público da API, mostrado na tela de chaves para configurar clientes MCP.
+    # Chega aqui já normalizado (ver `normalize_public_api_url`); sem valor, a tela usa
+    # o próprio endereço do site.
+    public_api_url: str | None = None
 
     @field_validator("database_url", mode="before")
     @classmethod
@@ -106,6 +146,24 @@ class Settings(BaseSettings):
         if value.startswith("postgresql://"):
             return "postgresql+psycopg://" + value[len("postgresql://") :]
         return value
+
+    @field_validator("public_api_url", mode="after")
+    @classmethod
+    def normalize_public_api_url(cls, value: str | None) -> str | None:
+        """Aceita só `https://` (ou `http://` da máquina local), sem credenciais.
+
+        O valor aparece na tela de chaves, dentro de um trecho de configuração que a
+        pessoa copia para o cliente MCP. Por isso só passa `https://` (ou `http://` para
+        a máquina local), sem usuário e senha, sem consulta e sem fragmento. Um valor ruim
+        é ignorado com aviso: `/auth/config` alimenta a tela de login e não pode falhar.
+        """
+        if value is None or not value.strip():
+            return None
+        cleaned = _clean_public_api_url(value.strip())
+        if cleaned is None:
+            # Sem o valor no registro: se alguém pôs usuário e senha na URL, não vazam.
+            logger.warning("PUBLIC_API_URL ignorada: use uma URL https:// (ou http:// local).")
+        return cleaned
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":

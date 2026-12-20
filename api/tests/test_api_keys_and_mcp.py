@@ -1,12 +1,17 @@
 import uuid
+from collections.abc import AsyncGenerator
 from datetime import UTC, date, datetime, timedelta
 
+import httpx
 import pytest
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.config import Settings
 from app.core.security import generate_api_key, hash_api_key, hash_password
+from app.db.session import get_db
+from app.main import create_app
 from app.models.academic import (
     Assessment,
     AssessmentKind,
@@ -563,11 +568,37 @@ async def test_existing_key_without_expiry_keeps_working_and_can_be_revoked(
 # ----------------------------------------------------------------------------
 
 
+def _settings_from_environment(test_settings: Settings, **overrides: object) -> Settings:
+    """Monta Settings de novo (com validação), lendo o ambiente e o `.env.local` atuais."""
+    data = test_settings.model_dump(exclude={"public_api_url"})
+    data.update(overrides)
+    return Settings(**data)
+
+
+async def _auth_config(
+    db_session_factory: async_sessionmaker[AsyncSession], settings: Settings
+) -> httpx.Response:
+    app = create_app(settings_override=settings)
+
+    async def override_get_db() -> AsyncGenerator[AsyncSession]:
+        async with db_session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as api_client:
+        return await api_client.get("/api/v1/auth/config")
+
+
 async def test_auth_config_omits_public_api_url_when_not_configured(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("PUBLIC_API_URL", raising=False)
-    data = (await client.get("/api/v1/auth/config")).json()
+    resp = await _auth_config(db_session_factory, _settings_from_environment(test_settings))
+    data = resp.json()
     assert "public_api_url" not in data
     # O restante da resposta não muda.
     assert data["institutional_domain"] == "impatech.edu.br"
@@ -586,10 +617,14 @@ async def test_auth_config_omits_public_api_url_when_not_configured(
     ],
 )
 async def test_auth_config_returns_the_configured_public_api_url(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, configured: str, expected: str
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    configured: str,
+    expected: str,
 ) -> None:
     monkeypatch.setenv("PUBLIC_API_URL", configured)
-    resp = await client.get("/api/v1/auth/config")
+    resp = await _auth_config(db_session_factory, _settings_from_environment(test_settings))
     assert resp.status_code == 200
     assert resp.json()["public_api_url"] == expected
 
@@ -614,22 +649,44 @@ async def test_auth_config_returns_the_configured_public_api_url(
     ],
 )
 async def test_auth_config_ignores_an_invalid_public_api_url_without_failing(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, configured: str
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    configured: str,
 ) -> None:
     monkeypatch.setenv("PUBLIC_API_URL", configured)
-    resp = await client.get("/api/v1/auth/config")
-    # Um valor ruim não pode derrubar a tela de login, que depende desta rota.
+    # Um valor ruim não pode derrubar a API nem a tela de login, que depende desta rota.
+    settings = _settings_from_environment(test_settings)
+    assert settings.public_api_url is None
+    resp = await _auth_config(db_session_factory, settings)
     assert resp.status_code == 200, resp.text
     assert "public_api_url" not in resp.json()
     assert resp.json()["institutional_domain"] == "impatech.edu.br"
 
 
 async def test_auth_config_reads_public_api_url_from_env_local_file(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, tmp_path
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
 ) -> None:
     # Em desenvolvimento a API lê `.env.local`, como o resto da configuração.
     monkeypatch.delenv("PUBLIC_API_URL", raising=False)
     (tmp_path / ".env.local").write_text("PUBLIC_API_URL=https://da-api.exemplo.org/\n")
     monkeypatch.chdir(tmp_path)
-    resp = await client.get("/api/v1/auth/config")
+    resp = await _auth_config(db_session_factory, _settings_from_environment(test_settings))
     assert resp.json()["public_api_url"] == "https://da-api.exemplo.org"
+
+
+async def test_auth_config_uses_the_injected_settings_not_the_disk(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    """Revisão externa: a rota usa as Settings do app; não relê ambiente nem disco."""
+    monkeypatch.setenv("PUBLIC_API_URL", "https://do-ambiente.exemplo.org")
+    (tmp_path / ".env.local").write_text("PUBLIC_API_URL=https://do-arquivo.exemplo.org\n")
+    monkeypatch.chdir(tmp_path)
+    data = (await client.get("/api/v1/auth/config")).json()
+    # `client` foi montado com test_settings, que não tem URL pública.
+    assert "public_api_url" not in data
