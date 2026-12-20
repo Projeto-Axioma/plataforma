@@ -696,7 +696,10 @@ describe("regravação sem metadados", () => {
 
     const result = await project.run({ env: { DRIVE_API_BASE: drive.base } });
     assert.equal(result.code, 1);
-    assert.match(result.stderr, /orientação EXIF 6/);
+    // Cada formato tem de ser recusado pelo próprio motivo, não só um deles.
+    assert.match(result.stderr, /LOGO_01: "LOGO_01\.png": PNG com orientação EXIF 6/);
+    assert.match(result.stderr, /FOTO_01: "FOTO_01\.webp": WebP com orientação EXIF 6/);
+    assert.match(result.stderr, /2 espaço\(s\) com erro/);
     assert.ok((await project.read("public/logo.png")).equals(OLD_CONTENT));
     assert.ok((await project.read("public/foto.webp")).equals(OLD_CONTENT));
   });
