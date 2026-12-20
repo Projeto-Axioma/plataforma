@@ -1990,6 +1990,42 @@ export interface ApiKeyPublic {
   expires_at: string | null;
   last_used_at: string | null;
   created_at: string;
+  // Registro de uso e alertas de anomalia (visíveis ao dono da chave e ao ADM).
+  last_used_ip: string | null;
+  last_used_user_agent: string | null;
+  use_count: number;
+  origin_count: number;
+  anomaly_count: number;
+  last_anomaly_at: string | null;
+  last_anomaly_kind: string | null;
+  revoked_reason: string | null;
+}
+
+export interface ApiKeyOriginItem {
+  ip: string;
+  network: string;
+  user_agent: string;
+  request_count: number;
+  first_seen_at: string;
+  last_seen_at: string;
+}
+
+export interface ApiKeyAlertItem {
+  created_at: string;
+  kinds: string[];
+  ip: string;
+  user_agent: string;
+  action_taken: string;
+}
+
+export interface ApiKeyUsageResponse {
+  api_key: ApiKeyPublic;
+  origins: ApiKeyOriginItem[];
+  alerts: ApiKeyAlertItem[];
+}
+
+export interface ApiKeyRevokeAllResponse {
+  revoked_count: number;
 }
 
 export interface ApiKeyCreateRequest {
@@ -2009,9 +2045,33 @@ export interface ApiKeyListResponse {
 }
 
 export function listApiKeys(allUsers = false): Promise<ApiKeyListResponse> {
+  // Sem cache: uma chave revogada não pode continuar aparecendo como ativa.
   return apiRequest<ApiKeyListResponse>(
     `/api/v1/api-keys${allUsers ? "?all_users=true" : ""}`,
+    { cache: "no-store" },
   );
+}
+
+export function getApiKeyUsage(keyId: string): Promise<ApiKeyUsageResponse> {
+  return apiRequest<ApiKeyUsageResponse>(`/api/v1/api-keys/${keyId}/usage`, {
+    cache: "no-store",
+  });
+}
+
+/**
+ * Revogação em massa. Sem argumentos, revoga as chaves de quem chama. O ADM pode
+ * revogar as de uma pessoa (`userId`) ou as de toda a equipe (`allUsers`).
+ */
+export function revokeAllApiKeys(
+  options: { allUsers?: boolean; userId?: string } = {},
+): Promise<ApiKeyRevokeAllResponse> {
+  return apiRequest<ApiKeyRevokeAllResponse>("/api/v1/api-keys/revoke-all", {
+    method: "POST",
+    body: JSON.stringify({
+      all_users: options.allUsers ?? false,
+      user_id: options.userId ?? null,
+    }),
+  });
 }
 
 export function createApiKey(

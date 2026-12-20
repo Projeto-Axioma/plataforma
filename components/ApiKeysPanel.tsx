@@ -1,17 +1,44 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { ROLE_LABELS } from "@/config/navigation";
 import {
   ApiError,
   type ApiKeyPublic,
   type ApiKeyScope,
+  type ApiKeyUsageResponse,
   type AuthUser,
   createApiKey,
   getApiBaseUrl,
+  getApiKeyUsage,
   listApiKeys,
+  revokeAllApiKeys,
   revokeApiKey,
 } from "@/lib/api";
+
+const ANOMALY_LABELS: Record<string, string> = {
+  ip_novo: "IP novo",
+  rede_nova: "Rede nova",
+  uso_apos_inatividade: "Uso após muito tempo parada",
+  origens_demais: "Origens demais",
+  pico_de_chamadas: "Pico de chamadas",
+  chave_revogada_em_uso: "Tentativa de uso após a revogação",
+};
+
+const REVOKED_REASON_LABELS: Record<string, string> = {
+  manual: "Revogada manualmente",
+  revogacao_em_massa: "Revogação em massa",
+  anomalia_detectada: "Revogada por uso fora do padrão",
+  vazamento_reportado: "Revogada por aviso de vazamento",
+};
+
+function describeAnomalies(kinds: string | string[] | null): string {
+  if (!kinds) return "";
+  const list = Array.isArray(kinds) ? kinds : kinds.split(",");
+  return list
+    .map((kind) => (Object.hasOwn(ANOMALY_LABELS, kind) ? ANOMALY_LABELS[kind] : kind))
+    .join(", ");
+}
 
 function formatDateTimeBr(isoValue: string | null): string {
   if (!isoValue) return "—";
@@ -58,12 +85,18 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
 
   const [name, setName] = useState("");
   const [scope, setScope] = useState<ApiKeyScope>("read_only");
-  const [expiresDays, setExpiresDays] = useState<string>("90");
+  const [expiresDays, setExpiresDays] = useState<string>("30");
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [massRevoking, setMassRevoking] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [usageLoadingId, setUsageLoadingId] = useState<string | null>(null);
+  const [usageById, setUsageById] = useState<Record<string, ApiKeyUsageResponse>>({});
 
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const [copiedFlag, setCopiedFlag] = useState<"key" | "mcp" | null>(null);
@@ -100,7 +133,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
       const response = await createApiKey({
         name: name.trim(),
         scope: isSupervisor ? "read_only" : scope,
-        expires_in_days: Number.isNaN(parsedDays) ? 90 : parsedDays,
+        expires_in_days: Number.isNaN(parsedDays) ? 30 : parsedDays,
       });
       setRevealedKey(response.plain_key);
       setCopiedFlag(null);
@@ -133,6 +166,58 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
       setRevokingId(null);
     }
   };
+
+  const handleToggleUsage = async (keyId: string) => {
+    if (expandedId === keyId) {
+      setExpandedId(null);
+      return;
+    }
+    setExpandedId(keyId);
+    setErrorMessage(null);
+    setUsageLoadingId(keyId);
+    try {
+      const usage = await getApiKeyUsage(keyId);
+      setUsageById((current) => ({ ...current, [keyId]: usage }));
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError
+          ? error.message
+          : "Não foi possível carregar o uso da chave.",
+      );
+    } finally {
+      setUsageLoadingId(null);
+    }
+  };
+
+  const handleRevokeAll = async () => {
+    const everyone = isAdm && showAllUsers;
+    const confirmed = window.confirm(
+      everyone
+        ? "Revogar AGORA todas as chaves de API de toda a equipe? Todos os agentes conectados param de funcionar e cada pessoa terá de emitir uma chave nova."
+        : "Revogar AGORA todas as suas chaves de API? Os agentes que as usam param de funcionar.",
+    );
+    if (!confirmed) return;
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setMassRevoking(true);
+    try {
+      const result = await revokeAllApiKeys({ allUsers: everyone });
+      setNoticeMessage(`${result.revoked_count} chave(s) revogada(s).`);
+      setRevealedKey(null);
+      await loadKeys();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError
+          ? error.message
+          : "Não foi possível revogar as chaves.",
+      );
+    } finally {
+      setMassRevoking(false);
+    }
+  };
+
+  const activeKeyCount = keys.filter((item) => !item.is_revoked).length;
+  const columnCount = showAllUsers ? 8 : 7;
 
   const apiBase = getApiBaseUrl() || "http://localhost:5001";
   const mcpSnippet = revealedKey
@@ -326,6 +411,15 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
         </div>
       ) : null}
 
+      {noticeMessage ? (
+        <div
+          role="status"
+          className="rounded-tr-[1.5rem] border border-primary/35 bg-primary/10 p-4 text-sm text-text"
+        >
+          {noticeMessage}
+        </div>
+      ) : null}
+
       <section className="overflow-hidden rounded-tr-[2rem] border border-secondary/15 bg-background">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-secondary/15 px-5 py-4">
           <div>
@@ -339,24 +433,38 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
             </p>
           </div>
 
-          {isAdm ? (
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setShowAllUsers(false)}
-                className={`rounded-tr-[0.75rem] border px-3 py-1.5 text-xs font-medium ${!showAllUsers ? "border-secondary bg-secondary text-white" : "border-secondary/20 bg-surface text-secondary"}`}
-              >
-                Minhas chaves
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowAllUsers(true)}
-                className={`rounded-tr-[0.75rem] border px-3 py-1.5 text-xs font-medium ${showAllUsers ? "border-secondary bg-secondary text-white" : "border-secondary/20 bg-surface text-secondary"}`}
-              >
-                Todas da equipe
-              </button>
-            </div>
-          ) : null}
+          <div className="flex flex-wrap gap-2">
+            {isAdm ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowAllUsers(false)}
+                  className={`rounded-tr-[0.75rem] border px-3 py-1.5 text-xs font-medium ${!showAllUsers ? "border-secondary bg-secondary text-white" : "border-secondary/20 bg-surface text-secondary"}`}
+                >
+                  Minhas chaves
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAllUsers(true)}
+                  className={`rounded-tr-[0.75rem] border px-3 py-1.5 text-xs font-medium ${showAllUsers ? "border-secondary bg-secondary text-white" : "border-secondary/20 bg-surface text-secondary"}`}
+                >
+                  Todas da equipe
+                </button>
+              </>
+            ) : null}
+            <button
+              type="button"
+              disabled={massRevoking || loading || activeKeyCount === 0}
+              onClick={handleRevokeAll}
+              className="rounded-tr-[0.75rem] border border-fisica/35 bg-fisica/10 px-3 py-1.5 text-xs font-semibold text-fisica hover:bg-fisica hover:text-white disabled:opacity-50"
+            >
+              {massRevoking
+                ? "Revogando..."
+                : isAdm && showAllUsers
+                  ? "Revogar todas da equipe"
+                  : "Revogar todas as minhas"}
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -369,6 +477,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                 <th className="px-4 py-3">Escopo</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Último uso / Validade</th>
+                <th className="px-4 py-3">Onde é usada</th>
                 <th className="px-4 py-3 text-right">Ação</th>
               </tr>
             </thead>
@@ -376,7 +485,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
               {!loading && keys.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={showAllUsers ? 7 : 6}
+                    colSpan={columnCount}
                     className="px-4 py-8 text-center text-sm text-secondary"
                   >
                     Nenhuma chave de API emitida até o momento.
@@ -386,8 +495,11 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
 
               {keys.map((item) => {
                 const statusInfo = getKeyStatus(item);
+                const isExpanded = expandedId === item.id;
+                const usage = usageById[item.id];
                 return (
-                  <tr key={item.id} className="hover:bg-surface/40">
+                  <Fragment key={item.id}>
+                  <tr className="hover:bg-surface/40">
                     <td className="px-4 py-3">
                       <p className="font-medium text-text">{item.name}</p>
                       <p className="text-[11px] text-secondary">
@@ -426,6 +538,31 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                           : "Sem expiração"}
                       </p>
                     </td>
+                    <td className="px-4 py-3 text-xs text-secondary">
+                      <p className="tabular-nums">
+                        {item.use_count} uso(s) · {item.origin_count} origem(ns)
+                      </p>
+                      <p className="font-mono text-[11px]">
+                        {item.last_used_ip ?? "Nunca usada"}
+                      </p>
+                      {item.anomaly_count > 0 ? (
+                        <p
+                          className="mt-1 inline-block rounded-full border border-fisica/35 bg-fisica/10 px-2 py-0.5 text-[11px] font-semibold text-fisica"
+                          title={`Último alerta em ${formatDateTimeBr(item.last_anomaly_at)}`}
+                        >
+                          {item.anomaly_count} alerta(s):{" "}
+                          {describeAnomalies(item.last_anomaly_kind)}
+                        </p>
+                      ) : null}
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() => handleToggleUsage(item.id)}
+                        className="mt-1 block text-[11px] font-medium text-secondary underline hover:text-text"
+                      >
+                        {isExpanded ? "Ocultar detalhes" : "Ver detalhes"}
+                      </button>
+                    </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
                       {!item.is_revoked ? (
                         <button
@@ -439,10 +576,90 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                       ) : (
                         <span className="text-xs text-secondary">
                           {formatDateTimeBr(item.revoked_at)}
+                          {item.revoked_reason ? (
+                            <span className="block text-[11px]">
+                              {Object.hasOwn(REVOKED_REASON_LABELS, item.revoked_reason)
+                                ? REVOKED_REASON_LABELS[item.revoked_reason]
+                                : item.revoked_reason}
+                            </span>
+                          ) : null}
                         </span>
                       )}
                     </td>
                   </tr>
+                  {isExpanded ? (
+                    <tr className="bg-surface/40">
+                      <td colSpan={columnCount} className="px-4 py-4 text-xs text-secondary">
+                        {usageLoadingId === item.id || !usage ? (
+                          <p>Carregando o uso da chave...</p>
+                        ) : (
+                          <div className="grid gap-4 lg:grid-cols-2">
+                            <div>
+                              <p className="mb-2 font-semibold text-text">
+                                Origens registradas ({usage.origins.length})
+                              </p>
+                              {usage.origins.length === 0 ? (
+                                <p>Esta chave ainda não foi usada.</p>
+                              ) : (
+                                <ul className="space-y-2">
+                                  {usage.origins.map((origin) => (
+                                    <li
+                                      key={origin.ip}
+                                      className="rounded-lg border border-secondary/15 bg-background p-2"
+                                    >
+                                      <p className="font-mono text-text">
+                                        {origin.ip}
+                                        {origin.network ? ` · rede ${origin.network}` : ""}
+                                      </p>
+                                      <p className="break-all">
+                                        {origin.user_agent || "Cliente não identificado"}
+                                      </p>
+                                      <p className="tabular-nums">
+                                        {origin.request_count} chamada(s) · primeira em{" "}
+                                        {formatDateTimeBr(origin.first_seen_at)} · última em{" "}
+                                        {formatDateTimeBr(origin.last_seen_at)}
+                                      </p>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                            <div>
+                              <p className="mb-2 font-semibold text-text">
+                                Alertas ({usage.alerts.length})
+                              </p>
+                              {usage.alerts.length === 0 ? (
+                                <p>Nenhum uso fora do padrão detectado.</p>
+                              ) : (
+                                <ul className="space-y-2">
+                                  {usage.alerts.map((alert, index) => (
+                                    <li
+                                      key={`${alert.created_at}-${index}`}
+                                      className="rounded-lg border border-fisica/25 bg-fisica/5 p-2"
+                                    >
+                                      <p className="font-semibold text-fisica">
+                                        {describeAnomalies(alert.kinds)}
+                                      </p>
+                                      <p className="tabular-nums">
+                                        {formatDateTimeBr(alert.created_at)} ·{" "}
+                                        <span className="font-mono">{alert.ip}</span>
+                                      </p>
+                                      <p className="break-all">{alert.user_agent}</p>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                              <p className="mt-2">
+                                Se não reconhecer uma origem, revogue a chave e emita
+                                outra.
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ) : null}
+                  </Fragment>
                 );
               })}
             </tbody>
