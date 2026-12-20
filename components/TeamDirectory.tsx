@@ -503,9 +503,11 @@ export default function TeamDirectory({ groups, members }: TeamDirectoryProps) {
                 >
                   {item.label}
                 </h3>
-                <p className="max-w-md text-base leading-relaxed text-text">
-                  {item.description}
-                </p>
+                {item.description ? (
+                  <p className="max-w-md text-base leading-relaxed text-text">
+                    {item.description}
+                  </p>
+                ) : null}
               </div>
               {colunasDo(item.id, members) ? (
                 <GradeEmColunas

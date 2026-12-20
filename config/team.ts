@@ -82,8 +82,7 @@ export const TEAM_GROUPS: TeamGroupMeta[] = [
     id: "coordenacao",
     number: "01",
     label: "Coordenação",
-    description:
-      "Orientação institucional e consultoria científica junto ao IMPA e ao IMPA Tech.",
+    description: "",
   },
   {
     id: "professores",
@@ -124,8 +123,7 @@ export const TEAM_PAGE_GROUPS: TeamGroupMeta[] = [
     id: "coordenacao",
     number: "01",
     label: "Coordenação",
-    description:
-      "Orientação institucional e consultoria científica junto ao IMPA e ao IMPA Tech.",
+    description: "",
   },
   {
     id: "fundadores",
@@ -176,10 +174,10 @@ export const TEAM_MEMBERS: TeamMember[] = [
   {
     id: "coord-cilene-rodrigues",
     name: "Profª Cilene Rodrigues",
-    role: "Orientação acadêmica · IMPA Tech",
+    role: "Orientação acadêmica · IMPA Tech e PUC-Rio",
     group: "coordenacao",
     bio: "Orienta o desenvolvimento pedagógico e a integração institucional do Projeto Axioma junto ao bacharelado.",
-    photoSrc: null,
+    photoSrc: "/images/equipe/cilene-rodrigues.jpg",
     photoAlt: "Retrato de Profª Cilene Rodrigues, orientação acadêmica do Projeto Axioma.",
     initials: "CR",
     accent: "primary",
@@ -187,10 +185,10 @@ export const TEAM_MEMBERS: TeamMember[] = [
   {
     id: "coord-vinicius-ramos",
     name: "Prof. Vinicius Ramos",
-    role: "Consultoria científica e pedagógica · IMPA",
+    role: "Consultoria científica e pedagógica · IMPA e IMPA Tech",
     group: "coordenacao",
-    bio: "Pesquisador do IMPA que acompanha a estrutura matemática das trilhas e a formação docente dos graduandos.",
-    photoSrc: null,
+    bio: "Pesquisador do IMPA e professor do IMPA Tech que acompanha a estrutura matemática das trilhas e a formação docente dos graduandos.",
+    photoSrc: "/images/equipe/vinicius-ramos.jpg",
     photoAlt: "Retrato de Prof. Vinicius Ramos, consultor científico do Projeto Axioma.",
     initials: "VR",
     accent: "secondary",
