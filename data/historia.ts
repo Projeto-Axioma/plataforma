@@ -31,7 +31,7 @@ export const HISTORIA_MARCOS: HistoriaMarco[] = [
     quando: "2025.2 a 2025.3",
     titulo: "O primeiro ciclo, o piloto",
     texto:
-      "Cerca de 25 estudantes, do 9º ano do ensino fundamental ao 3º ano do ensino médio, participam da primeira turma. O piloto testa o formato de minicursos aos sábados, as listas de exercícios e a avaliação, e termina com apresentações dos alunos e entrega de certificados. Foi aqui que a equipe aprendeu o que funcionava e o que precisava mudar.",
+      "Cerca de 25 estudantes, do 8º ano do ensino fundamental ao 3º ano do ensino médio, participam da primeira turma. O piloto testa o formato de minicursos aos sábados, as listas de exercícios e a avaliação, e termina com apresentações dos alunos e entrega de certificados. Foi aqui que a equipe aprendeu o que funcionava e o que precisava mudar.",
     accent: "dados",
   },
   {
