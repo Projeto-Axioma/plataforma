@@ -28,6 +28,7 @@ from app.models.selection import (
 )
 from app.models.user import UserRole
 from app.services.seed import seed_initial_edition
+from tests.sql_locks import capture_selects, locked_selects
 
 PASSWORD = "senha-candidato-123"
 
@@ -824,3 +825,130 @@ async def test_application_create_is_rate_limited(client: AsyncClient) -> None:
     assert statuses[0] == 201
     assert set(statuses[1:-1]) == {409}
     assert statuses[-1] == 429
+
+
+# --- 10. Revisão externa: finalização sob trava e desistentes ----------------------
+
+
+async def test_closing_the_exam_locks_attempts_before_grading(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _update_edition(db_session, exam_open=True)
+    await _candidate_with_application(client, "trava.fechar@exemplo.org")
+    assert (await client.post("/api/v1/exams/attempts/start")).status_code == 200
+
+    await _dev_login(client, UserRole.ADM)
+    edition = await _edition(db_session)
+    with capture_selects() as captured:
+        closed = await client.patch(
+            f"/api/v1/admin/selection/editions/{edition.id}", json={"exam_open": False}
+        )
+    assert closed.status_code == 200, closed.text
+    locked = locked_selects(captured, "exam_attempts")
+    assert locked, "as tentativas em andamento devem ser lidas com FOR UPDATE"
+    assert "ORDER BY exam_attempts.id" in locked[0]
+    # A trava vem antes da leitura das respostas usadas na nota.
+    first_lock = captured.index(locked[0])
+    answers_reads = [i for i, sql in enumerate(captured) if "FROM exam_answers" in sql]
+    assert answers_reads and min(answers_reads) > first_lock
+
+
+async def test_reading_an_expired_attempt_locks_it_before_grading(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _update_edition(db_session, exam_open=True)
+    await _candidate_with_application(client, "trava.ler@exemplo.org")
+    assert (await client.post("/api/v1/exams/attempts/start")).status_code == 200
+    await _update_edition(db_session, exam_open=False)
+
+    with capture_selects() as captured:
+        mine = await client.get("/api/v1/exams/attempts/me")
+    assert mine.json()["attempt"]["status"] == "corrigida"
+    locked = locked_selects(captured, "exam_attempts")
+    assert locked
+    answers_reads = [i for i, sql in enumerate(captured) if "FROM exam_answers" in sql]
+    assert min(answers_reads) > captured.index(locked[0])
+
+
+async def test_attempt_finalized_by_another_request_is_not_graded_again(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    other_session: AsyncSession,
+) -> None:
+    await _update_edition(db_session, exam_open=True)
+    created = await _candidate_with_application(client, "trava.dupla@exemplo.org")
+    state = (await client.post("/api/v1/exams/attempts/start")).json()
+    attempt_id = UUID(state["attempt"]["id"])
+    edition = await _update_edition(db_session, exam_open=False)
+
+    # Esta requisição leu a tentativa ainda "em andamento"...
+    stale = (
+        await db_session.execute(select(ExamAttempt).where(ExamAttempt.id == attempt_id))
+    ).scalar_one()
+    assert stale.status == ExamAttemptStatus.EM_ANDAMENTO
+    # ...e outra a corrigiu antes de ela conseguir a trava.
+    other = (
+        await other_session.execute(select(ExamAttempt).where(ExamAttempt.id == attempt_id))
+    ).scalar_one()
+    other.status = ExamAttemptStatus.CORRIGIDA
+    other.score = 7.0
+    await other_session.commit()
+
+    assert await exams_module._finalize_if_expired(db_session, stale, edition) is False
+    await db_session.commit()
+    stored = (
+        await other_session.execute(
+            select(ExamAttempt)
+            .where(ExamAttempt.id == attempt_id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    assert stored.score == 7.0
+    app = await _application(db_session, str(created["id"]))
+    assert app.exam_score is None
+
+
+@pytest.mark.parametrize(
+    "blocked_status", [ApplicationStatus.DESISTENTE, ApplicationStatus.NAO_SELECIONADO]
+)
+async def test_blocked_candidate_cannot_resume_or_submit_open_attempt(
+    client: AsyncClient, db_session: AsyncSession, blocked_status: ApplicationStatus
+) -> None:
+    await _update_edition(db_session, exam_open=True)
+    created = await _candidate_with_application(
+        client, f"retoma.{blocked_status.value}@exemplo.org"
+    )
+    state = (await client.post("/api/v1/exams/attempts/start")).json()
+    attempt_id = UUID(state["attempt"]["id"])
+    app = await _application(db_session, str(created["id"]))
+    app.status = blocked_status
+    await db_session.commit()
+
+    resumed = await client.post("/api/v1/exams/attempts/start")
+    assert resumed.status_code == 403, resumed.text
+    submitted = await client.post("/api/v1/exams/attempts/me/submit")
+    assert submitted.status_code == 403, submitted.text
+
+    attempt = (
+        await db_session.execute(select(ExamAttempt).where(ExamAttempt.id == attempt_id))
+    ).scalar_one()
+    await db_session.refresh(attempt)
+    assert attempt.status == ExamAttemptStatus.EM_ANDAMENTO
+    assert attempt.score is None
+
+
+async def test_blocked_candidate_still_sees_a_finished_attempt(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """A trava vale para prova em andamento; quem já enviou continua vendo o comprovante."""
+    await _update_edition(db_session, exam_open=True)
+    created = await _candidate_with_application(client, "enviou.depois@exemplo.org")
+    await client.post("/api/v1/exams/attempts/start")
+    assert (await client.post("/api/v1/exams/attempts/me/submit")).status_code == 200
+    app = await _application(db_session, str(created["id"]))
+    app.status = ApplicationStatus.NAO_SELECIONADO
+    await db_session.commit()
+
+    again = await client.post("/api/v1/exams/attempts/start")
+    assert again.status_code == 200
+    assert again.json()["attempt"]["status"] == "corrigida"

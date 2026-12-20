@@ -83,10 +83,23 @@ async def _load_published_questions(
 async def _finalize_if_expired(
     db: DbSession, attempt: ExamAttempt, edition: Edition
 ) -> bool:
-    """Corrige a tentativa se o prazo acabou ou se a prova foi fechada pelo ADM."""
+    """Corrige a tentativa se o prazo acabou ou se a prova foi fechada pelo ADM.
+
+    Antes de corrigir, trava a tentativa e relê o estado: uma resposta sendo salva termina
+    antes (e entra na nota), e uma tentativa já corrigida por outra requisição não é
+    corrigida de novo.
+    """
     if attempt.status != ExamAttemptStatus.EM_ANDAMENTO:
         return False
     if edition.exam_open and utc_now() < attempt_deadline(attempt.expires_at, edition):
+        return False
+    await db.execute(
+        select(ExamAttempt)
+        .where(ExamAttempt.id == attempt.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if attempt.status != ExamAttemptStatus.EM_ANDAMENTO:
         return False
     await grade_attempt(db, attempt)
     await db.commit()
@@ -203,6 +216,15 @@ async def start_or_resume_exam(
 
     if attempt is not None:
         await _finalize_if_expired(db, attempt, edition)
+        if (
+            attempt.status == ExamAttemptStatus.EM_ANDAMENTO
+            and application.status not in _EXAM_ELIGIBLE_STATUSES
+        ):
+            # Desistente ou desclassificado não retoma a prova que deixou aberta.
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Sua inscrição não está apta a realizar a prova on-line.",
+            )
         return await _build_attempt_state(db, attempt, edition)
 
     if application.status not in _EXAM_ELIGIBLE_STATUSES:
@@ -371,6 +393,11 @@ async def submit_exam_attempt(
         )
 
     if attempt.status == ExamAttemptStatus.EM_ANDAMENTO:
+        if application.status not in _EXAM_ELIGIBLE_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Sua inscrição não está apta a realizar a prova on-line.",
+            )
         score, _ = await grade_attempt(db, attempt)
         await record_audit(
             db,
