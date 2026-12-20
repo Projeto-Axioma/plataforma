@@ -407,9 +407,17 @@ async def build_grades_import_diff(
     assessment_by_header = {a.title.strip().lower(): a for a in assessments}
 
     col_to_assessment: dict[int, Assessment] = {}
+    first_col_of_assessment: dict[UUID, int] = {}
+    repeated_columns: list[tuple[int, int]] = []
     for idx, col_name in enumerate(headers):
         if col_name in assessment_by_header:
-            col_to_assessment[idx] = assessment_by_header[col_name]
+            assessment = assessment_by_header[col_name]
+            if assessment.id in first_col_of_assessment:
+                # Duas colunas com o título da mesma avaliação: vale a primeira.
+                repeated_columns.append((idx, first_col_of_assessment[assessment.id]))
+                continue
+            first_col_of_assessment[assessment.id] = idx
+            col_to_assessment[idx] = assessment
 
     if not col_to_assessment:
         raise HTTPException(
@@ -457,6 +465,16 @@ async def build_grades_import_diff(
         else:
             omitted_warnings += 1
 
+    for repeated, first in repeated_columns:
+        warn(
+            f"Coluna {_column_label(repeated)}: o título desta avaliação já aparece na "
+            f"coluna {_column_label(first)}; a coluna repetida foi ignorada."
+        )
+
+    # Aluno e avaliação já lidos (com a linha de origem): o mesmo e-mail em duas linhas
+    # não pode propor duas notas para o mesmo par, que a confirmação recusaria.
+    seen_cells: dict[tuple[UUID, UUID], int] = {}
+    repeated_rows: set[int] = set()
     email_column = _column_label(email_col)
     for row_idx, row in enumerate(rows[1:], start=2):
         if email_col >= len(row):
@@ -492,6 +510,17 @@ async def build_grades_import_diff(
                     f"Linha {row_idx}, coluna {column}: a nota está fora do intervalo "
                     f"permitido (0 a {assessment.max_score})."
                 )
+                continue
+
+            first_row = seen_cells.setdefault((student.id, assessment.id), row_idx)
+            if first_row != row_idx:
+                if row_idx not in repeated_rows:
+                    repeated_rows.add(row_idx)
+                    warn(
+                        f"Linha {row_idx}, coluna {email_column}: este aluno já aparece "
+                        f"na linha {first_row}; as notas repetidas desta linha foram "
+                        "ignoradas."
+                    )
                 continue
 
             old_score = grade_lookup.get((student.id, assessment.id))

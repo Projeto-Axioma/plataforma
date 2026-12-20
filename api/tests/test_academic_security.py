@@ -350,6 +350,58 @@ async def test_pull_preview_caps_the_number_of_warnings(client: AsyncClient) -> 
     assert warnings[-1] == "Mais 30 aviso(s) não foram exibidos."
 
 
+async def test_pull_preview_flags_repeated_rows_and_columns_without_duplicate_changes(
+    client: AsyncClient,
+) -> None:
+    await _dev_login(client, UserRole.MEMBRO)
+    course_id = await _calc_course_id(client)
+
+    # "Lista 1" em duas colunas e o mesmo aluno em duas linhas.
+    csv_payload = (
+        "email;Lista 1;Lista 1;Prova 1\n"
+        "aluno@dev.axioma.example;9,25;8,75;7,5\n"
+        "aluno@dev.axioma.example;6,5;5,5;4,5\n"
+    )
+    resp = await client.post(
+        f"/api/v1/academic/courses/{course_id}/sheets/pull-preview",
+        json={"source": "csv", "csv_content": csv_payload},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+
+    # Vale a primeira coluna e a primeira linha; nada repetido chega às alterações.
+    pairs = [(c["student_user_id"], c["assessment_id"]) for c in body["changes"]]
+    assert len(pairs) == len(set(pairs))
+    assert {c["assessment_title"]: c["new_score"] for c in body["changes"]} == {
+        "Lista 1": 9.25,
+        "Prova 1": 7.5,
+    }
+    # Os avisos dizem onde está a repetição, sem repetir o conteúdo das células.
+    assert body["warnings"] == [
+        "Coluna C: o título desta avaliação já aparece na coluna B; a coluna repetida "
+        "foi ignorada.",
+        "Linha 3, coluna A: este aluno já aparece na linha 2; as notas repetidas desta "
+        "linha foram ignoradas.",
+    ]
+    assert "aluno@dev.axioma.example" not in " ".join(body["warnings"])
+
+    # A confirmação das alterações da prévia não esbarra mais na checagem de repetição.
+    applied = await client.post(
+        f"/api/v1/academic/courses/{course_id}/sheets/pull-apply",
+        json={
+            "changes": [
+                {
+                    "student_user_id": c["student_user_id"],
+                    "assessment_id": c["assessment_id"],
+                    "new_score": c["new_score"],
+                }
+                for c in body["changes"]
+            ]
+        },
+    )
+    assert applied.status_code == 200, applied.text
+
+
 # ----------------------------------------------------------------------------
 # AUZ-05: auditoria por aluno em notas, frequência, importação e exportação
 # ----------------------------------------------------------------------------
