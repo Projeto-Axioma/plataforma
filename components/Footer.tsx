@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import RodapeAssentado from "@/components/RodapeAssentado";
 import { EDITION_CONFIG } from "@/config/edition";
 
 const FOOTER_LINKS = [
@@ -15,7 +16,7 @@ const FOOTER_LINKS = [
 
 export default function Footer() {
   return (
-    <footer className="bg-background px-4 pb-10 pt-14 text-text sm:px-6 lg:px-12">
+    <RodapeAssentado className="bg-background px-4 pb-10 pt-14 text-text sm:px-6 lg:px-12">
       <div className="mx-auto max-w-pagina">
         <div className="flex flex-col justify-between gap-10 md:flex-row md:items-start">
           <div>
@@ -72,6 +73,6 @@ export default function Footer() {
           </p>
         </div>
       </div>
-    </footer>
+    </RodapeAssentado>
   );
 }
