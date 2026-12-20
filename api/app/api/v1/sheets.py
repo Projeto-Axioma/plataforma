@@ -26,6 +26,7 @@ from app.services.sheets_sync import (
     parse_csv_rows,
     pull_rows_from_google_sheets,
     push_course_to_google_sheets,
+    safe_filename_part,
 )
 
 router = APIRouter(prefix="/academic", tags=["google sheets"])
@@ -61,16 +62,27 @@ async def get_sheets_status(
 async def export_course_sheets_csv(
     course_id: UUID,
     db: DbSession,
-    _staff: TeamStaff,
+    actor: TeamStaff,
 ) -> Response:
     course = await _get_course_or_404(db, course_id)
     rows, _ = await build_course_table(db, course)
     csv_body = export_course_csv(rows)
+    # O CSV leva e-mail, nome e notas dos alunos: a exportação fica registrada. Só
+    # identificadores e contagem, sem o conteúdo (canal padrão da requisição).
+    await record_audit(
+        db,
+        actor_id=actor.id,
+        action="sheets.csv_exported",
+        target=str(course.id),
+        metadata={"students": max(len(rows) - 1, 0), "columns": len(rows[0]) if rows else 0},
+    )
+    await db.commit()
+    filename = safe_filename_part(course.slug, fallback="turma")
     return Response(
         content=csv_body.encode("utf-8"),
         media_type="text/csv; charset=utf-8",
         headers={
-            "Content-Disposition": f'attachment; filename="axioma-{course.slug}.csv"',
+            "Content-Disposition": f'attachment; filename="axioma-{filename}.csv"',
             "Cache-Control": "private, no-store",
         },
     )
@@ -153,7 +165,7 @@ async def apply_course_sheets_pull(
     actor: TeamStaff,
 ) -> SheetsPullApplyResponse:
     course = await _get_course_or_404(db, course_id)
-    applied_count = await apply_grades_import_diff(
+    result = await apply_grades_import_diff(
         db,
         course,
         [
@@ -169,11 +181,14 @@ async def apply_course_sheets_pull(
         channel="sync",
         action="sheets.grades_imported",
         target=str(course.id),
-        metadata={"applied_count": applied_count},
+        metadata={
+            "applied_count": result.applied_count,
+            "changes": result.audit_changes,
+        },
     )
     await db.commit()
     await db.refresh(course)
     return SheetsPullApplyResponse(
-        applied_count=applied_count,
+        applied_count=result.applied_count,
         last_synced_at=course.last_synced_at or utc_now(),
     )
