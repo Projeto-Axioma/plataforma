@@ -901,6 +901,9 @@ async def checkin_with_qr(
     if rec is not None:
         # O check-in por QR só cria registro novo: nunca desfaz o que a equipe lançou.
         if rec.status != AttendanceStatus.PRESENTE:
+            # Conta como tentativa falha: sem isso, repetir o check-in gravaria uma
+            # linha de auditoria por requisição, sem limite.
+            _note_qr_checkin_failure(student.id)
             await record_audit(
                 db,
                 actor_id=student.id,
@@ -941,6 +944,9 @@ async def checkin_with_qr(
     except IntegrityError:
         # Dois check-ins simultâneos do mesmo aluno: o outro já gravou o registro.
         await db.rollback()
+        # O rollback expira os objetos da sessão; sem recarregar o aluno, ler
+        # `student.id` em seguida faz IO fora do contexto assíncrono (erro 500).
+        await db.refresh(student)
     return await get_my_attendance(db, student)
 
 

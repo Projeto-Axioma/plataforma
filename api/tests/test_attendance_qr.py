@@ -5,6 +5,7 @@ derrubar quem escaneou o código anterior, o check-in que não desfaz lançament
 o limite de tentativas por aluno e o token no fragmento da URL do QR.
 """
 
+from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 from uuid import UUID, uuid4
@@ -13,7 +14,7 @@ import pytest
 import segno
 from httpx import AsyncClient
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.v1 import academic as academic_module
 from app.core.config import Settings
@@ -46,6 +47,14 @@ class Clock:
 @pytest.fixture(autouse=True)
 def _reset_qr_limiter() -> None:
     attendance_service.qr_checkin_failure_limiter.reset()
+
+
+@pytest.fixture
+async def other_session(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> AsyncGenerator[AsyncSession]:
+    async with db_session_factory() as session:
+        yield session
 
 
 @pytest.fixture
@@ -418,3 +427,140 @@ def test_issue_session_qr_builds_fragment_url() -> None:
     assert "?" not in issued.qr_url
     assert issued.expires_at == T0 + timedelta(minutes=5)
     assert session.qr_expires_at == T0 + timedelta(minutes=5)
+
+
+# --- Revisão: corrida no check-in e abuso do bloqueio ---------------------------------
+
+
+async def test_simultaneous_checkin_of_same_student_returns_200(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    other_session: AsyncSession,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Outra requisição do mesmo aluno grava o registro entre a checagem e o commit.
+
+    O rollback do IntegrityError expira o aluno carregado; sem recarregá-lo, a resposta
+    falhava com erro 500 (IO fora do contexto assíncrono) em vez de 200.
+    """
+    aluno = await _login(client, UserRole.ALUNO)
+    student_id = UUID(str(aluno["id"]))
+    await _login(client, UserRole.MEMBRO)
+    session_id = await _open_calc_session_id(client)
+    qr = await _open_qr(client, session_id)
+
+    original = academic_module.record_audit
+
+    async def _racing(db: AsyncSession, **kwargs: object) -> object:
+        if kwargs.get("action") == "academic.qr_checkin":
+            other_session.add(
+                AttendanceRecord(
+                    session_id=UUID(session_id),
+                    student_user_id=student_id,
+                    status=AttendanceStatus.PRESENTE,
+                    method=AttendanceMethod.QR,
+                    recorded_by_id=student_id,
+                )
+            )
+            await other_session.commit()
+        return await original(db, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(academic_module, "record_audit", _racing)
+    await _login(client, UserRole.ALUNO)
+    resp = await client.post(CHECKIN, json={"short_code": qr["short_code"]})
+    assert resp.status_code == 200, resp.text
+
+    db_session.expire_all()
+    records = (
+        (
+            await db_session.execute(
+                select(AttendanceRecord).where(
+                    AttendanceRecord.session_id == UUID(session_id),
+                    AttendanceRecord.student_user_id == student_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(records) == 1
+
+
+async def test_blocked_checkins_count_toward_the_attempt_limit(
+    client: AsyncClient, db_session: AsyncSession, clock: Clock
+) -> None:
+    """Aluno com falta lançada que repete o check-in não enche a auditoria sem limite."""
+    aluno = await _login(client, UserRole.ALUNO)
+    student_id = str(aluno["id"])
+    await _login(client, UserRole.MEMBRO)
+    session_id = await _open_calc_session_id(client)
+    qr = await _open_qr(client, session_id)
+    marked = await client.put(
+        f"/api/v1/academic/sessions/{session_id}/attendance",
+        json={"records": [{"student_user_id": student_id, "status": "falta"}]},
+    )
+    assert marked.status_code == 200, marked.text
+
+    await _login(client, UserRole.ALUNO)
+    statuses = [
+        (await client.post(CHECKIN, json={"short_code": qr["short_code"]})).status_code
+        for _ in range(attendance_service.QR_CHECKIN_MAX_FAILURES + 5)
+    ]
+    assert statuses[: attendance_service.QR_CHECKIN_MAX_FAILURES] == [409] * (
+        attendance_service.QR_CHECKIN_MAX_FAILURES
+    )
+    assert set(statuses[attendance_service.QR_CHECKIN_MAX_FAILURES :]) == {429}
+
+    db_session.expire_all()
+    blocked = (
+        (
+            await db_session.execute(
+                select(AuditLog).where(AuditLog.action == "academic.qr_checkin_blocked")
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(blocked) == attendance_service.QR_CHECKIN_MAX_FAILURES
+
+
+async def test_renewal_after_session_closed_returns_400_and_codes_stop_working(
+    client: AsyncClient, clock: Clock
+) -> None:
+    """A tela da equipe para de renovar ao receber 400; os códigos antigos também morrem."""
+    await _login(client, UserRole.MEMBRO)
+    session_id = await _open_calc_session_id(client)
+    qr = await _open_qr(client, session_id)
+    closed = await client.post(f"/api/v1/academic/sessions/{session_id}/close")
+    assert closed.status_code == 200, closed.text
+
+    clock.set(timedelta(seconds=30))
+    renewal = await client.post(
+        f"/api/v1/academic/sessions/{session_id}/qr/open", json={"ttl_minutes": 5}
+    )
+    assert renewal.status_code == 400
+
+    await _login(client, UserRole.ALUNO)
+    assert (await client.post(CHECKIN, json={"short_code": qr["short_code"]})).status_code == 400
+    assert (await client.post(CHECKIN, json={"token": _token_of(qr)})).status_code == 400
+
+
+async def test_qr_active_before_the_deploy_keeps_working_after_renewal(
+    client: AsyncClient, db_session: AsyncSession, clock: Clock
+) -> None:
+    """Aula com QR aberto pelo código antigo (hash SHA-256 na coluna) no momento do deploy."""
+    await _login(client, UserRole.MEMBRO)
+    session_id = await _open_calc_session_id(client)
+    legacy_hash = "a" * 64
+    stored = await _load_session(db_session, session_id)
+    stored.qr_token_hash = legacy_hash
+    stored.qr_short_code = "ABC234"
+    stored.qr_expires_at = T0 + timedelta(minutes=10)
+    await db_session.commit()
+
+    qr = await _open_qr(client, session_id)
+    assert (await _load_session(db_session, session_id)).qr_token_hash == legacy_hash
+
+    await _login(client, UserRole.ALUNO)
+    assert (await client.post(CHECKIN, json={"short_code": qr["short_code"]})).status_code == 200
