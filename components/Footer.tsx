@@ -8,6 +8,7 @@ const FOOTER_LINKS = [
   { label: "Equipe", href: "/equipe" },
   { label: "Seleção", href: "/selecao" },
   { label: "Contato", href: "/contato" },
+  { label: "Privacidade", href: "/privacidade" },
   { label: "Como funciona", href: "/#como-funciona" },
   { label: "Destaques", href: "/#destaques" },
   { label: "Galeria", href: "/#galeria" },
