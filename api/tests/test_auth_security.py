@@ -1,0 +1,415 @@
+"""Testes de segurança da autenticação (T-12): AUT-03, AUT-02 (registro), AUT-04, AUT-06."""
+
+from collections.abc import AsyncGenerator
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+import jwt
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.api.v1 import auth as auth_module
+from app.core.config import Settings
+from app.core.security import (
+    UsedTicketRegistry,
+    create_oauth_exchange_ticket,
+    create_oauth_state,
+    generate_oauth_browser_binding,
+    hash_oauth_browser_binding,
+    verify_oauth_state,
+)
+from app.db.session import get_db
+from app.main import create_app
+from app.models.user import AuthProvider, User, UserRole
+
+BINDING_COOKIE = "axioma_oauth_binding"
+EXCHANGE_PREFIX = "http://localhost:5000/api/backend/api/v1/auth/google/exchange?ticket="
+TEAM_EMAIL = "integrante@impatech.edu.br"
+
+
+def _oauth_settings(**overrides: Any) -> Settings:
+    values: dict[str, Any] = {
+        "app_env": "production",
+        "database_url": "sqlite+aiosqlite:///:memory:",
+        "jwt_secret_key": "production-secret-key-at-least-32-chars-ok",
+        "google_oauth_client_id": "client-id",
+        "google_oauth_client_secret": "client-secret",
+        "adm_emails": TEAM_EMAIL,
+        "frontend_url": "http://localhost:5000",
+    }
+    values.update(overrides)
+    return Settings(**values)
+
+
+def _jwt_claims(token: str, settings: Settings) -> dict[str, Any]:
+    return jwt.decode(
+        token,
+        settings.jwt_secret_key,
+        algorithms=[settings.jwt_algorithm],
+        issuer="axioma-api",
+    )
+
+
+class _GoogleStub:
+    """Simula o Google: troca o `code` por um token e devolve o `userinfo` configurado."""
+
+    def __init__(self) -> None:
+        self.userinfo: dict[str, object] = {
+            "email": TEAM_EMAIL,
+            "email_verified": True,
+            "hd": "impatech.edu.br",
+            "sub": "sub-integrante",
+            "name": "Integrante Axioma",
+        }
+
+    def install(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        stub = self
+
+        class _Response:
+            def __init__(self, payload: dict[str, object]) -> None:
+                self._payload = payload
+
+            def raise_for_status(self) -> None:
+                return None
+
+            def json(self) -> dict[str, object]:
+                return self._payload
+
+        class _AsyncClient:
+            def __init__(self, *args: object, **kwargs: object) -> None:
+                pass
+
+            async def __aenter__(self) -> "_AsyncClient":
+                return self
+
+            async def __aexit__(self, *args: object) -> None:
+                return None
+
+            async def post(self, *args: object, **kwargs: object) -> _Response:
+                return _Response({"access_token": "fake-token"})
+
+            async def get(self, *args: object, **kwargs: object) -> _Response:
+                return _Response(stub.userinfo)
+
+        monkeypatch.setattr(auth_module.httpx, "AsyncClient", _AsyncClient)
+
+
+@pytest.fixture
+def google(monkeypatch: pytest.MonkeyPatch) -> _GoogleStub:
+    stub = _GoogleStub()
+    stub.install(monkeypatch)
+    return stub
+
+
+@pytest.fixture
+async def oauth_client(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> AsyncGenerator[AsyncClient]:
+    app = create_app(settings_override=_oauth_settings())
+
+    async def override_get_db() -> AsyncGenerator[AsyncSession]:
+        async with db_session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as api_client:
+        yield api_client
+
+
+async def _start(api_client: AsyncClient) -> tuple[str, str]:
+    """Inicia o login e devolve (valor do cookie de vínculo, state enviado ao Google)."""
+    resp = await api_client.get("/api/v1/auth/google/start", follow_redirects=False)
+    assert resp.status_code in {302, 307}
+    binding_value = resp.cookies[BINDING_COOKIE]
+    state = parse_qs(urlparse(resp.headers["location"]).query)["state"][0]
+    return binding_value, state
+
+
+async def _callback(api_client: AsyncClient, state: str, *, cookie: str | None = None) -> str:
+    headers = {"Cookie": f"{BINDING_COOKIE}={cookie}"} if cookie is not None else {}
+    resp = await api_client.get(
+        f"/api/v1/auth/google/callback?code=ok&state={state}",
+        headers=headers,
+        follow_redirects=False,
+    )
+    assert resp.status_code in {302, 307}
+    return resp.headers["location"]
+
+
+async def _exchange(api_client: AsyncClient, location: str, *, cookie: str | None):
+    assert location.startswith(EXCHANGE_PREFIX), location
+    ticket = location.removeprefix(EXCHANGE_PREFIX)
+    headers = {"Cookie": f"{BINDING_COOKIE}={cookie}"} if cookie is not None else {}
+    return await api_client.get(
+        f"/api/v1/auth/google/exchange?ticket={ticket}",
+        headers=headers,
+        follow_redirects=False,
+    )
+
+
+# --- AUT-03: vínculo com o navegador -------------------------------------------------
+
+
+async def test_google_start_sets_httponly_lax_binding_cookie_hashed_in_state(
+    oauth_client: AsyncClient,
+) -> None:
+    resp = await oauth_client.get("/api/v1/auth/google/start", follow_redirects=False)
+    assert resp.status_code in {302, 307}
+    assert resp.headers["cache-control"] == "no-store"
+
+    set_cookie = resp.headers["set-cookie"]
+    assert set_cookie.startswith(f"{BINDING_COOKIE}=")
+    lowered = set_cookie.lower()
+    assert "httponly" in lowered
+    assert "secure" in lowered
+    assert "samesite=lax" in lowered
+    assert "path=/" in lowered
+
+    binding_value = resp.cookies[BINDING_COOKIE]
+    state = parse_qs(urlparse(resp.headers["location"]).query)["state"][0]
+    claims = _jwt_claims(state, _oauth_settings())
+    # O state leva só o hash: o valor do cookie não aparece na URL.
+    assert claims["bh"] == hash_oauth_browser_binding(binding_value)
+    assert binding_value not in resp.headers["location"]
+
+
+async def test_full_google_flow_in_same_browser_logs_in(
+    oauth_client: AsyncClient,
+    google: _GoogleStub,
+) -> None:
+    binding_value, state = await _start(oauth_client)
+    # Callback no domínio da API: o cookie de vínculo não chega até ele.
+    location = await _callback(oauth_client, state)
+    ok = await _exchange(oauth_client, location, cookie=binding_value)
+    assert ok.status_code == 302
+    assert ok.headers["location"] == "http://localhost:5000/painel"
+    assert "axioma_session" in ok.cookies
+    # O cookie de vínculo é apagado depois da troca.
+    cleared = [h for h in ok.headers.get_list("set-cookie") if h.startswith(BINDING_COOKIE)]
+    assert cleared and "max-age=0" in cleared[0].lower()
+
+    me = await oauth_client.get(
+        "/api/v1/auth/me",
+        headers={"Cookie": f"axioma_session={ok.cookies['axioma_session']}"},
+    )
+    assert me.status_code == 200
+    assert me.json()["user"]["email"] == TEAM_EMAIL
+
+
+async def test_callback_with_matching_cookie_on_same_domain_is_accepted(
+    oauth_client: AsyncClient,
+    google: _GoogleStub,
+) -> None:
+    binding_value, state = await _start(oauth_client)
+    location = await _callback(oauth_client, state, cookie=binding_value)
+    ok = await _exchange(oauth_client, location, cookie=binding_value)
+    assert ok.headers["location"] == "http://localhost:5000/painel"
+
+
+async def test_exchange_ticket_sent_to_another_browser_is_rejected(
+    oauth_client: AsyncClient,
+    google: _GoogleStub,
+) -> None:
+    """Cenário do AUT-03: o atacante manda a URL do próprio ticket a um colega."""
+    attacker_binding, state = await _start(oauth_client)
+    location = await _callback(oauth_client, state)
+
+    # Navegador da vítima sem o cookie de vínculo.
+    no_cookie = await _exchange(oauth_client, location, cookie=None)
+    assert no_cookie.headers["location"].endswith("/entrar?erro=oauth_estado_invalido")
+    assert "axioma_session" not in no_cookie.cookies
+
+    # Navegador da vítima com o cookie de um login dela mesma, iniciado em paralelo.
+    victim_binding, _victim_state = await _start(oauth_client)
+    other_cookie = await _exchange(oauth_client, location, cookie=victim_binding)
+    assert other_cookie.headers["location"].endswith("/entrar?erro=oauth_estado_invalido")
+    assert "axioma_session" not in other_cookie.cookies
+
+    # A recusa não gasta o ticket: o navegador certo ainda entra.
+    ok = await _exchange(oauth_client, location, cookie=attacker_binding)
+    assert ok.headers["location"] == "http://localhost:5000/painel"
+
+
+async def test_callback_url_replayed_in_another_browser_yields_unusable_ticket(
+    oauth_client: AsyncClient,
+    google: _GoogleStub,
+) -> None:
+    """O atacante manda a URL do callback (code + state dele): o ticket fica preso a ele."""
+    _attacker_binding, state = await _start(oauth_client)
+    victim_binding, _ = await _start(oauth_client)
+
+    location = await _callback(oauth_client, state)
+    resp = await _exchange(oauth_client, location, cookie=victim_binding)
+    assert resp.headers["location"].endswith("/entrar?erro=oauth_estado_invalido")
+    assert "axioma_session" not in resp.cookies
+
+
+async def test_callback_with_mismatched_cookie_is_rejected(
+    oauth_client: AsyncClient,
+    google: _GoogleStub,
+) -> None:
+    _binding, state = await _start(oauth_client)
+    other_binding, _ = generate_oauth_browser_binding()
+    location = await _callback(oauth_client, state, cookie=other_binding)
+    assert location.endswith("/entrar?erro=oauth_estado_invalido")
+
+
+async def test_state_without_browser_binding_is_rejected(
+    oauth_client: AsyncClient,
+    google: _GoogleStub,
+) -> None:
+    settings = _oauth_settings()
+    now = datetime.now(UTC)
+    legacy_state = jwt.encode(
+        {
+            "nonce": "abc",
+            "type": "oauth_state",
+            "iss": "axioma-api",
+            "iat": int(now.timestamp()),
+            "exp": int((now + timedelta(minutes=10)).timestamp()),
+        },
+        settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+    )
+    assert verify_oauth_state(legacy_state, settings) is None
+    location = await _callback(oauth_client, legacy_state)
+    assert location.endswith("/entrar?erro=oauth_estado_invalido")
+
+
+# --- AUT-03: ticket de uso único ------------------------------------------------------
+
+
+async def test_exchange_ticket_is_single_use(
+    oauth_client: AsyncClient,
+    google: _GoogleStub,
+) -> None:
+    binding_value, state = await _start(oauth_client)
+    location = await _callback(oauth_client, state)
+
+    first = await _exchange(oauth_client, location, cookie=binding_value)
+    assert first.headers["location"] == "http://localhost:5000/painel"
+
+    # Mesmo navegador, mesmo cookie, dentro dos 60 segundos: recusado.
+    replay = await _exchange(oauth_client, location, cookie=binding_value)
+    assert replay.status_code == 302
+    assert replay.headers["location"].endswith("/entrar?erro=oauth_estado_invalido")
+    assert "axioma_session" not in replay.cookies
+
+
+async def test_ticket_without_jti_or_binding_is_rejected(
+    oauth_client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    settings = _oauth_settings()
+    async with db_session_factory() as session:
+        user = User(
+            email=TEAM_EMAIL,
+            full_name="Integrante",
+            password_hash=None,
+            role=UserRole.ADM,
+            auth_provider=AuthProvider.GOOGLE,
+            google_sub="sub-integrante",
+            is_active=True,
+        )
+        session.add(user)
+        await session.commit()
+        await session.refresh(user)
+
+    now = datetime.now(UTC)
+    legacy_ticket = jwt.encode(
+        {
+            "sub": str(user.id),
+            "type": "oauth_exchange",
+            "iss": "axioma-api",
+            "iat": int(now.timestamp()),
+            "exp": int((now + timedelta(seconds=60)).timestamp()),
+        },
+        settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+    )
+    binding_value, _ = generate_oauth_browser_binding()
+    resp = await oauth_client.get(
+        f"/api/v1/auth/google/exchange?ticket={legacy_ticket}",
+        headers={"Cookie": f"{BINDING_COOKIE}={binding_value}"},
+        follow_redirects=False,
+    )
+    assert resp.headers["location"].endswith("/entrar?erro=oauth_estado_invalido")
+    assert "axioma_session" not in resp.cookies
+
+    # Um ticket bem formado, do mesmo usuário, passa (o teste acima não é falso positivo).
+    good_value, good_hash = generate_oauth_browser_binding()
+    good_ticket = create_oauth_exchange_ticket(user.id, settings, browser_binding_hash=good_hash)
+    ok = await oauth_client.get(
+        f"/api/v1/auth/google/exchange?ticket={good_ticket}",
+        headers={"Cookie": f"{BINDING_COOKIE}={good_value}"},
+        follow_redirects=False,
+    )
+    assert ok.headers["location"] == "http://localhost:5000/painel"
+
+
+def test_used_ticket_registry_forgets_entries_after_expiry() -> None:
+    registry = UsedTicketRegistry()
+    assert registry.consume("jti-1", expires_at=100.0, now=10.0) is True
+    assert registry.consume("jti-1", expires_at=100.0, now=50.0) is False
+    # Depois de expirar, o ticket já seria recusado pela assinatura; a entrada sai da
+    # memória para ela não crescer sem limite.
+    assert registry.consume("jti-2", expires_at=300.0, now=101.0) is True
+    assert "jti-1" not in registry._used
+
+
+def test_used_ticket_registry_is_bounded() -> None:
+    registry = UsedTicketRegistry(max_entries=3)
+    for index in range(10):
+        assert registry.consume(f"jti-{index}", expires_at=1_000.0, now=0.0) is True
+    assert len(registry._used) == 3
+
+
+# --- AUT-03: declaração `hd` do Google ------------------------------------------------
+
+
+@pytest.mark.parametrize("hosted_domain", [None, "", "gmail.com", "outro.edu.br"])
+async def test_google_account_without_institutional_hd_is_rejected(
+    oauth_client: AsyncClient,
+    google: _GoogleStub,
+    db_session_factory: async_sessionmaker[AsyncSession],
+    hosted_domain: str | None,
+) -> None:
+    """Conta Google pessoal criada com um endereço @impatech.edu.br não tem `hd`."""
+    if hosted_domain is None:
+        google.userinfo.pop("hd")
+    else:
+        google.userinfo["hd"] = hosted_domain
+
+    _binding, state = await _start(oauth_client)
+    location = await _callback(oauth_client, state)
+    assert location.endswith("/entrar?erro=dominio_nao_autorizado")
+
+    async with db_session_factory() as session:
+        created = (
+            await session.execute(select(User).where(User.email == TEAM_EMAIL))
+        ).scalar_one_or_none()
+    assert created is None
+
+
+async def test_google_hd_comparison_ignores_case(
+    oauth_client: AsyncClient,
+    google: _GoogleStub,
+) -> None:
+    google.userinfo["hd"] = "IMPATECH.edu.br"
+    binding_value, state = await _start(oauth_client)
+    location = await _callback(oauth_client, state)
+    ok = await _exchange(oauth_client, location, cookie=binding_value)
+    assert ok.headers["location"] == "http://localhost:5000/painel"
+
+
+async def test_create_oauth_state_requires_binding_hash() -> None:
+    settings = _oauth_settings()
+    _value, binding_hash = generate_oauth_browser_binding()
+    state = create_oauth_state(settings, browser_binding_hash=binding_hash)
+    assert verify_oauth_state(state, settings) == binding_hash
+    with pytest.raises(TypeError):
+        create_oauth_state(settings)  # type: ignore[call-arg]

@@ -3,8 +3,12 @@ import hmac
 import re
 import secrets
 import string
+import time
 import zlib
+from collections import OrderedDict
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from threading import Lock
 from typing import Any
 from uuid import UUID
 
@@ -88,19 +92,52 @@ def hash_reset_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
-def create_oauth_state(settings: Settings) -> str:
+OAUTH_STATE_TTL_SECONDS = 10 * 60
+OAUTH_EXCHANGE_TICKET_TTL_SECONDS = 60
+
+
+def generate_oauth_browser_binding() -> tuple[str, str]:
+    """Valor aleatório do cookie que amarra o fluxo do Google ao navegador, e o hash dele.
+
+    O valor bruto vai só para o cookie `HttpOnly`; o `state` e o ticket de troca levam
+    apenas o hash, para que quem vê a URL (logs, histórico) não consiga reconstruir o
+    cookie.
+    """
+    raw_value = secrets.token_urlsafe(32)
+    return raw_value, hash_oauth_browser_binding(raw_value)
+
+
+def hash_oauth_browser_binding(raw_value: str) -> str:
+    return hashlib.sha256(raw_value.encode("utf-8")).hexdigest()
+
+
+def oauth_browser_binding_matches(raw_cookie: str | None, expected_hash: str) -> bool:
+    """Confere, em tempo constante, se o cookie do navegador corresponde ao hash esperado."""
+    if not raw_cookie or not expected_hash:
+        return False
+    candidate = hash_oauth_browser_binding(raw_cookie)
+    return hmac.compare_digest(candidate.encode("ascii"), expected_hash.encode("ascii"))
+
+
+def create_oauth_state(settings: Settings, *, browser_binding_hash: str) -> str:
     now = datetime.now(UTC)
     payload: dict[str, Any] = {
         "nonce": secrets.token_urlsafe(16),
         "type": "oauth_state",
+        "bh": browser_binding_hash,
         "iss": "axioma-api",
         "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(minutes=10)).timestamp()),
+        "exp": int((now + timedelta(seconds=OAUTH_STATE_TTL_SECONDS)).timestamp()),
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
-def verify_oauth_state(state: str, settings: Settings) -> bool:
+def verify_oauth_state(state: str, settings: Settings) -> str | None:
+    """Valida o `state` e devolve o hash do vínculo com o navegador (ou `None`).
+
+    Um `state` sem vínculo (emitido antes desta versão) é recusado: quem estiver no meio
+    do login durante a implantação só precisa clicar no botão de novo.
+    """
     try:
         payload = jwt.decode(
             state,
@@ -109,24 +146,48 @@ def verify_oauth_state(state: str, settings: Settings) -> bool:
             issuer="axioma-api",
         )
     except jwt.PyJWTError:
-        return False
-    return payload.get("type") == "oauth_state"
+        return None
+    if payload.get("type") != "oauth_state":
+        return None
+    binding_hash = payload.get("bh")
+    if not isinstance(binding_hash, str) or not binding_hash:
+        return None
+    return binding_hash
 
 
-def create_oauth_exchange_ticket(user_id: UUID, settings: Settings) -> str:
-    """Emite ticket assinado de curta duração (60s) para gravar o cookie no domínio do site."""
+@dataclass(frozen=True, slots=True)
+class OAuthExchangeTicket:
+    user_id: UUID
+    jti: str
+    browser_binding_hash: str
+    expires_at: int
+
+
+def create_oauth_exchange_ticket(
+    user_id: UUID,
+    settings: Settings,
+    *,
+    browser_binding_hash: str,
+) -> str:
+    """Emite ticket assinado de curta duração (60s) para gravar o cookie no domínio do site.
+
+    O ticket carrega um `jti` (aceito uma única vez) e o hash do vínculo com o navegador
+    que iniciou o login: só esse navegador consegue trocá-lo por uma sessão.
+    """
     now = datetime.now(UTC)
     payload: dict[str, Any] = {
         "sub": str(user_id),
         "type": "oauth_exchange",
+        "jti": secrets.token_urlsafe(16),
+        "bh": browser_binding_hash,
         "iss": "axioma-api",
         "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(seconds=60)).timestamp()),
+        "exp": int((now + timedelta(seconds=OAUTH_EXCHANGE_TICKET_TTL_SECONDS)).timestamp()),
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
-def decode_oauth_exchange_ticket(ticket: str, settings: Settings) -> UUID | None:
+def decode_oauth_exchange_ticket(ticket: str, settings: Settings) -> OAuthExchangeTicket | None:
     try:
         payload = jwt.decode(
             ticket,
@@ -138,10 +199,63 @@ def decode_oauth_exchange_ticket(ticket: str, settings: Settings) -> UUID | None
         return None
     if payload.get("type") != "oauth_exchange" or not payload.get("sub"):
         return None
+    jti = payload.get("jti")
+    binding_hash = payload.get("bh")
+    expires_at = payload.get("exp")
+    if (
+        not isinstance(jti, str)
+        or not jti
+        or not isinstance(binding_hash, str)
+        or not binding_hash
+        or not isinstance(expires_at, int)
+    ):
+        return None
     try:
-        return UUID(str(payload["sub"]))
+        user_id = UUID(str(payload["sub"]))
     except ValueError:
         return None
+    return OAuthExchangeTicket(
+        user_id=user_id,
+        jti=jti,
+        browser_binding_hash=binding_hash,
+        expires_at=expires_at,
+    )
+
+
+class UsedTicketRegistry:
+    """Guarda os `jti` já usados até expirarem, para aceitar cada ticket uma só vez.
+
+    Vive na memória do processo, como o limitador de taxa (`app/core/rate_limit.py`):
+    basta enquanto a API roda em um único processo (hoje, uma instância no Render, sem
+    `--workers`). Com mais processos, troque por uma tabela mantendo a interface. Um
+    reinício esquece os `jti`, mas os tickets vivem só 60 segundos.
+    """
+
+    def __init__(self, *, max_entries: int = 50_000) -> None:
+        self._used: OrderedDict[str, float] = OrderedDict()
+        self._max_entries = max_entries
+        self._lock = Lock()
+
+    def consume(self, jti: str, *, expires_at: float, now: float | None = None) -> bool:
+        """Marca o `jti` como usado. Devolve `False` se ele já tinha sido usado."""
+        current = time.time() if now is None else now
+        with self._lock:
+            expired = [key for key, exp in self._used.items() if exp <= current]
+            for key in expired:
+                del self._used[key]
+            if jti in self._used:
+                return False
+            self._used[jti] = expires_at
+            while len(self._used) > self._max_entries:
+                self._used.popitem(last=False)
+            return True
+
+    def reset(self) -> None:
+        with self._lock:
+            self._used.clear()
+
+
+used_oauth_tickets = UsedTicketRegistry()
 
 
 API_KEY_PREFIX = "axm_"
