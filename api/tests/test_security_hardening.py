@@ -1076,3 +1076,26 @@ def test_sliding_window_limiter() -> None:
     assert limiter.peek("a", limit=3, window_seconds=10, now=11.0).count == 0
     limiter.reset("c")
     assert limiter.hit("c", limit=1, window_seconds=10, now=11.0).allowed
+
+
+def test_reset_all_limiters_covers_every_limiter() -> None:
+    """Revisão externa: os limitadores das rotas ficam em rate_limit e zeram juntos."""
+    from app.api.v1 import exams, selection
+    from app.core import rate_limit
+    from app.services import attendance
+
+    route_limiters = (
+        rate_limit.register_limiter,
+        rate_limit.exam_start_limiter,
+        rate_limit.application_create_limiter,
+        rate_limit.qr_checkin_failure_limiter,
+    )
+    # As rotas usam as mesmas instâncias registradas em rate_limit.
+    assert exams.exam_start_limiter is rate_limit.exam_start_limiter
+    assert selection.application_create_limiter is rate_limit.application_create_limiter
+    assert attendance.qr_checkin_failure_limiter is rate_limit.qr_checkin_failure_limiter
+    for limiter in route_limiters:
+        assert limiter.hit("chave", limit=1, window_seconds=60, now=0.0).count == 1
+    rate_limit.reset_all_limiters()
+    for limiter in route_limiters:
+        assert limiter.peek("chave", limit=1, window_seconds=60, now=0.0).count == 0

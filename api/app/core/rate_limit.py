@@ -137,6 +137,12 @@ api_key_limiter = SlidingWindowLimiter()
 login_failure_limiter = SlidingWindowLimiter()
 password_reset_limiter = SlidingWindowLimiter()
 anomaly_throttle = SlidingWindowLimiter()
+# O cadastro tem instância própria: uma rajada de cadastros com e-mails inéditos não
+# pode expulsar da memória (LRU) os bloqueios de login guardados em login_failure_limiter.
+register_limiter = SlidingWindowLimiter()
+exam_start_limiter = SlidingWindowLimiter()
+application_create_limiter = SlidingWindowLimiter()
+qr_checkin_failure_limiter = SlidingWindowLimiter()
 
 
 def reset_all_limiters() -> None:
@@ -146,5 +152,9 @@ def reset_all_limiters() -> None:
         login_failure_limiter,
         password_reset_limiter,
         anomaly_throttle,
+        register_limiter,
+        exam_start_limiter,
+        application_create_limiter,
+        qr_checkin_failure_limiter,
     ):
         limiter.reset()

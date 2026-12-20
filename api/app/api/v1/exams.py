@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import CurrentUser, DbSession
-from app.core.rate_limit import SlidingWindowLimiter
+from app.core.rate_limit import exam_start_limiter
 from app.models.base import utc_now
 from app.models.edition import Edition
 from app.models.selection import (
@@ -41,7 +41,6 @@ router = APIRouter(prefix="/exams", tags=["prova on-line"])
 # proxy confiável configurado, a API vê o IP do proxy do Render para todo mundo.
 EXAM_START_LIMIT = 20
 EXAM_START_WINDOW_SECONDS = 10 * 60
-exam_start_limiter = SlidingWindowLimiter()
 
 # Só quem está com a inscrição em andamento ("inscrito") começa a prova ou salva
 # resposta; desistentes e desclassificados, não.
