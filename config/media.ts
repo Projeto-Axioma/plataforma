@@ -6,7 +6,7 @@ export const MEDIA_SLOTS: MediaSlot[] = [
     slotCode: "HERO_01",
     title: "Aula de Probabilidade no campus do IMPA Tech",
     caption:
-      "Encontros presenciais aos sábados conectam jovens, do 9º ao 3º ano do ensino médio, à matemática superior.",
+      "Encontros presenciais aos sábados conectam jovens, do 8º ano do fundamental ao 3º ano do médio, à matemática superior.",
     alt: "Professor apresentando conceitos de probabilidade no quadro durante aula presencial do Projeto Axioma no IMPA Tech.",
     src: "/images/galeria/hero-aula-presencial.jpg",
     targetPath: "public/images/galeria/hero-aula-presencial.jpg",

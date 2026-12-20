@@ -11,7 +11,7 @@ const ITEMS = [
   },
   {
     title: "No IMPA Tech",
-    description: `Atividades presenciais no Porto Maravalley (${EDITION_CONFIG.location.street}), integrando estudantes, do 9º ao 3º ano do ensino médio, ao ambiente universitário no Rio de Janeiro.`,
+    description: `Atividades presenciais no Porto Maravalley (${EDITION_CONFIG.location.street}), integrando estudantes, do 8º ano do fundamental ao 3º ano do médio, ao ambiente universitário no Rio de Janeiro.`,
     fundo: "text-computacao",
     numero: "text-text",
   },

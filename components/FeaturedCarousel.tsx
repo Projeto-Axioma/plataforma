@@ -36,7 +36,7 @@ const SLIDES: CarouselSlide[] = [
     eyebrow: "Vivência presencial",
     title: "Sábados de matemática no Porto Maravalley",
     description:
-      "Aulas expositivas e resolução de problemas em grupo conduzem estudantes, do 9º ao 3º ano do ensino médio, ao rigor e à criatividade da matemática superior.",
+      "Aulas expositivas e resolução de problemas em grupo conduzem estudantes, do 8º ano do fundamental ao 3º ano do médio, ao rigor e à criatividade da matemática superior.",
     mediaSlot: MEDIA_SLOTS_BY_ID["carousel-1"],
     ctaLabel: "Conhecer o projeto",
     ctaHref: "/sobre",

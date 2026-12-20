@@ -64,7 +64,7 @@ export default function Hero({
             </p>
 
             <h1 className="mt-5 max-w-[13ch] font-display text-[2.75rem] font-semibold leading-[1.04] tracking-tight text-text sm:text-6xl lg:text-[4.25rem]">
-              Matemática universitária para estudantes do 9º ao 3º ano do ensino médio
+              Matemática universitária para estudantes do 8º ano do fundamental ao 3º ano do médio
             </h1>
 
             <p className="mt-7 max-w-xl text-lg leading-relaxed text-text sm:text-xl sm:leading-relaxed">
