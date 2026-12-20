@@ -41,6 +41,9 @@ def _oauth_settings(**overrides: Any) -> Settings:
         "google_oauth_client_id": "client-id",
         "google_oauth_client_secret": "client-secret",
         "adm_emails": TEAM_EMAIL,
+        # Fora de development a T-13 exige OWNER_EMAILS; um endereço à parte
+        # evita mudar o papel de TEAM_EMAIL nos fluxos testados.
+        "owner_emails": "dono@impatech.edu.br",
         "frontend_url": "http://localhost:5000",
     }
     values.update(overrides)
