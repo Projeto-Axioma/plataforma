@@ -172,7 +172,7 @@ class ApplicationCreateRequest(StrictSchema):
                 )
             if self.first_choice_course_id == self.second_choice_course_id:
                 raise ValueError(
-                    "A 1ª e a 2ª opção do curso extensivo devem ser diferentes."
+                    "A 1ª e a 2ª opção do curso longo devem ser diferentes."
                 )
 
         return self

@@ -28,12 +28,14 @@ SECTION_ORDER: dict[TeamSection, int] = {
 # Opções do formulário -> rótulo neutro mostrado no site.
 ROLE_LABELS: dict[str, str] = {
     "professor(a) de minicurso": "Minicursos",
-    "professor(a) de curso extensivo": "Curso extensivo",
+    "professor(a) de curso extensivo": "Curso longo",
+    # Nome antigo, ainda gravado em perfis importados antes da troca de termo.
+    "curso extensivo": "Curso longo",
     "monitor(a)": "Monitoria",
     "organizacao ou coordenacao discente": "Organização",
     "fundador(a)": "Fundação do projeto",
 }
-TEACHING_LABELS = {"Minicursos", "Curso extensivo"}
+TEACHING_LABELS = {"Minicursos", "Curso longo"}
 FOUNDER_LABEL = "Fundação do projeto"
 
 MAX_NAME = 120
@@ -130,7 +132,13 @@ def normalize_url(value: str | None) -> str | None:
     return text
 
 
+def public_headline(headline: str) -> str:
+    """Troca o nome antigo ("Curso extensivo") pelo atual nos títulos já gravados."""
+    return re.sub(r"\b[Cc]urso extensivo\b", "Curso longo", headline or "")
+
+
 def suggest_section(still_in_team: bool, roles: list[str]) -> TeamSection:
+    roles = normalize_roles(roles)
     if not still_in_team:
         return TeamSection.EX_MEMBROS
     if any(role in TEACHING_LABELS for role in roles):
