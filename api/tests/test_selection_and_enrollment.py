@@ -530,8 +530,13 @@ async def test_enrollment_uploads_security_review_and_publico_to_aluno_promotion
     anon_dl = await client.get(f"/api/v1/enrollments/documents/{doc1['id']}/download")
     assert anon_dl.status_code == 401
 
-    # MEMBRO revisa documentos: marca pendência no termo, aprova os outros
+    # MEMBRO não baixa documento de matrícula (só ADM, R3)
     await _dev_login(client, UserRole.MEMBRO)
+    member_dl = await client.get(f"/api/v1/enrollments/documents/{doc1['id']}/download")
+    assert member_dl.status_code == 403
+
+    # ADM revisa documentos: marca pendência no termo, aprova os outros
+    await _dev_login(client, UserRole.ADM)
     dl_ok = await client.get(f"/api/v1/enrollments/documents/{doc1['id']}/download")
     assert dl_ok.status_code == 200
     assert dl_ok.headers["x-content-type-options"] == "nosniff"
@@ -587,8 +592,8 @@ async def test_enrollment_uploads_security_review_and_publico_to_aluno_promotion
     )
     assert len(stored_after_reupload) == 3
 
-    # MEMBRO aprova doc3 e confirma matrícula -> perfil PUBLICO vira ALUNO!
-    await _dev_login(client, UserRole.MEMBRO)
+    # ADM aprova doc3 e confirma matrícula -> perfil PUBLICO vira ALUNO!
+    await _dev_login(client, UserRole.ADM)
     assert (
         await client.patch(
             f"/api/v1/admin/enrollments/documents/{reupload.json()['id']}",
@@ -623,6 +628,10 @@ async def test_rbac_selection_and_enrollment_routes(client: AsyncClient) -> None
 
     await _dev_login(client, UserRole.ALUNO)
     assert (await client.get("/api/v1/admin/selection/applications")).status_code == 403
+    assert (await client.get("/api/v1/admin/enrollments")).status_code == 403
+
+    # MEMBRO não vê a fila de matrícula (dados pessoais e documentos: só ADM)
+    await _dev_login(client, UserRole.MEMBRO)
     assert (await client.get("/api/v1/admin/enrollments")).status_code == 403
 
     # SUPERVISOR pode ler inscrições, mas não altera questões/classificação/matrícula

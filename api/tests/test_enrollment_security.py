@@ -682,7 +682,7 @@ async def test_approved_document_and_confirmed_enrollment_block_replacement(
     assert swap.status_code == 200
     assert len(_stored_files(test_settings)) == 3
 
-    await _dev_login(client, UserRole.MEMBRO)
+    await _dev_login(client, UserRole.ADM)
     identity_id = docs["identidade"]["id"]
     assert (await _review(client, identity_id, "aprovado")).status_code == 200
 
@@ -695,7 +695,7 @@ async def test_approved_document_and_confirmed_enrollment_block_replacement(
     assert {f.name: f.read_bytes() for f in _stored_files(test_settings)} == files_before
 
     # A equipe reabre a análise (pede correção): agora o candidato pode reenviar.
-    await _dev_login(client, UserRole.MEMBRO)
+    await _dev_login(client, UserRole.ADM)
     reopen = await _review(client, identity_id, "pendencia_correcao", "Foto desfocada.")
     assert reopen.status_code == 200
     await _login(client, "reenvio@exemplo.org")
@@ -704,7 +704,7 @@ async def test_approved_document_and_confirmed_enrollment_block_replacement(
     assert again.json()["review_status"] == "pendente"
 
     # Aprova tudo e confirma a matrícula.
-    await _dev_login(client, UserRole.MEMBRO)
+    await _dev_login(client, UserRole.ADM)
     for doc_type in DOC_TYPES:
         current = await client.get("/api/v1/admin/enrollments")
         assert current.status_code == 200
@@ -806,7 +806,7 @@ async def test_document_download_is_audited_with_identifiers_only(
     url = f"/api/v1/enrollments/documents/{doc_id}/download"
 
     assert (await client.get(url)).status_code == 200  # o próprio candidato
-    await _dev_login(client, UserRole.MEMBRO)
+    await _dev_login(client, UserRole.ADM)
     assert (await client.get(url)).status_code == 200
     reviewer_id = (await client.get("/api/v1/auth/me")).json()["user"]["id"]
 
@@ -833,67 +833,53 @@ async def test_document_download_is_audited_with_identifiers_only(
     assert by_reviewer.metadata_json["as_owner"] is False
 
     # Acesso negado e arquivo ausente não geram registro de download.
-    await _dev_login(client, UserRole.ALUNO)
-    assert (await client.get(url)).status_code == 403
+    for denied in (UserRole.ALUNO, UserRole.MEMBRO, UserRole.SUPERVISOR):
+        await _dev_login(client, denied)
+        assert (await client.get(url)).status_code == 403, denied
     for stored in _stored_files(test_settings):
         stored.unlink()
-    await _dev_login(client, UserRole.MEMBRO)
+    await _dev_login(client, UserRole.ADM)
     assert (await client.get(url)).status_code == 404
     assert len(await _audit_rows(db_session, "enrollment.document_downloaded")) == 2
 
 
+# R3: dados pessoais e documentos da matrícula só para ADM
 # ----------------------------------------------------------------------------
-# AUZ-01: visão reduzida e paginação
-# ----------------------------------------------------------------------------
-
-REVIEWER_APPLICATION_KEYS = {
-    "id",
-    "user_name",
-    "user_role",
-    "assigned_course_name",
-    "status",
-    "approved_docs_count",
-    "total_docs_count",
-}
 
 
-async def test_member_sees_reduced_queue_and_admin_sees_everything(
+async def test_only_admin_sees_the_enrollment_queue_and_personal_data(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
     application_id = await _convocar(
         client, "reduzida@exemplo.org", "Candidata Reduzida", minor=True
     )
     await _login(client, "reduzida@exemplo.org")
-    assert (await _upload(client, "identidade", SIMPLE_PDF)).status_code == 200
+    sent = await _upload(client, "identidade", SIMPLE_PDF)
+    assert sent.status_code == 200
+    doc_id = sent.json()["id"]
 
-    await _dev_login(client, UserRole.MEMBRO)
-    member_view = await client.get("/api/v1/admin/enrollments")
-    assert member_view.status_code == 200
-    body = member_view.json()
-    assert set(body) == {"total", "limit", "offset", "items"}
-    assert body["total"] == len(body["items"]) and body["offset"] == 0
-    item = _queue_item(body, "Candidata Reduzida")
-    assert all(set(i["application"]) == REVIEWER_APPLICATION_KEYS for i in body["items"])
-    assert set(item) == {"application", "documents", "ready_to_confirm"}
-    assert set(item["application"]) == REVIEWER_APPLICATION_KEYS
-    assert item["application"]["user_name"] == "Candidata Reduzida"
-    assert item["application"]["assigned_course_name"] == "Minicursos de Matemática"
-    assert item["application"]["approved_docs_count"] == 0
-    assert item["application"]["total_docs_count"] == 1
-    assert [d["doc_type"] for d in item["documents"]] == ["identidade"]
-    raw = member_view.text
-    for private in (
-        "reduzida@exemplo.org",
-        "2012-03-15",
-        "Responsável Reservado",
-        "responsavel.reservado",
-        "Colégio Exemplo Reservado",
-        "NOTA INTERNA",
-        "exam_score",
-        "ranking_position",
-    ):
-        assert private not in raw, private
+    # MEMBRO e SUPERVISOR: nada da fila, nenhuma revisão, nenhuma confirmação, nenhum
+    # download. A resposta de erro não carrega dado pessoal.
+    for team_role in (UserRole.MEMBRO, UserRole.SUPERVISOR):
+        await _dev_login(client, team_role)
+        blocked = [
+            await client.get("/api/v1/admin/enrollments"),
+            await client.get(f"/api/v1/enrollments/documents/{doc_id}/download"),
+            await _review(client, doc_id, "aprovado"),
+            await client.post(f"/api/v1/admin/enrollments/{application_id}/confirm"),
+        ]
+        assert [r.status_code for r in blocked] == [403, 403, 403, 403], team_role
+        for response in blocked:
+            for private in ("reduzida@exemplo.org", "2012-03-15", "Candidata Reduzida"):
+                assert private not in response.text, private
 
+    # Nada foi alterado pelas tentativas negadas.
+    assert await _audit_rows(db_session, "enrollment.listed") == []
+    assert await _audit_rows(db_session, "enrollment.document_downloaded") == []
+    assert await _audit_rows(db_session, "enrollment.document_reviewed") == []
+    assert await _audit_rows(db_session, "enrollment.confirmed") == []
+
+    # ADM: fila completa.
     await _dev_login(client, UserRole.ADM)
     admin_view = await client.get("/api/v1/admin/enrollments")
     assert admin_view.status_code == 200
@@ -906,32 +892,50 @@ async def test_member_sees_reduced_queue_and_admin_sees_everything(
     assert full["school_name"] == "Colégio Exemplo Reservado"
     assert full["admin_notes"].startswith("NOTA INTERNA")
 
-    # A listagem fica registrada, com o nível de detalhe e sem dados pessoais.
+    # A listagem fica registrada, sem dados pessoais.
     rows = await _audit_rows(db_session, "enrollment.listed")
-    assert [r.metadata_json["view"] for r in rows] == ["reduced", "full"]
+    assert [r.metadata_json["view"] for r in rows] == ["full"]
     for row in rows:
         assert set(row.metadata_json) == {"view", "total", "returned", "limit", "offset"}
         assert row.metadata_json["total"] == row.metadata_json["returned"] >= 1
         assert "Reduzida" not in json.dumps(row.metadata_json)
 
-    # A confirmação devolve o mesmo nível de detalhe do perfil que a pediu.
-    queue = (await client.get("/api/v1/admin/enrollments")).json()
+    # ADM revisa e confirma.
+    queue = admin_view.json()
     for doc in _queue_item(queue, "Candidata Reduzida")["documents"]:
         assert (await _review(client, doc["id"], "aprovado")).status_code == 200
     await _login(client, "reduzida@exemplo.org")
     for doc_type in DOC_TYPES[1:]:
         assert (await _upload(client, doc_type, SIMPLE_PDF + doc_type.encode())).status_code == 200
-    await _dev_login(client, UserRole.MEMBRO)
+    await _dev_login(client, UserRole.ADM)
     queue = (await client.get("/api/v1/admin/enrollments")).json()
     for doc in _queue_item(queue, "Candidata Reduzida")["documents"]:
         assert (await _review(client, doc["id"], "aprovado")).status_code == 200
     confirmed = await client.post(f"/api/v1/admin/enrollments/{application_id}/confirm")
     assert confirmed.status_code == 200, confirmed.text
-    assert set(confirmed.json()["application"]) == REVIEWER_APPLICATION_KEYS
     assert confirmed.json()["application"]["status"] == "matriculado"
     assert confirmed.json()["application"]["user_role"] == "ALUNO"
-    assert "reduzida@exemplo.org" not in confirmed.text
-    assert "2012-03-15" not in confirmed.text
+
+
+async def test_candidate_only_reaches_own_documents(client: AsyncClient) -> None:
+    await _convocar(client, "dona@exemplo.org", "Candidata Dona")
+    await _convocar(client, "outra@exemplo.org", "Candidata Outra")
+
+    await _login(client, "dona@exemplo.org")
+    mine = await _upload(client, "identidade", SIMPLE_PDF + b"dona")
+    assert mine.status_code == 200
+    own_url = f"/api/v1/enrollments/documents/{mine.json()['id']}/download"
+    assert (await client.get(own_url)).status_code == 200
+    own_docs = (await client.get("/api/v1/enrollments/me")).json()["documents"]
+    assert [d["doc_type"] for d in own_docs] == ["identidade"]
+
+    # Outra candidata: não baixa o documento alheio, não vê a fila e não revisa.
+    await _login(client, "outra@exemplo.org")
+    assert (await client.get(own_url)).status_code == 403
+    assert (await client.get("/api/v1/admin/enrollments")).status_code == 403
+    assert (await _review(client, mine.json()["id"], "aprovado")).status_code == 403
+    others = (await client.get("/api/v1/enrollments/me")).json()["documents"]
+    assert others == []
 
 
 async def test_enrollment_queue_is_paginated(client: AsyncClient) -> None:
@@ -988,7 +992,7 @@ async def test_review_and_confirm_lock_application_before_documents(
     assert app_lock and doc_lock
     assert upload_sql.index(app_lock[0]) < upload_sql.index(doc_lock[0])
 
-    await _dev_login(client, UserRole.MEMBRO)
+    await _dev_login(client, UserRole.ADM)
     for doc_id in doc_ids:
         with capture_selects() as review_sql:
             reviewed = await client.patch(

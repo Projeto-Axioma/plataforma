@@ -24,7 +24,6 @@ from app.models.selection import (
     EnrollmentDocument,
 )
 from app.models.user import User, UserRole
-from app.schemas.common import StrictSchema
 from app.schemas.selection import (
     AdminEnrollmentItemResponse,
     AdminEnrollmentsListResponse,
@@ -50,9 +49,10 @@ from app.services.storage import (
 
 router = APIRouter(tags=["matrícula"])
 
-EnrollmentReviewers = Annotated[
-    User, Depends(require_roles(UserRole.ADM, UserRole.MEMBRO))
-]
+# Documentos de identidade e dados pessoais da fila de matrícula (inclusive de menores):
+# só a coordenação (ADM) vê, baixa e revisa. MEMBRO e SUPERVISOR recebem 403 (R3,
+# Regulamento 2027.1, seção 9). O próprio candidato continua acessando só o que é dele.
+EnrollmentReviewers = Annotated[User, Depends(require_roles(UserRole.ADM))]
 
 # O formulário de envio tem um campo de texto (`doc_type`) e um arquivo. Limites baixos
 # evitam que alguém mande centenas de partes para gastar memória e disco do servidor.
@@ -84,34 +84,6 @@ class PagedAdminEnrollmentsListResponse(AdminEnrollmentsListResponse):
 
     limit: int
     offset: int
-
-
-class ReviewerApplicationResponse(StrictSchema):
-    """O que um MEMBRO vê de cada candidato: nome, turma e andamento dos documentos.
-
-    Sem e-mail, data de nascimento, escola, dados do responsável, nota ou anotações.
-    """
-
-    id: UUID
-    user_name: str
-    user_role: UserRole
-    assigned_course_name: str | None
-    status: ApplicationStatus
-    approved_docs_count: int
-    total_docs_count: int
-
-
-class ReviewerEnrollmentItemResponse(StrictSchema):
-    application: ReviewerApplicationResponse
-    documents: list[EnrollmentDocumentResponse]
-    ready_to_confirm: bool
-
-
-class ReviewerEnrollmentsListResponse(StrictSchema):
-    total: int
-    limit: int
-    offset: int
-    items: list[ReviewerEnrollmentItemResponse]
 
 
 async def _enforce_upload_rate_limit(current_user: CurrentUser) -> User:
@@ -390,8 +362,8 @@ async def download_enrollment_document(
     document, application = row
 
     is_owner = application.user_id == current_user.id
-    is_reviewer = current_user.role in (UserRole.ADM, UserRole.MEMBRO)
-    if not is_owner and not is_reviewer:
+    is_coordinator = current_user.role == UserRole.ADM
+    if not is_owner and not is_coordinator:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Você não tem permissão para acessar este documento.",
@@ -447,44 +419,13 @@ def _admin_item(
     )
 
 
-def _reviewer_item(
-    application: Application,
-    user: User,
-    courses_by_id: dict[UUID, Course],
-    docs: list[EnrollmentDocument],
-) -> ReviewerEnrollmentItemResponse:
-    assigned_course = (
-        courses_by_id.get(application.assigned_course_id)
-        if application.assigned_course_id
-        else None
-    )
-    return ReviewerEnrollmentItemResponse(
-        application=ReviewerApplicationResponse(
-            id=application.id,
-            user_name=user.full_name,
-            user_role=user.role,
-            assigned_course_name=assigned_course.name if assigned_course else None,
-            status=application.status,
-            approved_docs_count=sum(
-                1 for doc in docs if doc.review_status == DocumentReviewStatus.APROVADO
-            ),
-            total_docs_count=len(docs),
-        ),
-        documents=[EnrollmentDocumentResponse.model_validate(d) for d in docs],
-        ready_to_confirm=_is_ready_to_confirm(docs),
-    )
-
-
-@router.get(
-    "/admin/enrollments",
-    response_model=PagedAdminEnrollmentsListResponse | ReviewerEnrollmentsListResponse,
-)
+@router.get("/admin/enrollments", response_model=PagedAdminEnrollmentsListResponse)
 async def list_admin_enrollments(
     db: DbSession,
     reviewer: EnrollmentReviewers,
     limit: Annotated[int, Query(ge=1, le=_QUEUE_MAX_LIMIT)] = _QUEUE_MAX_LIMIT,
     offset: Annotated[int, Query(ge=0)] = 0,
-) -> PagedAdminEnrollmentsListResponse | ReviewerEnrollmentsListResponse:
+) -> PagedAdminEnrollmentsListResponse:
     edition = await get_current_edition(db)
     in_queue = (
         Application.edition_id == edition.id,
@@ -517,15 +458,14 @@ async def list_admin_enrollments(
 
     courses_by_id = await get_courses_map(db, edition.id)
 
-    # A lista mostra dados de menores: quem olhou, quantos e com qual nível de detalhe.
-    is_admin = reviewer.role == UserRole.ADM
+    # A lista mostra dados de menores: quem olhou e quantos.
     await record_audit(
         db,
         actor_id=reviewer.id,
         action="enrollment.listed",
         target=str(edition.id),
         metadata={
-            "view": "full" if is_admin else "reduced",
+            "view": "full",
             "total": total,
             "returned": len(rows),
             "limit": limit,
@@ -534,22 +474,12 @@ async def list_admin_enrollments(
     )
     await db.commit()
 
-    if is_admin:
-        return PagedAdminEnrollmentsListResponse(
-            total=total,
-            limit=limit,
-            offset=offset,
-            items=[
-                _admin_item(app, user, courses_by_id, docs_by_app[app.id])
-                for app, user in rows
-            ],
-        )
-    return ReviewerEnrollmentsListResponse(
+    return PagedAdminEnrollmentsListResponse(
         total=total,
         limit=limit,
         offset=offset,
         items=[
-            _reviewer_item(app, user, courses_by_id, docs_by_app[app.id])
+            _admin_item(app, user, courses_by_id, docs_by_app[app.id])
             for app, user in rows
         ],
     )
@@ -615,13 +545,13 @@ async def review_enrollment_document(
 
 @router.post(
     "/admin/enrollments/{application_id}/confirm",
-    response_model=AdminEnrollmentItemResponse | ReviewerEnrollmentItemResponse,
+    response_model=AdminEnrollmentItemResponse,
 )
 async def confirm_enrollment(
     application_id: UUID,
     db: DbSession,
     reviewer: EnrollmentReviewers,
-) -> AdminEnrollmentItemResponse | ReviewerEnrollmentItemResponse:
+) -> AdminEnrollmentItemResponse:
     # Trava a inscrição: um envio de documento em andamento termina antes da conferência.
     res = await db.execute(
         select(Application, User)
@@ -687,6 +617,4 @@ async def confirm_enrollment(
     await db.refresh(target_user)
 
     courses_by_id = await get_courses_map(db, application.edition_id)
-    if reviewer.role == UserRole.ADM:
-        return _admin_item(application, target_user, courses_by_id, docs)
-    return _reviewer_item(application, target_user, courses_by_id, docs)
+    return _admin_item(application, target_user, courses_by_id, docs)

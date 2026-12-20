@@ -78,7 +78,7 @@ const ROLE_DESCRIPTION: Record<
   MEMBRO: {
     title: "Equipe e Docentes do Axioma",
     summary:
-      "Operação diária das matrículas, turmas, chamada rápida com QR, notas, tarefas, horas de extensão e chaves MCP.",
+      "Operação diária das turmas, chamada rápida com QR, notas, tarefas, horas de extensão e chaves MCP.",
     nextModules: [
       "Fase 3 ativa: quadro de tarefas, registro de horas de extensão e emissão de chaves pessoais para o servidor axioma-mcp.",
       "Bloco 2C ativo: chamada 1-toque + QR Code rotativo, notas por questão, sync com Sheets e alerta de 2 faltas.",
@@ -89,7 +89,6 @@ const ROLE_DESCRIPTION: Record<
       { label: "Tarefas e Horas", href: "/painel/tarefas" },
       { label: "Chaves de API / MCP", href: "/painel/chaves" },
       { label: "Gerir Turmas", href: "/painel/turmas" },
-      { label: "Revisar Matrículas", href: "/painel/matricula" },
     ],
   },
   ALUNO: {

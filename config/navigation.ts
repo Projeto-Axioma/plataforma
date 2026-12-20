@@ -43,7 +43,6 @@ export const ROLE_NAV_LINKS: Record<UserRole, NavItem[]> = {
     { label: "Materiais", href: "/painel/materiais" },
   ],
   MEMBRO: [
-    { label: "Matrículas", href: "/painel/matricula" },
     { label: "Turmas", href: "/painel/turmas" },
     { label: "Chamada", href: "/painel/chamada" },
     { label: "Notas", href: "/painel/notas" },
@@ -84,7 +83,7 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
     slug: "matricula",
     title: "Convocação e Matrícula",
     phaseLabel: "Bloco 2B · Ativo",
-    allowedRoles: ["PUBLICO", "ALUNO", "MEMBRO", "ADM"],
+    allowedRoles: ["PUBLICO", "ALUNO", "ADM"],
     summary:
       "Confirmação de vaga após aprovação, envio dos documentos exigidos e validação dos termos de autorização para ativação da conta de aluno.",
     plannedFeatures: [
