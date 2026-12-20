@@ -602,15 +602,15 @@ export default function TeamTasksAndHoursView({
             )}
           </div>
 
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="space-y-1">
+          <div className="flex max-w-full flex-wrap items-end gap-3">
+            <label className="max-w-full space-y-1">
               <span className="block text-sm font-medium text-alternative">
                 Ciclo / Edição
               </span>
               <select
                 value={selectedEditionId}
                 onChange={(event) => setSelectedEditionId(event.target.value)}
-                className="rounded-tr-[0.95rem] border-2 border-white/30 bg-surface px-3 py-2 text-sm font-semibold text-text focus:border-secondary"
+                className="max-w-full rounded-tr-[0.95rem] border-2 border-white/30 bg-surface px-3 py-2 text-sm font-semibold text-text focus:border-secondary"
               >
                 {editions.map((ed) => (
                   <option key={ed.id} value={ed.id}>
@@ -1253,8 +1253,13 @@ export default function TeamTasksAndHoursView({
               </p>
             ) : (
               <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left text-sm">
+                <div
+                  className="overflow-x-auto"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Tabela de horas de extensão por integrante"
+                >
+                  <table className="tabela-cartoes w-full border-collapse text-left text-sm">
                     <thead>
                       <tr className="border-b border-secondary/15 text-sm font-semibold text-secondary">
                         <th className="py-2 pr-4">Integrante</th>
@@ -1266,19 +1271,25 @@ export default function TeamTasksAndHoursView({
                     <tbody className="divide-y divide-secondary/10">
                       {summary.by_member.map((item) => (
                         <tr key={item.member_id}>
-                          <td className="py-2.5 pr-4">
+                          <td data-rotulo="Integrante" className="py-2.5 pr-4">
                             <p className="font-semibold text-text">
                               {item.full_name}
                             </p>
                             <p className="text-sm text-text/70">{item.email}</p>
                           </td>
-                          <td className="py-2.5 pr-4 text-text/80">
+                          <td
+                            data-rotulo="Registros"
+                            className="py-2.5 pr-4 text-text/80"
+                          >
                             {item.entries_count}
                           </td>
-                          <td className="py-2.5 pr-4 font-semibold text-secondary">
+                          <td
+                            data-rotulo="Total"
+                            className="py-2.5 pr-4 font-semibold text-secondary"
+                          >
                             {formatHours(item.total_hours)}
                           </td>
-                          <td className="py-2.5">
+                          <td data-rotulo="Status" className="py-2.5">
                             {item.is_active ? (
                               <span className="rounded-tr-[0.65rem] bg-computacao/15 px-2.5 py-0.5 text-sm font-semibold text-secondary">
                                 Ativo

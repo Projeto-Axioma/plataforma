@@ -65,7 +65,7 @@ export function CabecalhoPainel({
             </p>
           ) : null}
         </div>
-        {direita ? <div className="shrink-0">{direita}</div> : null}
+        {direita ? <div className="max-w-full shrink-0">{direita}</div> : null}
       </div>
     </header>
   );

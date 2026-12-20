@@ -200,7 +200,7 @@ export function AttendanceEvolutionPanelView({
         </div>
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="rounded-tr-[1.5rem] border border-secondary/15 bg-surface p-5">
           <div className="mb-4 flex items-center justify-between gap-2">
             <h3 className="font-display text-base font-semibold text-text">

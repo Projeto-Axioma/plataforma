@@ -136,14 +136,27 @@ export default function PortalShell() {
     setLoading(true);
     setErrorMessage(null);
     try {
+      // As edições não dependem do perfil e saem junto com a sessão. A lista de
+      // contas é rota de administração: só é pedida depois de a sessão dizer
+      // que é ADM, e já em paralelo com as edições que ainda estiverem a
+      // caminho. Os `.catch` vazios só evitam "unhandled rejection" se outra
+      // chamada falhar antes; cada erro continua sendo tratado no seu `await`,
+      // na mesma ordem de antes (sessão, edições, contas).
+      const editionsRequest = listEditions();
+      editionsRequest.catch(() => undefined);
+
       const session = await getCurrentSession();
       setUser(session.user);
 
-      const editionList = await listEditions();
+      const usersRequest =
+        session.user.role === "ADM" ? listAdminUsers() : null;
+      usersRequest?.catch(() => undefined);
+
+      const editionList = await editionsRequest;
       setEditions(editionList);
 
-      if (session.user.role === "ADM") {
-        const usersResp = await listAdminUsers();
+      if (usersRequest) {
+        const usersResp = await usersRequest;
         setAdminUsers(usersResp.items);
       }
     } catch (error) {
@@ -364,8 +377,13 @@ export default function PortalShell() {
             </span>
           </div>
 
-          <div className="mt-6 overflow-x-auto">
-            <table className="tabela-painel min-w-[640px]">
+          <div
+            className="mt-6 overflow-x-auto"
+            tabIndex={0}
+            role="region"
+            aria-label="Tabela de contas da plataforma"
+          >
+            <table className="tabela-painel tabela-cartoes sm:min-w-[640px]">
               <thead>
                 <tr>
                   <th>Nome</th>
@@ -382,7 +400,7 @@ export default function PortalShell() {
                   const isBusy = savingUserId === account.id;
                   return (
                     <tr key={account.id}>
-                      <td className="py-3.5 pr-4 font-medium text-text">
+                      <td data-rotulo="Nome" className="py-3.5 pr-4 font-medium text-text">
                         {account.full_name}
                         {isProtectedOwner && (
                           <span className="etiqueta ml-2 border-dados/50 bg-dados/15 text-secondary">
@@ -395,8 +413,8 @@ export default function PortalShell() {
                           </span>
                         )}
                       </td>
-                      <td className="py-3.5 pr-4 text-text">{account.email}</td>
-                      <td className="py-3.5 pr-4">
+                      <td data-rotulo="E-mail" className="py-3.5 pr-4 text-text">{account.email}</td>
+                      <td data-rotulo="Perfil" className="py-3.5 pr-4">
                         <select
                           aria-label={`Perfil de ${account.full_name}`}
                           disabled={isSelf || isProtectedOwner || isBusy}
@@ -416,7 +434,7 @@ export default function PortalShell() {
                           ))}
                         </select>
                       </td>
-                      <td className="py-3.5 pr-4">
+                      <td data-rotulo="Situação" className="py-3.5 pr-4">
                         <span
                           className={`etiqueta ${
                             account.is_active
@@ -427,7 +445,10 @@ export default function PortalShell() {
                           {account.is_active ? "Ativa" : "Desativada"}
                         </span>
                       </td>
-                      <td className="py-3.5 text-right">
+                      <td
+                        data-rotulo="Ação"
+                        className="tabela-cartoes-acoes py-3.5 text-right"
+                      >
                         {isSelf ? (
                           <span className="text-secondary/80">Conta atual</span>
                         ) : isProtectedOwner ? (

@@ -529,8 +529,13 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
+        <div
+          className="overflow-x-auto"
+          tabIndex={0}
+          role="region"
+          aria-label="Tabela de chaves de API"
+        >
+          <table className="tabela-cartoes w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-secondary/15 bg-surface/70 text-sm font-semibold text-secondary">
                 <th className="px-4 py-3">Rótulo</th>
@@ -562,36 +567,45 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                 return (
                   <Fragment key={item.id}>
                   <tr className="hover:bg-surface/40">
-                    <td className="px-4 py-3">
+                    <td data-rotulo="Rótulo" className="px-4 py-3">
                       <p className="font-medium text-text">{item.name}</p>
                       <p className="text-sm text-secondary">
                         Criada em {formatDateTimeBr(item.created_at)}
                       </p>
                     </td>
                     {showAllUsers ? (
-                      <td className="px-4 py-3 text-sm">
+                      <td data-rotulo="Responsável" className="px-4 py-3 text-sm">
                         <p className="font-medium text-text">{item.owner_name}</p>
                         <p className="text-sm text-secondary">
                           {item.owner_email} · {ROLE_LABELS[item.owner_role]}
                         </p>
                       </td>
                     ) : null}
-                    <td className="whitespace-nowrap px-4 py-3 font-mono text-sm text-text">
+                    <td
+                      data-rotulo="Prefixo"
+                      className="whitespace-nowrap px-4 py-3 font-mono text-sm text-text"
+                    >
                       {item.key_prefix}…
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-sm text-secondary">
+                    <td
+                      data-rotulo="Escopo"
+                      className="whitespace-nowrap px-4 py-3 text-sm text-secondary"
+                    >
                       {item.scope === "read_write"
                         ? "Leitura e escrita"
                         : "Somente leitura"}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
+                    <td data-rotulo="Status" className="whitespace-nowrap px-4 py-3">
                       <span
                         className={`rounded-tl-[0.6rem] border px-2.5 py-0.5 text-sm font-medium ${statusInfo.toneClass}`}
                       >
                         {statusInfo.label}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-sm tabular-nums text-secondary">
+                    <td
+                      data-rotulo="Último uso / Validade"
+                      className="px-4 py-3 text-sm tabular-nums text-secondary"
+                    >
                       <p>Uso: {formatDateTimeBr(item.last_used_at)}</p>
                       <p>
                         Expira:{" "}
@@ -630,7 +644,10 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                         {isExpanded ? "Ocultar detalhes" : "Ver detalhes"}
                       </button>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <td
+                      data-rotulo="Ação"
+                      className="tabela-cartoes-acoes whitespace-nowrap px-4 py-3 text-right"
+                    >
                       {!item.is_revoked ? (
                         <button
                           type="button"

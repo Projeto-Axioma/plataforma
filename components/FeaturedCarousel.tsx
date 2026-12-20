@@ -2,14 +2,17 @@
 
 import {
   AnimatePresence,
+  LazyMotion,
   MotionConfig,
-  motion,
+  domAnimation,
   useReducedMotion,
 } from "framer-motion";
+import * as m from "framer-motion/m";
 import Link from "next/link";
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
@@ -109,6 +112,11 @@ const SLIDES: CarouselSlide[] = [
 ];
 
 const semAssinatura = () => () => {};
+
+function assinarVisibilidadeDaAba(avisar: () => void) {
+  document.addEventListener("visibilitychange", avisar);
+  return () => document.removeEventListener("visibilitychange", avisar);
+}
 
 /** Conteúdo de um slide; usado no slide visível e nas cópias que fixam a altura. */
 function conteudoDoSlide(slide: CarouselSlide) {
@@ -220,6 +228,28 @@ export default function FeaturedCarousel() {
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
 
+  // A troca automática só roda com a seção na tela e a aba à vista. Ao voltar,
+  // o efeito abaixo recria o intervalo e os 6,5 s contam do zero.
+  const secaoRef = useRef<HTMLElement>(null);
+  const [naTela, setNaTela] = useState(
+    () => typeof IntersectionObserver === "undefined",
+  );
+  const abaVisivel = useSyncExternalStore(
+    assinarVisibilidadeDaAba,
+    () => document.visibilityState === "visible",
+    () => true,
+  );
+
+  useEffect(() => {
+    const secao = secaoRef.current;
+    if (!secao || typeof IntersectionObserver === "undefined") return;
+    const observador = new IntersectionObserver(([entrada]) =>
+      setNaTela(entrada.isIntersecting),
+    );
+    observador.observe(secao);
+    return () => observador.disconnect();
+  }, []);
+
   const totalSlides = SLIDES.length;
 
   const goToPrevious = useCallback(() => {
@@ -231,7 +261,12 @@ export default function FeaturedCarousel() {
   }, [totalSlides]);
 
   const shouldAutoRotate =
-    !isPaused && !isHovered && !isFocused && !prefersReducedMotion;
+    !isPaused &&
+    !isHovered &&
+    !isFocused &&
+    !prefersReducedMotion &&
+    naTela &&
+    abaVisivel;
 
   useEffect(() => {
     if (!shouldAutoRotate) return;
@@ -257,6 +292,7 @@ export default function FeaturedCarousel() {
 
   return (
     <section
+      ref={secaoRef}
       id="destaques"
       aria-roledescription="carrossel"
       aria-label="Destaques do Projeto Axioma"
@@ -363,9 +399,11 @@ export default function FeaturedCarousel() {
               </div>
             ))}
             <div className="[grid-area:1/1]">
+              {/* Só o necessário do framer (animação e saída), carregado junto. */}
+              <LazyMotion features={domAnimation} strict>
               <MotionConfig reducedMotion="user">
                 <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
+                  <m.div
                     key={currentSlide.id}
                     initial={{ opacity: 0, x: 18 }}
                     animate={{
@@ -380,9 +418,10 @@ export default function FeaturedCarousel() {
                     }}
                   >
                     {conteudoDoSlide(currentSlide)}
-                  </motion.div>
+                  </m.div>
                 </AnimatePresence>
               </MotionConfig>
+              </LazyMotion>
             </div>
           </div>
 

@@ -322,8 +322,13 @@ export default function GradesStaffView() {
                 Ainda não há estudantes matriculados nesta turma.
               </p>
             ) : (
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+              <div
+                className="mt-4 overflow-x-auto"
+                tabIndex={0}
+                role="region"
+                aria-label="Tabela de notas por estudante"
+              >
+                <table className="tabela-cartoes w-full border-collapse text-left text-sm sm:min-w-[680px]">
                   <thead>
                     <tr className="border-b border-secondary/15 text-secondary/75">
                       <th className="py-2.5 pr-4">Estudante</th>
@@ -338,10 +343,16 @@ export default function GradesStaffView() {
                   <tbody className="divide-y divide-secondary/10">
                     {gradebook.students.map((row) => (
                       <tr key={row.student_user_id}>
-                        <td className="py-2.5 pr-4 font-semibold text-secondary">
+                        <td
+                          data-rotulo="Estudante"
+                          className="py-2.5 pr-4 font-semibold text-secondary"
+                        >
                           {row.full_name}
                         </td>
-                        <td className="py-2.5 pr-4 font-semibold tabular-nums text-secondary">
+                        <td
+                          data-rotulo="Média"
+                          className="py-2.5 pr-4 font-semibold tabular-nums text-secondary"
+                        >
                           {row.weighted_average !== null
                             ? row.weighted_average.toFixed(2)
                             : "—"}
@@ -349,7 +360,11 @@ export default function GradesStaffView() {
                         {gradebook.assessments.map((assess) => {
                           const g = row.grades[assess.id];
                           return (
-                            <td key={assess.id} className="py-2.5 pr-4 tabular-nums">
+                            <td
+                              key={assess.id}
+                              data-rotulo={assess.title}
+                              className="py-2.5 pr-4 tabular-nums"
+                            >
                               {g ? g.score.toFixed(1) : "—"}
                             </td>
                           );

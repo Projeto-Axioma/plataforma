@@ -3,7 +3,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ToggleEvent,
+} from "react";
 import {
   PUBLIC_NAV_LINKS,
   ROLE_LABELS,
@@ -17,15 +25,51 @@ import {
   type AuthUser,
 } from "@/lib/api";
 
+const semAssinatura = () => () => {};
+
+/** O navegador tem a API de popover (Baseline 2025)? Sem ela, vale o caminho antigo. */
+function navegadorTemPopover(): boolean {
+  return (
+    typeof HTMLElement !== "undefined" &&
+    Object.prototype.hasOwnProperty.call(HTMLElement.prototype, "popover")
+  );
+}
+
+function fecharPopover(elemento: HTMLElement | null) {
+  if (elemento?.matches(":popover-open")) elemento.hidePopover();
+}
+
+/*
+ * Os dois menus (o do celular e o da conta) são `popover="auto"` abertos pelo
+ * próprio botão (`popovertarget`). O navegador fecha ao tocar fora, com Esc e
+ * com o Voltar do Android, e devolve o foco ao botão. Na camada superior o
+ * popover não ocupa lugar na página, então:
+ *  - o menu do celular fica preso logo abaixo da barra, e um espaçador no
+ *    cabeçalho, com a altura dele, empurra o conteúdo como antes;
+ *  - o menu da conta é posicionado a partir do grupo de botões da conta.
+ * No servidor e em navegador sem popover vale o caminho antigo, com estado.
+ */
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
+  const usaPopover = useSyncExternalStore(
+    semAssinatura,
+    navegadorTemPopover,
+    () => false,
+  );
 
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  // Rota em que cada menu foi aberto: ao mudar de rota, o menu conta como fechado.
+  const [menuAbertoEm, setMenuAbertoEm] = useState<string | null>(null);
+  const [contaAbertaEm, setContaAbertaEm] = useState<string | null>(null);
   const [sessionUser, setSessionUser] = useState<AuthUser | null>(null);
+  const menuOpen = menuAbertoEm === pathname;
+  const accountMenuOpen = contaAbertaEm === pathname;
 
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const barraRef = useRef<HTMLDivElement>(null);
+  const menuPopoverRef = useRef<HTMLDivElement>(null);
+  const contaPopoverRef = useRef<HTMLDivElement>(null);
+  const espacadorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -49,13 +93,14 @@ export default function Navbar() {
     };
   }, [pathname]);
 
+  // Caminho sem popover: Esc fecha os dois, clique fora fecha o da conta.
   useEffect(() => {
-    if (!menuOpen && !accountMenuOpen) return;
+    if (usaPopover || (!menuOpen && !accountMenuOpen)) return;
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        setMenuOpen(false);
-        setAccountMenuOpen(false);
+        setMenuAbertoEm(null);
+        setContaAbertaEm(null);
       }
     }
 
@@ -64,7 +109,7 @@ export default function Navbar() {
         accountMenuRef.current &&
         !accountMenuRef.current.contains(event.target as Node)
       ) {
-        setAccountMenuOpen(false);
+        setContaAbertaEm(null);
       }
     }
 
@@ -74,11 +119,85 @@ export default function Navbar() {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [menuOpen, accountMenuOpen]);
+  }, [usaPopover, menuOpen, accountMenuOpen]);
+
+  // Ao mudar de rota (inclusive voltar/avançar), os popovers abertos fecham.
+  useLayoutEffect(() => {
+    fecharPopover(menuPopoverRef.current);
+    fecharPopover(contaPopoverRef.current);
+  }, [pathname]);
+
+  /** Coloca os popovers onde os menus ficavam: abaixo da barra e abaixo da conta. */
+  const posicionarMenus = useCallback(() => {
+    const barra = barraRef.current;
+    const menu = menuPopoverRef.current;
+    if (barra && menu) {
+      menu.style.top = `${barra.getBoundingClientRect().bottom}px`;
+    }
+    const conta = accountMenuRef.current;
+    const contaMenu = contaPopoverRef.current;
+    if (conta && contaMenu) {
+      const caixa = conta.getBoundingClientRect();
+      contaMenu.style.top = `${caixa.bottom}px`;
+      contaMenu.style.right = `${document.documentElement.clientWidth - caixa.right}px`;
+    }
+  }, []);
+
+  // Enquanto um menu está aberto, acompanha rolagem e mudança de tamanho.
+  useEffect(() => {
+    if (!usaPopover || (!menuOpen && !accountMenuOpen)) return;
+    let quadro = 0;
+    const agendar = () => {
+      cancelAnimationFrame(quadro);
+      quadro = requestAnimationFrame(posicionarMenus);
+    };
+    const observador = new ResizeObserver(posicionarMenus);
+    if (barraRef.current) observador.observe(barraRef.current);
+    if (accountMenuRef.current) observador.observe(accountMenuRef.current);
+    window.addEventListener("resize", agendar);
+    window.addEventListener("scroll", agendar, { passive: true });
+    return () => {
+      cancelAnimationFrame(quadro);
+      observador.disconnect();
+      window.removeEventListener("resize", agendar);
+      window.removeEventListener("scroll", agendar);
+    };
+  }, [usaPopover, menuOpen, accountMenuOpen, posicionarMenus]);
+
+  // O espaçador tem sempre a altura do menu do celular (zero quando fechado),
+  // ajustada antes da pintura para o conteúdo descer no mesmo quadro.
+  useEffect(() => {
+    if (!usaPopover) return;
+    const menu = menuPopoverRef.current;
+    const espacador = espacadorRef.current;
+    if (!menu || !espacador) return;
+    const observador = new ResizeObserver(() => {
+      espacador.style.height = `${menu.offsetHeight}px`;
+    });
+    observador.observe(menu);
+    return () => observador.disconnect();
+  }, [usaPopover]);
+
+  function aoAlternarMenu(event: ToggleEvent<HTMLDivElement>) {
+    if (event.newState === "open") posicionarMenus();
+    setMenuAbertoEm(event.newState === "open" ? pathname : null);
+  }
+
+  function aoAlternarConta(event: ToggleEvent<HTMLDivElement>) {
+    if (event.newState === "open") posicionarMenus();
+    setContaAbertaEm(event.newState === "open" ? pathname : null);
+  }
+
+  function fecharMenu() {
+    if (usaPopover) fecharPopover(menuPopoverRef.current);
+    setMenuAbertoEm(null);
+  }
 
   async function handleLogout() {
-    setAccountMenuOpen(false);
-    setMenuOpen(false);
+    fecharPopover(contaPopoverRef.current);
+    fecharPopover(menuPopoverRef.current);
+    setContaAbertaEm(null);
+    setMenuAbertoEm(null);
     await logoutSession().catch(() => undefined);
     setSessionUser(null);
     router.push("/entrar");
@@ -89,9 +208,89 @@ export default function Navbar() {
     ? ROLE_NAV_LINKS[sessionUser.role]
     : PUBLIC_NAV_LINKS;
 
+  const conteudoDaConta = sessionUser ? (
+    <>
+      <div className="border-b border-secondary/20 pb-3">
+        <p className="truncate font-display text-base font-semibold text-text">
+          {sessionUser.full_name}
+        </p>
+        <p className="truncate text-sm text-text/80">{sessionUser.email}</p>
+      </div>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={handleLogout}
+        className="mt-2 w-full px-1 py-2 text-left font-display text-base font-medium text-fisica underline-offset-4 hover:underline"
+      >
+        Sair da conta
+      </button>
+    </>
+  ) : null;
+
+  const menuDoCelular = (
+    <nav
+      id={menuOpen ? "menu-mobile" : undefined}
+      aria-label="Navegação mobile"
+      className="surgir border-t border-secondary/20 bg-surface px-4 py-4 sm:px-6 lg:px-12 lg:hidden"
+    >
+      <ul className="flex flex-col">
+        {activeLinks.map((item) => {
+          const isActive = pathname === item.href;
+          return (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                onClick={fecharMenu}
+                aria-current={isActive ? "page" : undefined}
+                className={`block px-1 py-3 font-display text-lg font-medium underline-offset-8 hover:text-secondary ${
+                  isActive
+                    ? "text-secondary underline decoration-2"
+                    : "text-text"
+                }`}
+              >
+                {item.label}
+              </Link>
+            </li>
+          );
+        })}
+        <li className="mt-3 border-t border-secondary/20 pt-4 sm:hidden">
+          {sessionUser ? (
+            <div className="space-y-2">
+              <Link
+                href="/painel"
+                onClick={fecharMenu}
+                className="botao botao-principal w-full"
+              >
+                {ROLE_LABELS[sessionUser.role]}
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="block w-full px-1 py-2 text-center font-display text-base font-medium text-fisica underline-offset-4 hover:underline"
+              >
+                Sair da conta
+              </button>
+            </div>
+          ) : (
+            <Link
+              href="/entrar"
+              onClick={fecharMenu}
+              className="botao botao-principal w-full"
+            >
+              Entrar
+            </Link>
+          )}
+        </li>
+      </ul>
+    </nav>
+  );
+
   return (
     <header className="sticky top-0 z-50 w-full bg-surface/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-[calc(var(--container-pagina)+6rem)] items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-12">
+      <div
+        ref={barraRef}
+        className="mx-auto flex max-w-[calc(var(--container-pagina)+6rem)] items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-12"
+      >
         <Link
           href="/"
           className="flex shrink-0 items-center py-0.5 transition-opacity hover:opacity-80"
@@ -161,7 +360,15 @@ export default function Navbar() {
               </Link>
               <button
                 type="button"
-                onClick={() => setAccountMenuOpen((prev) => !prev)}
+                onClick={
+                  usaPopover
+                    ? undefined
+                    : () =>
+                        setContaAbertaEm((atual) =>
+                          atual === pathname ? null : pathname,
+                        )
+                }
+                popoverTarget={usaPopover ? "menu-conta" : undefined}
                 aria-expanded={accountMenuOpen}
                 aria-haspopup="menu"
                 aria-label="Opções da conta"
@@ -181,29 +388,29 @@ export default function Navbar() {
                 </svg>
               </button>
 
-              {accountMenuOpen && (
+              {usaPopover ? (
+                // Na camada superior: `fixed`, com topo e direita medidos do grupo da conta.
                 <div
+                  ref={contaPopoverRef}
+                  id="menu-conta"
+                  popover="auto"
+                  onBeforeToggle={aoAlternarConta}
                   role="menu"
                   aria-label="Menu da conta"
-                  className="painel absolute right-0 top-full z-50 mt-2 w-64 p-4"
+                  className="painel fixed bottom-auto left-auto mt-2 h-auto w-64 overflow-visible p-4 text-text max-sm:hidden"
                 >
-                  <div className="border-b border-secondary/20 pb-3">
-                    <p className="truncate font-display text-base font-semibold text-text">
-                      {sessionUser.full_name}
-                    </p>
-                    <p className="truncate text-sm text-text/80">
-                      {sessionUser.email}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleLogout}
-                    className="mt-2 w-full px-1 py-2 text-left font-display text-base font-medium text-fisica underline-offset-4 hover:underline"
-                  >
-                    Sair da conta
-                  </button>
+                  {conteudoDaConta}
                 </div>
+              ) : (
+                accountMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Menu da conta"
+                    className="painel absolute right-0 top-full z-50 mt-2 w-64 p-4"
+                  >
+                    {conteudoDaConta}
+                  </div>
+                )
               )}
             </div>
           ) : (
@@ -217,7 +424,15 @@ export default function Navbar() {
 
           <button
             type="button"
-            onClick={() => setMenuOpen((prev) => !prev)}
+            onClick={
+              usaPopover
+                ? undefined
+                : () =>
+                    setMenuAbertoEm((atual) =>
+                      atual === pathname ? null : pathname,
+                    )
+            }
+            popoverTarget={usaPopover ? "menu-mobile-popover" : undefined}
             aria-expanded={menuOpen}
             aria-controls="menu-mobile"
             aria-label={
@@ -252,65 +467,27 @@ export default function Navbar() {
               </svg>
             )}
           </button>
+
+          {usaPopover && (
+            // Na camada superior, de ponta a ponta, logo abaixo da barra.
+            <div
+              ref={menuPopoverRef}
+              id="menu-mobile-popover"
+              popover="auto"
+              onBeforeToggle={aoAlternarMenu}
+              className="fixed bottom-auto left-0 right-0 h-auto w-auto overflow-visible bg-transparent text-text lg:hidden"
+            >
+              {menuDoCelular}
+            </div>
+          )}
         </div>
       </div>
 
-      {menuOpen && (
-        <nav
-          id="menu-mobile"
-          aria-label="Navegação mobile"
-          className="surgir border-t border-secondary/20 bg-surface px-4 py-4 sm:px-6 lg:px-12 lg:hidden"
-        >
-          <ul className="flex flex-col">
-            {activeLinks.map((item) => {
-              const isActive = pathname === item.href;
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    onClick={() => setMenuOpen(false)}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`block px-1 py-3 font-display text-lg font-medium underline-offset-8 hover:text-secondary ${
-                      isActive
-                        ? "text-secondary underline decoration-2"
-                        : "text-text"
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                </li>
-              );
-            })}
-            <li className="mt-3 border-t border-secondary/20 pt-4 sm:hidden">
-              {sessionUser ? (
-                <div className="space-y-2">
-                  <Link
-                    href="/painel"
-                    onClick={() => setMenuOpen(false)}
-                    className="botao botao-principal w-full"
-                  >
-                    {ROLE_LABELS[sessionUser.role]}
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="block w-full px-1 py-2 text-center font-display text-base font-medium text-fisica underline-offset-4 hover:underline"
-                  >
-                    Sair da conta
-                  </button>
-                </div>
-              ) : (
-                <Link
-                  href="/entrar"
-                  onClick={() => setMenuOpen(false)}
-                  className="botao botao-principal w-full"
-                >
-                  Entrar
-                </Link>
-              )}
-            </li>
-          </ul>
-        </nav>
+      {usaPopover ? (
+        // Ocupa no cabeçalho a altura do menu aberto, como o menu fazia antes.
+        <div ref={espacadorRef} aria-hidden="true" className="lg:hidden" />
+      ) : (
+        menuOpen && menuDoCelular
       )}
     </header>
   );

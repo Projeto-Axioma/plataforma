@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import PasswordInput from "@/components/PasswordInput";
 import {
   ApiError,
   confirmPasswordReset,
@@ -144,13 +145,18 @@ export default function ResetPasswordForm() {
 
             <div className="mt-4 flex flex-col gap-3 sm:flex-row">
               <input
+                name="email"
                 type="email"
                 required
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint="send"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="voce@exemplo.org"
                 aria-label="E-mail da conta"
-                className="flex-1 rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
+                className="flex-1 rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-base text-text placeholder:text-secondary/45 focus:border-secondary"
               />
               <button
                 type="submit"
@@ -236,12 +242,18 @@ export default function ResetPasswordForm() {
                 </label>
                 <input
                   id="reset-token"
+                  name="token"
                   type="text"
                   required
+                  autoComplete="one-time-code"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="next"
                   value={token}
                   onChange={(event) => setToken(event.target.value)}
                   placeholder="Cole o código recebido"
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-base text-text placeholder:text-secondary/45 focus:border-secondary"
                 />
               </div>
 
@@ -252,16 +264,16 @@ export default function ResetPasswordForm() {
                 >
                   Nova senha (mín. 8 caracteres)
                 </label>
-                <input
+                <PasswordInput
                   id="reset-new-password"
-                  type="password"
+                  name="new-password"
                   required
                   minLength={8}
                   autoComplete="new-password"
+                  enterKeyHint="done"
                   value={newPassword}
-                  onChange={(event) => setNewPassword(event.target.value)}
+                  onChange={setNewPassword}
                   placeholder="••••••••"
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
                 />
               </div>
             </div>

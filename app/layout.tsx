@@ -27,6 +27,8 @@ const atkinsonMono = Atkinson_Hyperlegible_Mono({
   variable: "--font-atkinson-mono",
   subsets: ["latin"],
   adjustFontFallback: false,
+  // Só aparece em tabelas; sem preload ela não disputa banda com as fontes do texto.
+  preload: false,
 });
 
 export const metadata: Metadata = {

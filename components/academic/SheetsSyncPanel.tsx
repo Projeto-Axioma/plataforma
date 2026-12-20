@@ -239,7 +239,7 @@ export default function SheetsSyncPanel({
                 setCsvText(await file.text());
               }
             }}
-            className="text-sm text-text file:mr-2 file:rounded-tr-[0.75rem] file:border file:border-secondary/20 file:bg-surface file:px-2.5 file:py-1 file:font-semibold file:text-secondary"
+            className="max-w-full text-sm text-text file:mr-2 file:rounded-tr-[0.75rem] file:border file:border-secondary/20 file:bg-surface file:px-2.5 file:py-1 file:font-semibold file:text-secondary"
           />
         </div>
 
@@ -283,8 +283,13 @@ export default function SheetsSyncPanel({
 
           {preview.changes.length > 0 ? (
             <>
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full border-collapse text-left text-sm">
+              <div
+                className="mt-3 overflow-x-auto"
+                tabIndex={0}
+                role="region"
+                aria-label="Tabela de notas a importar"
+              >
+                <table className="tabela-cartoes w-full border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-secondary/15 text-secondary/75">
                       <th className="py-2 pr-3">Estudante</th>
@@ -298,16 +303,27 @@ export default function SheetsSyncPanel({
                       <tr
                         key={`${change.student_user_id}-${change.assessment_id}`}
                       >
-                        <td className="py-2 pr-3 font-semibold text-secondary">
+                        <td
+                          data-rotulo="Estudante"
+                          className="py-2 pr-3 font-semibold text-secondary"
+                        >
                           {change.student_name}
                         </td>
-                        <td className="py-2 pr-3">{change.assessment_title}</td>
-                        <td className="py-2 pr-3 tabular-nums text-text/75">
+                        <td data-rotulo="Avaliação" className="py-2 pr-3">
+                          {change.assessment_title}
+                        </td>
+                        <td
+                          data-rotulo="Atual"
+                          className="py-2 pr-3 tabular-nums text-text/75"
+                        >
                           {change.old_score !== null
                             ? change.old_score.toFixed(2)
                             : "—"}
                         </td>
-                        <td className="py-2 font-semibold tabular-nums text-computacao">
+                        <td
+                          data-rotulo="Novo"
+                          className="py-2 font-semibold tabular-nums text-computacao"
+                        >
                           {change.new_score.toFixed(2)}
                         </td>
                       </tr>

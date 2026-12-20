@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import PasswordInput from "@/components/PasswordInput";
 import {
   ApiError,
   devLoginAsRole,
@@ -256,13 +257,17 @@ export default function AuthLoginPanel() {
                 </label>
                 <input
                   id="login-email"
+                  name="email"
                   type="email"
                   required
-                  autoComplete="email"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="next"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                   placeholder="voce@exemplo.org"
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
+                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-base text-text placeholder:text-secondary/45 focus:border-secondary"
                 />
                 {isInstitutionalEmail && (
                   <div
@@ -295,15 +300,15 @@ export default function AuthLoginPanel() {
                 >
                   Senha
                 </label>
-                <input
+                <PasswordInput
                   id="login-password"
-                  type="password"
+                  name="password"
                   required
                   autoComplete="current-password"
+                  enterKeyHint="done"
                   value={password}
-                  onChange={(event) => setPassword(event.target.value)}
+                  onChange={setPassword}
                   placeholder="Sua senha"
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
                 />
               </div>
 

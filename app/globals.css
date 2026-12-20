@@ -66,6 +66,73 @@ section[id] {
 }
 
 /*
+ * Alvos de toque. Em tela de toque, todo link e botão responde numa área de
+ * pelo menos 44 × 44 px. A área extra é um pseudo-elemento invisível, centrado
+ * no controle, então o desenho não muda. Links no meio de uma frase ficam de
+ * fora (a área invadiria as linhas vizinhas). Campos de formulário não aceitam
+ * pseudo-elemento e ganham altura mínima. Fica em `base` para que as classes
+ * de posição (`absolute`, `fixed`, `sticky`) continuem valendo.
+ */
+@layer base {
+  @media (pointer: coarse) {
+    :where(a[href]:not(p a), button, [role="button"], [role="tab"], summary) {
+      position: relative;
+    }
+
+    :where(
+        a[href]:not(p a),
+        button,
+        [role="button"],
+        [role="tab"],
+        summary
+      )::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: max(100%, 2.75rem);
+      height: max(100%, 2.75rem);
+      transform: translate(-50%, -50%);
+    }
+
+    :where(
+        input:not(
+            [type="checkbox"],
+            [type="radio"],
+            [type="hidden"],
+            [type="range"],
+            [type="color"],
+            [type="file"]
+          ),
+        select,
+        textarea
+      ) {
+      min-height: 2.75rem;
+    }
+  }
+}
+
+/*
+ * Texto de campo com pelo menos 16 px em tela de toque. O iPhone dá zoom na
+ * página ao focar um campo com fonte menor que 16 px. Fica fora de `@layer`
+ * para vencer as classes `text-sm` dos campos; em tela com mouse nada muda.
+ */
+@media (pointer: coarse) {
+  input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="hidden"],
+      [type="range"],
+      [type="color"],
+      [type="file"]
+    ),
+  select,
+  textarea {
+    font-size: max(1rem, 1em);
+  }
+}
+
+/*
  * Direção "Compasso": botões, campos e painéis têm um só canto arredondado,
  * em quarto de círculo, como as peças do logo. Sem sombra e sem gradiente.
  */
@@ -273,6 +340,153 @@ section[id] {
   .tabela-painel tbody tr {
     @apply border-b border-secondary/10;
   }
+
+  /*
+   * Tabela que vira cartões no celular (guia "responsive-table"). Abaixo de
+   * `sm` (40rem) cada linha é um cartão no desenho de `.cartao-item`, com cada
+   * célula em "rótulo: valor"; o rótulo vem de `data-rotulo` no `<td>`.
+   * A partir de `sm` nada aqui vale e a tabela fica como sempre foi.
+   * - Uma só marcação: continua `<table>` com `<th>`; o cabeçalho some do
+   *   desenho e da leitura (o guia manda), e o rótulo gerado é lido no lugar.
+   * - Media query, não container query: o quadro em volta não vira contêiner,
+   *   para o desktop ficar idêntico; no celular o painel ocupa a tela toda.
+   * - `!important` só aqui dentro: as células trazem utilitários (padding,
+   *   `text-right`, `truncate`, `divide-y`, `hover:bg-*`) que, na camada
+   *   `utilities`, venceriam esta camada.
+   * Células especiais: `tabela-cartoes-acoes` (rodapé do cartão) e a linha
+   * `tabela-cartoes-detalhe` (continuação do cartão anterior).
+   */
+  @media (width < 40rem) {
+    .tabela-cartoes,
+    .tabela-cartoes tbody,
+    .tabela-cartoes tr,
+    .tabela-cartoes td {
+      display: block;
+    }
+
+    .tabela-cartoes {
+      width: 100%;
+      min-width: 0;
+    }
+
+    .tabela-cartoes thead {
+      display: none;
+    }
+
+    .tabela-cartoes tbody tr {
+      @apply bg-surface!;
+      border: 1px solid color-mix(in oklab, var(--color-secondary) 15%, transparent) !important;
+      border-top-right-radius: 1.25rem;
+      padding: 1rem;
+    }
+
+    .tabela-cartoes tbody tr + tr {
+      margin-top: 0.75rem;
+    }
+
+    .tabela-cartoes td {
+      padding: 0.625rem 0 0 !important;
+      max-width: none !important;
+      text-align: left !important;
+      white-space: normal !important;
+      overflow: visible !important;
+      overflow-wrap: anywhere;
+    }
+
+    /*
+     * Rótulo e valor dividem a linha (rótulo à esquerda, valor à direita);
+     * valor longo (e-mail, alvo) desce para a linha de baixo, à esquerda.
+     * Célula com mais de um bloco (nome + e-mail, uso + validade) empilha.
+     */
+    .tabela-cartoes td[data-rotulo] {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      column-gap: 1rem;
+      row-gap: 0.125rem;
+    }
+
+    .tabela-cartoes td[data-rotulo]:has(> * + *) {
+      display: block;
+    }
+
+    .tabela-cartoes td[data-rotulo]::before {
+      @apply block font-sans text-sm font-medium text-secondary;
+      content: attr(data-rotulo);
+      font-variant-numeric: normal;
+    }
+
+    .tabela-cartoes td[data-rotulo]:has(> * + *)::before {
+      margin-bottom: 0.125rem;
+    }
+
+    /* Primeira célula: título do cartão, sem rótulo. */
+    .tabela-cartoes td:first-child {
+      display: block;
+      padding-top: 0 !important;
+    }
+
+    .tabela-cartoes td:first-child::before {
+      display: none;
+    }
+
+    /* Célula vazia (ex.: sem alerta) não deixa rótulo solto. */
+    .tabela-cartoes td:empty,
+    .tabela-cartoes td:has(> :only-child:empty:not(select, input, textarea)) {
+      display: none;
+    }
+
+    /* Ações: rodapé do cartão, rótulo à esquerda e botões à direita. */
+    .tabela-cartoes td.tabela-cartoes-acoes {
+      @apply flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-secondary/10;
+      margin-top: 0.75rem;
+      padding-top: 0.75rem !important;
+    }
+
+    .tabela-cartoes td.tabela-cartoes-acoes::before {
+      margin-bottom: 0;
+    }
+
+    .tabela-cartoes td.tabela-cartoes-acoes > * {
+      margin-left: auto;
+      max-width: 100%;
+    }
+
+    /* Campo + botão na mesma ação: o campo encolhe, o botão não quebra. */
+    .tabela-cartoes td.tabela-cartoes-acoes select {
+      min-width: 0;
+      flex: 0 1 auto;
+    }
+
+    .tabela-cartoes td.tabela-cartoes-acoes button {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    /* Linha de detalhe (metadados): continua o cartão de cima. */
+    .tabela-cartoes tbody tr:has(+ tr.tabela-cartoes-detalhe) {
+      border-bottom-width: 0 !important;
+      padding-bottom: 0.25rem;
+    }
+
+    .tabela-cartoes tbody tr.tabela-cartoes-detalhe {
+      margin-top: 0;
+      border-top-width: 0 !important;
+      border-top-right-radius: 0;
+      padding-top: 0.5rem;
+    }
+
+    .tabela-cartoes pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    /* Campos dentro do cartão cabem na largura dele. */
+    .tabela-cartoes select {
+      max-width: 100%;
+    }
+  }
 }
 
 /*
@@ -414,5 +628,61 @@ section[id] {
 @media (min-width: 64rem) {
   .grade-equipe > * {
     flex: 0 0 calc((100% - (var(--k, 3) - 1) * 1.5rem) / var(--k, 3));
+  }
+}
+
+/*
+ * Friso (components/Friso.tsx): quando a fileira entra na tela, as peças sobem
+ * 14 px e aparecem, uma a cada 60 ms. Fica fora do `no-preference` de
+ * propósito: com movimento reduzido o deslocamento some, mas o fade continua.
+ */
+.friso-peca {
+  opacity: 0;
+  transform: translateY(14px);
+}
+
+.friso[data-visivel] .friso-peca {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.5s var(--ease-assenta),
+    transform 0.5s var(--ease-assenta);
+  transition-delay: calc(var(--i, 0) * 60ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .friso-peca {
+    transform: none;
+  }
+
+  .friso[data-visivel] .friso-peca {
+    transition-property: opacity;
+  }
+}
+
+/*
+ * Reveal (components/Reveal.tsx): blocos fora da tela entram com fade e sobem
+ * 20 px, uma vez. Sem JavaScript, ou acima da dobra, ficam visíveis direto.
+ */
+.revela[data-revela="armado"] {
+  opacity: 0;
+  transform: translateY(20px);
+}
+
+.revela[data-revela="revelado"] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.55s var(--ease-assenta),
+    transform 0.55s var(--ease-assenta);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .revela[data-revela="armado"] {
+    transform: none;
+  }
+
+  .revela[data-revela="revelado"] {
+    transition-property: opacity;
   }
 }

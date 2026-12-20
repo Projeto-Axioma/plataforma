@@ -639,7 +639,54 @@ function extractErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
+/*
+ * Chamadas à API em andamento. O rodapé do painel (RodapeAssentado) espera a
+ * tela parar de buscar dados antes de aparecer, para não ser empurrado.
+ */
+let chamadasEmAndamento = 0;
+let ultimaAtividade = 0;
+
+/**
+ * Resolve quando não há chamada em andamento há `ociosoMs`, ou ao passar de
+ * `limiteMs` (uma chamada pendurada não segura a tela para sempre).
+ */
+export function aguardarRedeAssentar(
+  ociosoMs = 600,
+  limiteMs = 8000,
+): Promise<void> {
+  const inicio = Date.now();
+  return new Promise((resolver) => {
+    const verificar = () => {
+      const agora = Date.now();
+      const parada = agora - Math.max(ultimaAtividade, inicio);
+      if (
+        (chamadasEmAndamento === 0 && parada >= ociosoMs) ||
+        agora - inicio >= limiteMs
+      ) {
+        resolver();
+        return;
+      }
+      window.setTimeout(verificar, 100);
+    };
+    verificar();
+  });
+}
+
 async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  chamadasEmAndamento += 1;
+  ultimaAtividade = Date.now();
+  try {
+    return await executarRequisicao<T>(path, init);
+  } finally {
+    chamadasEmAndamento -= 1;
+    ultimaAtividade = Date.now();
+  }
+}
+
+async function executarRequisicao<T>(
+  path: string,
+  init: RequestInit,
+): Promise<T> {
   const headers = new Headers(init.headers);
   if (
     init.body &&

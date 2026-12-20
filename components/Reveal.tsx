@@ -1,30 +1,46 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 interface RevealProps {
   children: ReactNode;
   className?: string;
 }
 
-export function Reveal({ children, className }: RevealProps) {
-  const prefersReducedMotion = useReducedMotion();
+/*
+ * Entrada suave de um bloco ao rolar a página, sem biblioteca de animação.
+ * O conteúdo nasce visível (servidor, buscadores e quem está sem JavaScript
+ * veem tudo). Depois de montar, só os blocos que ainda estão fora da tela
+ * ficam "armados" e sobem 20 px com fade quando entram na tela, uma vez.
+ * A animação fica no CSS (`.revela` em app/globals.css), que respeita
+ * prefers-reduced-motion.
+ */
+export function Reveal({ children, className = "" }: RevealProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [estado, setEstado] = useState<"visivel" | "armado" | "revelado">("visivel");
 
-  if (prefersReducedMotion) {
-    return <div className={className}>{children}</div>;
-  }
+  useEffect(() => {
+    const bloco = ref.current;
+    if (!bloco || typeof IntersectionObserver === "undefined") return;
+    if (bloco.getBoundingClientRect().top < window.innerHeight) return;
+    setEstado("armado");
+    const observador = new IntersectionObserver(
+      (entradas) => {
+        if (entradas.some((entrada) => entrada.isIntersecting)) {
+          setEstado("revelado");
+          observador.disconnect();
+        }
+      },
+      { rootMargin: "0px 0px -60px 0px" },
+    );
+    observador.observe(bloco);
+    return () => observador.disconnect();
+  }, []);
 
   return (
-    <motion.div
-      className={className}
-      initial={{ opacity: 0, y: 20 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-60px" }}
-      transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-    >
+    <div ref={ref} data-revela={estado} className={`revela ${className}`}>
       {children}
-    </motion.div>
+    </div>
   );
 }
 
