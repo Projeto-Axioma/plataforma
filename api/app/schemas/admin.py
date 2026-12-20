@@ -34,7 +34,4 @@ class EditionPublic(StrictORMResponse):
     exam_duration_minutes: int
     starts_at: date | None
     ends_at: date | None
-    hours_sheets_spreadsheet_id: str | None = None
-    hours_sheets_tab_name: str | None = None
-    hours_last_synced_at: datetime | None = None
     created_at: datetime
