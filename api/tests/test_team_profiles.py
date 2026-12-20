@@ -18,7 +18,7 @@ from app.main import create_app
 from app.models.audit import AuditLog
 from app.models.team import TeamProfile, TeamProfileSubmission, TeamSection
 from app.models.user import UserRole
-from app.services import team_photos
+from app.services import team_form_import, team_photos
 from app.services.seed import ensure_initial_data
 from app.services.team_form_import import (
     FORM_QUESTIONS,
@@ -36,6 +36,8 @@ from app.services.team_profiles import (
     normalize_url,
     suggest_section,
 )
+
+CONSENT_OPTION = "Autorizo o Projeto Axioma..."
 
 
 def _photo_with_gps_and_rotation() -> bytes:
@@ -79,7 +81,7 @@ def _response(
         titles["foto_institucional"]: FormAnswer(file_ids=[photo_id]),
     }
     if consent:
-        answers[titles["autorizacao"]] = FormAnswer(texts=["Autorizo o Projeto Axioma..."])
+        answers[titles["autorizacao"]] = FormAnswer(texts=[CONSENT_OPTION])
     return FormResponse(
         response_id=response_id,
         submitted_at=submitted_at or datetime(2026, 12, 18, 12, 0, tzinfo=UTC),
@@ -93,9 +95,17 @@ class FakeFormSource:
     responses: list[FormResponse] = field(default_factory=list)
     files: dict[str, bytes] = field(default_factory=dict)
     titles: list[str] = field(default_factory=lambda: list(FORM_QUESTIONS.values()))
+    # Como no Google Forms: a pergunta de autorização é de múltipla escolha.
+    options: dict[str, list[str]] = field(
+        default_factory=lambda: {FORM_QUESTIONS["autorizacao"]: [CONSENT_OPTION, "Não autorizo"]}
+    )
 
     async def fetch_snapshot(self) -> FormSnapshot:
-        return FormSnapshot(question_titles=self.titles, responses=list(self.responses))
+        return FormSnapshot(
+            question_titles=self.titles,
+            responses=list(self.responses),
+            question_options=dict(self.options),
+        )
 
     async def download_file(self, file_id: str) -> bytes:
         if file_id not in self.files:
@@ -757,3 +767,150 @@ async def test_deleting_profile_clears_its_audit_metadata_and_nothing_else(
     assert other_entries and other_entries[0].metadata_json["slug"] == "outra-pessoa"
     imports = [e for e in after if e.action == "equipe.importar_formulario"]
     assert imports and all(e.metadata_json["respostas_lidas"] == 1 for e in imports)
+
+
+async def test_consent_requires_the_exact_affirmative_option(
+    team_client: AsyncClient,
+    fake_source: FakeFormSource,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    base = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
+
+    def answered(response_id: str, texts: list[str], minute: int) -> FormResponse:
+        response = _response(
+            response_id,
+            email=f"{response_id}@impatech.edu.br",
+            submitted_at=base + timedelta(minutes=minute),
+        )
+        response.answers[FORM_QUESTIONS["autorizacao"]] = FormAnswer(texts=texts)
+        return response
+
+    fake_source.responses = [
+        answered("outro-texto", ["Autorizo só o meu nome"], 0),  # "Outro:" digitado
+        answered("contraditoria", [CONSENT_OPTION, "Não autorizo"], 1),  # marcou as duas
+        answered("truncada", ["Autorizo o Projeto Axioma"], 2),  # não é a opção inteira
+        answered("exata", ["  autorizo o PROJETO axioma...  "], 3),  # só caixa e espaços
+    ]
+    await _login(team_client, UserRole.ADM)
+    result = (await team_client.post("/api/v1/admin/equipe/importar")).json()
+    assert result["skipped_without_consent"] == 3
+    assert result["created_profiles"] == 1
+    async with db_session_factory() as session:
+        stored = (await session.execute(select(TeamProfileSubmission))).scalars().all()
+        assert [item.response_id for item in stored] == ["exata"]
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        pytest.param({}, id="sem-opcoes"),
+        pytest.param({FORM_QUESTIONS["autorizacao"]: ["Não autorizo"]}, id="so-negativa"),
+        pytest.param(
+            {FORM_QUESTIONS["autorizacao"]: ["Autorizo tudo", "Autorizo só o nome", "Não"]},
+            id="duas-afirmativas",
+        ),
+    ],
+)
+async def test_import_stops_when_consent_question_has_no_single_affirmative_option(
+    team_client: AsyncClient,
+    fake_source: FakeFormSource,
+    db_session_factory: async_sessionmaker[AsyncSession],
+    options: dict[str, list[str]],
+) -> None:
+    fake_source.options = options
+    fake_source.responses = [_response()]
+    await _login(team_client, UserRole.ADM)
+    resp = await team_client.post("/api/v1/admin/equipe/importar")
+    assert resp.status_code == 502
+    assert FORM_QUESTIONS["autorizacao"] in resp.json()["detail"]
+    async with db_session_factory() as session:
+        assert (await session.execute(select(TeamProfile))).first() is None
+        assert (await session.execute(select(TeamProfileSubmission))).first() is None
+
+
+async def test_google_forms_source_reads_choice_options() -> None:
+    class DummyCreds:
+        valid = True
+        token = "fake-token"
+
+        def refresh(self, _request: object) -> None:
+            return None
+
+    form = {
+        "items": [
+            {
+                "title": FORM_QUESTIONS["nome"],
+                "questionItem": {"question": {"questionId": "q1", "textQuestion": {}}},
+            },
+            {
+                "title": FORM_QUESTIONS["autorizacao"],
+                "questionItem": {
+                    "question": {
+                        "questionId": "q9",
+                        "choiceQuestion": {
+                            "type": "RADIO",
+                            "options": [
+                                {"value": CONSENT_OPTION},
+                                {"isOther": True},
+                                {"value": "Não autorizo"},
+                            ],
+                        },
+                    }
+                },
+            },
+        ]
+    }
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/responses"):
+            return httpx.Response(200, json={})
+        return httpx.Response(200, json=form)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        snapshot = await GoogleFormsSource("form-1", DummyCreds(), client=client).fetch_snapshot()
+
+    assert snapshot.question_titles == [FORM_QUESTIONS["nome"], FORM_QUESTIONS["autorizacao"]]
+    assert snapshot.question_options == {
+        FORM_QUESTIONS["autorizacao"]: [CONSENT_OPTION, "Não autorizo"]
+    }
+
+
+async def test_import_processes_at_most_the_cap_and_leaves_the_rest_for_next_time(
+    team_client: AsyncClient,
+    fake_source: FakeFormSource,
+    db_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(team_form_import, "MAX_NEW_RESPONSES_PER_IMPORT", 2)
+    base = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
+    fake_source.responses = [
+        _response(
+            f"resp-{index}",
+            email=f"pessoa{index}@impatech.edu.br",
+            submitted_at=base + timedelta(minutes=index),
+        )
+        for index in (2, 0, 1)
+    ]
+    await _login(team_client, UserRole.ADM)
+
+    first = (await team_client.post("/api/v1/admin/equipe/importar")).json()
+    assert first["responses_seen"] == 3
+    assert first["new_submissions"] == 2
+    assert first["created_profiles"] == 2
+    async with db_session_factory() as session:
+        stored = (await session.execute(select(TeamProfileSubmission))).scalars().all()
+        # As mais antigas entram primeiro; a terceira continua só no formulário.
+        assert sorted(item.response_id for item in stored) == ["resp-0", "resp-1"]
+
+    audit = await _audit_actions(db_session_factory)
+    first_import = next(e for e in audit if e.action == "equipe.importar_formulario")
+    assert first_import.metadata_json["adiadas_pelo_limite"] == 1
+
+    second = (await team_client.post("/api/v1/admin/equipe/importar")).json()
+    assert second["skipped_duplicates"] == 2
+    assert second["new_submissions"] == 1
+    assert second["created_profiles"] == 1
+
+    third = (await team_client.post("/api/v1/admin/equipe/importar")).json()
+    assert third["skipped_duplicates"] == 3
+    assert third["new_submissions"] == 0
