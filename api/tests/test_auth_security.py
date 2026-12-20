@@ -9,11 +9,12 @@ from uuid import uuid4
 import jwt
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.v1 import auth as auth_module
 from app.core.config import Settings
+from app.core.rate_limit import SlidingWindowLimiter, register_limiter
 from app.core.security import (
     UsedTicketRegistry,
     create_access_token,
@@ -606,6 +607,138 @@ async def test_register_ip_limit_stays_off_without_trusted_proxy(
             "/api/v1/auth/register", json=_register_payload("nova.turma@exemplo.org")
         )
         assert new.status_code == 201
+
+
+async def test_register_caps_new_accounts_per_ip_when_proxy_is_trusted(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+) -> None:
+    """Revisão externa: e-mails inéditos do mesmo IP não criam contas sem limite."""
+    settings = test_settings.model_copy(update={"trusted_proxy_hops": 1})
+    attacker = {"X-Forwarded-For": "203.0.113.50"}
+    async with await _client_for(db_session_factory, settings) as api_client:
+        for index in range(auth_module.REGISTER_MAX_ATTEMPTS_PER_IP):
+            resp = await api_client.post(
+                "/api/v1/auth/register",
+                json=_register_payload(f"descartavel{index}@exemplo.org"),
+                headers=attacker,
+            )
+            assert resp.status_code == 201
+        blocked = await api_client.post(
+            "/api/v1/auth/register",
+            json=_register_payload("mais.uma@exemplo.org"),
+            headers=attacker,
+        )
+        assert blocked.status_code == 429
+        assert int(blocked.headers["retry-after"]) >= 1
+
+        legit = await api_client.post(
+            "/api/v1/auth/register",
+            json=_register_payload("outra.escola@exemplo.org"),
+            headers={"X-Forwarded-For": "198.51.100.77"},
+        )
+        assert legit.status_code == 201
+
+    async with db_session_factory() as session:
+        created = await session.scalar(
+            select(func.count()).select_from(User).where(User.email.like("descartavel%"))
+        )
+    assert created == auth_module.REGISTER_MAX_ATTEMPTS_PER_IP
+
+
+async def test_register_burst_does_not_evict_login_lockout(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Revisão externa: o cadastro não divide a memória (LRU) com os bloqueios de login."""
+    tiny = SlidingWindowLimiter(max_keys=2)
+    monkeypatch.setattr(auth_module, "login_failure_limiter", tiny)
+    settings = test_settings.model_copy(update={"login_max_failures": 2})
+    async with await _client_for(db_session_factory, settings) as api_client:
+        for _ in range(2):
+            resp = await api_client.post(
+                "/api/v1/auth/login",
+                json={"email": "vitima@exemplo.org", "password": "chute-errado-123"},
+            )
+            assert resp.status_code == 401
+        locked = await api_client.post(
+            "/api/v1/auth/login",
+            json={"email": "vitima@exemplo.org", "password": "chute-errado-123"},
+        )
+        assert locked.status_code == 429
+
+        for index in range(5):
+            resp = await api_client.post(
+                "/api/v1/auth/register",
+                json=_register_payload(f"inedito{index}@exemplo.org"),
+            )
+            assert resp.status_code == 201
+            await api_client.post("/api/v1/auth/logout")
+
+        still_locked = await api_client.post(
+            "/api/v1/auth/login",
+            json={"email": "vitima@exemplo.org", "password": "chute-errado-123"},
+        )
+        assert still_locked.status_code == 429
+
+
+async def test_concurrent_register_of_same_email_returns_409(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+) -> None:
+    """Revisão externa: o segundo de dois cadastros simultâneos recebe 409, não 500."""
+    settings = test_settings.model_copy(update={"trusted_proxy_hops": 1})
+    app = create_app(settings_override=settings)
+    email = "simultaneo@exemplo.org"
+
+    raced = False
+
+    async def racing_get_db() -> AsyncGenerator[AsyncSession]:
+        async with db_session_factory() as session:
+            original_execute = session.execute
+
+            async def execute_then_lose_race(*args: Any, **kwargs: Any) -> Any:
+                nonlocal raced
+                result = await original_execute(*args, **kwargs)
+                if raced or "users.email" not in str(args[0]):
+                    return result
+                raced = True
+                # Logo depois da checagem "e-mail livre?", outro pedido grava a conta.
+                async with db_session_factory() as other:
+                    other.add(
+                        User(
+                            email=email,
+                            full_name="Outro pedido",
+                            password_hash=None,
+                            role=UserRole.PUBLICO,
+                            auth_provider=AuthProvider.LOCAL,
+                            is_active=True,
+                        )
+                    )
+                    await other.commit()
+                return result
+
+            session.execute = execute_then_lose_race  # type: ignore[method-assign]
+            yield session
+
+    app.dependency_overrides[get_db] = racing_get_db
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as api_client:
+        resp = await api_client.post(
+            "/api/v1/auth/register",
+            json=_register_payload(email),
+            headers={"X-Forwarded-For": "203.0.113.60"},
+        )
+    assert raced
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == "Já existe uma conta cadastrada com este e-mail."
+    conflicts = register_limiter.peek(
+        "register-conflict-ip:203.0.113.60",
+        limit=auth_module.REGISTER_MAX_CONFLICTS_PER_IP,
+        window_seconds=60,
+    )
+    assert conflicts.count == 1
 
 
 # --- AUT-06: sair de todos os aparelhos ----------------------------------------------

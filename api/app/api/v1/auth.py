@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
@@ -20,7 +21,11 @@ from app.api.deps import (
 )
 from app.core.client_info import get_client_ip
 from app.core.config import Settings
-from app.core.rate_limit import login_failure_limiter, password_reset_limiter
+from app.core.rate_limit import (
+    login_failure_limiter,
+    password_reset_limiter,
+    register_limiter,
+)
 from app.core.security import (
     OAUTH_STATE_TTL_SECONDS,
     create_access_token,
@@ -74,8 +79,12 @@ OAUTH_BINDING_COOKIE_NAME = "axioma_oauth_binding"
 # só as respostas "e-mail já cadastrado" contam (é o sinal de quem testa uma lista de
 # e-mails), e só quando `TRUSTED_PROXY_HOPS` está configurado: sem ele, todos os
 # visitantes aparecem com o IP do proxy e o limite travaria o registro de todo mundo.
+# Com o proxy configurado, há também um teto de tentativas por IP (qualquer resultado),
+# que impede criar contas descartáveis em massa com e-mails inéditos. Os contadores
+# ficam em `register_limiter`, separados dos bloqueios de login.
 REGISTER_MAX_ATTEMPTS_PER_EMAIL_IP = 5
 REGISTER_MAX_CONFLICTS_PER_IP = 10
+REGISTER_MAX_ATTEMPTS_PER_IP = 30
 
 
 def _set_session_cookie(response: Response, token: str, settings: Settings) -> None:
@@ -296,14 +305,21 @@ async def register(
     ip_limit_enabled = settings.trusted_proxy_hops > 0
     conflict_key = f"register-conflict-ip:{client_ip}"
     if ip_limit_enabled:
-        conflict_state = login_failure_limiter.peek(
+        conflict_state = register_limiter.peek(
             conflict_key,
             limit=REGISTER_MAX_CONFLICTS_PER_IP,
             window_seconds=window_seconds,
         )
         if not conflict_state.allowed:
             raise _too_many_attempts(conflict_state.retry_after_seconds)
-    pair_state = login_failure_limiter.hit(
+        ip_state = register_limiter.hit(
+            f"register-ip:{client_ip}",
+            limit=REGISTER_MAX_ATTEMPTS_PER_IP,
+            window_seconds=window_seconds,
+        )
+        if not ip_state.allowed:
+            raise _too_many_attempts(ip_state.retry_after_seconds)
+    pair_state = register_limiter.hit(
         f"register:{payload.email}:{client_ip}",
         limit=REGISTER_MAX_ATTEMPTS_PER_EMAIL_IP,
         window_seconds=window_seconds,
@@ -314,18 +330,21 @@ async def register(
     # O 409 abaixo confirma que o e-mail tem conta (AUT-04). Ele fica até existir o envio
     # de e-mail de confirmação (T-21), quando o registro passará a responder sempre
     # "enviamos uma mensagem". Até lá, o limite acima só reduz a velocidade da varredura.
-    existing = await db.execute(select(User).where(User.email == payload.email))
-    if existing.scalar_one_or_none() is not None:
+    def email_taken() -> HTTPException:
         if ip_limit_enabled:
-            login_failure_limiter.hit(
+            register_limiter.hit(
                 conflict_key,
                 limit=REGISTER_MAX_CONFLICTS_PER_IP,
                 window_seconds=window_seconds,
             )
-        raise HTTPException(
+        return HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Já existe uma conta cadastrada com este e-mail.",
         )
+
+    existing = await db.execute(select(User).where(User.email == payload.email))
+    if existing.scalar_one_or_none() is not None:
+        raise email_taken()
 
     user = User(
         email=payload.email,
@@ -336,16 +355,20 @@ async def register(
         is_active=True,
     )
     db.add(user)
-    await db.flush()
-
-    await record_audit(
-        db,
-        actor_id=user.id,
-        action="auth.register",
-        target=str(user.id),
-        metadata={"role": user.role.value},
-    )
-    await db.commit()
+    try:
+        await db.flush()
+        await record_audit(
+            db,
+            actor_id=user.id,
+            action="auth.register",
+            target=str(user.id),
+            metadata={"role": user.role.value},
+        )
+        await db.commit()
+    except IntegrityError:
+        # Dois cadastros simultâneos do mesmo e-mail: o segundo esbarra no UNIQUE.
+        await db.rollback()
+        raise email_taken() from None
     await db.refresh(user)
 
     await _issue_session(response, user, db, settings)
