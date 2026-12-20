@@ -1,9 +1,13 @@
 import logging
+import math
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.v1 import health
 from app.api.v1.router import api_router
@@ -28,6 +32,31 @@ async def lifespan(_app: FastAPI):
     yield
 
 
+def _json_safe(value: Any) -> Any:
+    """Troca NaN e ±Infinity por texto: o JSON da resposta não aceita esses números."""
+    if isinstance(value, float) and not math.isfinite(value):
+        if math.isnan(value):
+            return "NaN"
+        return "Infinity" if value > 0 else "-Infinity"
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_json_safe(item) for item in value]
+    return value
+
+
+async def _request_validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Igual ao 422 padrão do FastAPI, mas sem estourar 500 com NaN ou Infinity.
+
+    O corpo JSON aceita `NaN` e `Infinity`; o erro de validação devolve o valor recebido
+    em `input`, e o 422 padrão falharia ao serializá-lo (vira 500).
+    """
+    return JSONResponse(
+        status_code=422,
+        content={"detail": _json_safe(jsonable_encoder(exc.errors()))},
+    )
+
+
 def create_app(settings_override: Settings | None = None) -> FastAPI:
     settings = settings_override or get_settings()
 
@@ -46,6 +75,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
     if settings_override is not None:
         application.dependency_overrides[get_settings] = lambda: settings_override
+
+    application.add_exception_handler(RequestValidationError, _request_validation_error)
 
     # Ordem dos middlewares: o último registrado é o mais externo. O modo de emergência
     # fica por dentro do CORS, para que a resposta 503 também leve os cabeçalhos CORS.
@@ -92,10 +123,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     async def root(
         active_settings: Annotated[Settings, Depends(get_settings)],
     ) -> dict[str, str]:
-        info = {
-            "service": active_settings.app_name,
-            "env": active_settings.app_env,
-        }
+        # Sem o ambiente (INF-03): a rota é pública e não precisa dizer onde roda.
+        info = {"service": active_settings.app_name}
         if active_settings.api_docs_enabled:
             info["docs"] = "/docs"
         return info
