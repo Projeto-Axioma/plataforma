@@ -7,6 +7,7 @@ import Peca from "@/components/Peca";
 import { COURSES_CATALOG } from "@/data/courses";
 import { MINICOURSE_PERIODS } from "@/data/schedule";
 import { minicoursesInOrder } from "@/lib/schedule";
+import { safeHttpUrl } from "@/lib/safe-url";
 import type { MediaAccent, TeamGroup, TeamGroupMeta, TeamMember } from "@/types";
 
 const COR_DA_PECA: Record<MediaAccent, string> = {
@@ -439,9 +440,9 @@ function Perfil({
                 )}
               </dl>
             )}
-            {member.portfolioUrl && (
+            {safeHttpUrl(member.portfolioUrl) && (
               <a
-                href={member.portfolioUrl}
+                href={safeHttpUrl(member.portfolioUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="link-texto mt-6 self-start"

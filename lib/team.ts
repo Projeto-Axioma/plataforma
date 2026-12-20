@@ -2,6 +2,7 @@ import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { TEAM_MEMBERS } from "@/config/team";
 import { COURSES_CATALOG } from "@/data/courses";
 import { getApiBaseUrl, type TeamProfilePublic } from "@/lib/api";
+import { safeHttpUrl } from "@/lib/safe-url";
 import type { MediaAccent, TeamGroup, TeamMember } from "@/types";
 
 /** Mesmo valor de `revalidate` em app/equipe/page.tsx. */
@@ -95,7 +96,7 @@ export function profileToMember(
     currentBio: profile.current_bio,
     roles: profile.roles,
     periods: profile.periods,
-    portfolioUrl: profile.portfolio_url,
+    portfolioUrl: safeHttpUrl(profile.portfolio_url),
     casualPhotoSrc: photo(profile.photo_casual_path),
   };
 }

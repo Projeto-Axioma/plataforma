@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ASSESSMENT_KIND_LABELS } from "@/lib/academic-labels";
+import { safeHttpUrl } from "@/lib/safe-url";
 import {
   ApiError,
   getMyGrades,
@@ -224,9 +225,9 @@ export default function GradesStudentView() {
                           )}
 
                           <div className="mt-3 border-t border-secondary/10 pt-2.5 text-xs">
-                            {item.answer_key_released && item.answer_key_url ? (
+                            {item.answer_key_released && safeHttpUrl(item.answer_key_url) ? (
                               <a
-                                href={item.answer_key_url}
+                                href={safeHttpUrl(item.answer_key_url)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="font-semibold text-primary underline decoration-primary/50 underline-offset-4 hover:text-secondary"

@@ -53,8 +53,9 @@ export default function AuthLoginPanel() {
 
   const oauthErrorCode = searchParams.get("erro");
   const oauthErrorMessage = oauthErrorCode
-    ? (OAUTH_ERROR_MESSAGES[oauthErrorCode] ??
-      "Não foi possível concluir a autenticação.")
+    ? (Object.hasOwn(OAUTH_ERROR_MESSAGES, oauthErrorCode)
+      ? OAUTH_ERROR_MESSAGES[oauthErrorCode]
+      : "Não foi possível concluir a autenticação.")
     : null;
 
   useEffect(() => {
