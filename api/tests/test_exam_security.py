@@ -972,3 +972,25 @@ async def test_edition_transitions_lock_the_edition(
             resp = await getattr(client, method)(url, json=body)
         assert resp.status_code == 200, (url, resp.text)
         assert locked_selects(captured, "editions"), url
+
+
+async def test_question_created_outside_the_api_is_draft_by_default(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """Revisão externa: o padrão do modelo (e do banco) também é rascunho."""
+    edition = await _edition(db_session)
+    question = ExamQuestion(
+        edition_id=edition.id,
+        order_index=99,
+        statement="Criada por script",
+        options_json={"A": "1", "B": "2"},
+        correct_option="A",
+    )
+    db_session.add(question)
+    await db_session.commit()
+    await db_session.refresh(question)
+    assert question.is_published is False
+
+    server_default = ExamQuestion.__table__.c.is_published.server_default
+    assert server_default is not None
+    assert str(server_default.arg.compile(dialect=postgresql.dialect())) == "false"
