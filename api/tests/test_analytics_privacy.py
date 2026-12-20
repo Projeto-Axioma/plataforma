@@ -387,6 +387,34 @@ async def test_mcp_grades_summary_hides_small_assessment_average(
     assert big_json["assessments"][0]["average_score"] == 6.0
 
 
+async def test_mcp_certificate_eligibility_hides_small_group_averages(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    # Quatro alunos com nota (e um sem): a média de cada um seria a nota de uma pessoa.
+    small = await _seed_cohort(
+        db_session_factory, slug="elegivel-pequena", scores=[2.0, 9.0, 5.0, 6.0, None]
+    )
+    big = await _seed_cohort(
+        db_session_factory, slug="elegivel-grande", scores=[2.0, 9.0, 5.0, 6.0, 8.0]
+    )
+
+    await _login(client, UserRole.MEMBRO)
+
+    async def averages(cohort: dict) -> list[float | None]:
+        resp = await client.get(
+            f"/api/v1/mcp/certificate-eligibility?course_id={cohort['course_id']}"
+        )
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        refs = body["eligible_refs"] + body["pending_refs"]
+        assert len(refs) == 5
+        return [ref["weighted_average"] for ref in refs]
+
+    assert await averages(small) == [None] * 5
+    assert sorted(await averages(big)) == [2.0, 5.0, 6.0, 8.0, 9.0]
+
+
 def _expected_student_ref(secret: str, course_id: str, user_id: uuid.UUID) -> str:
     key = hmac.new(secret.encode(), b"axioma:pseudonimo:v1", hashlib.sha256).digest()
     digest = hmac.new(key, f"aluno:{course_id}:{user_id}".encode(), hashlib.sha256).hexdigest()
