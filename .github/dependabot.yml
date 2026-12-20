@@ -1,0 +1,26 @@
+# Atualizações automáticas de dependências (achados CI-02, DEP-01 a DEP-03).
+# O Dependabot lê este arquivo da branch padrão (main): ele só passa a valer
+# depois de integrado. Os pull requests dele precisam de revisão humana.
+version: 2
+
+updates:
+  # Site (Next.js): package.json e package-lock.json na raiz.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # API e servidor MCP (Python, gerenciados com uv): pyproject.toml e uv.lock.
+  - package-ecosystem: "uv"
+    directories:
+      - "/api"
+      - "/mcp"
+    schedule:
+      interval: "weekly"
+
+  # Actions dos workflows, fixadas por SHA com a versão em comentário: o
+  # Dependabot atualiza o SHA e o comentário juntos.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
