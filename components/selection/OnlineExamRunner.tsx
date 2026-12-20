@@ -21,6 +21,30 @@ interface OnlineExamRunnerProps {
 
 const OPTION_KEYS = ["A", "B", "C", "D", "E"] as const;
 
+// Tempo restante vem da API (remaining_seconds) e é contado com
+// performance.now(), que não acompanha mudanças no relógio do aparelho.
+interface TimerBase {
+  remainingSeconds: number;
+  receivedAtMs: number;
+}
+
+function buildTimerBase(data: ExamAttemptStateResponse): TimerBase | null {
+  if (data.attempt?.status !== "em_andamento") return null;
+  return {
+    remainingSeconds: data.remaining_seconds,
+    receivedAtMs: performance.now(),
+  };
+}
+
+function formatDuracaoProva(minutos: number): string {
+  const horas = Math.floor(minutos / 60);
+  const resto = minutos % 60;
+  if (horas === 0) return `${minutos} minutos`;
+  const textoHoras = horas === 1 ? "1 hora" : `${horas} horas`;
+  if (resto === 0) return textoHoras;
+  return `${textoHoras} e ${resto} ${resto === 1 ? "minuto" : "minutos"}`;
+}
+
 export default function OnlineExamRunner({
   edition,
   publishedQuestionsCount,
@@ -35,7 +59,8 @@ export default function OnlineExamRunner({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [timerBase, setTimerBase] = useState<TimerBase | null>(null);
+  const [clockMs, setClockMs] = useState(0);
   const expiredRefreshSentRef = useRef(false);
 
   useEffect(() => {
@@ -45,6 +70,7 @@ export default function OnlineExamRunner({
       .then((data) => {
         if (!active) return;
         setState(data);
+        setTimerBase(buildTimerBase(data));
         setLoading(false);
       })
       .catch((error) => {
@@ -62,23 +88,22 @@ export default function OnlineExamRunner({
     };
   }, []);
 
-  const attemptStatus = state?.attempt?.status;
-  const attemptExpiresAt = state?.attempt?.expires_at;
-
   useEffect(() => {
-    if (attemptStatus !== "em_andamento" || !attemptExpiresAt) return;
+    if (!timerBase) return;
 
     const interval = window.setInterval(() => {
-      const current = Date.now();
-      setNowMs(current);
+      const now = performance.now();
+      setClockMs(now);
+      const elapsedSeconds = Math.max(0, now - timerBase.receivedAtMs) / 1000;
       if (
-        current >= Date.parse(attemptExpiresAt) &&
+        timerBase.remainingSeconds - elapsedSeconds <= 0 &&
         !expiredRefreshSentRef.current
       ) {
         expiredRefreshSentRef.current = true;
         getMyExamAttempt()
           .then((updated) => {
             setState(updated);
+            setTimerBase(buildTimerBase(updated));
             onAttemptSubmitted?.();
           })
           .catch(() => undefined);
@@ -88,7 +113,7 @@ export default function OnlineExamRunner({
     return () => {
       window.clearInterval(interval);
     };
-  }, [attemptExpiresAt, attemptStatus, onAttemptSubmitted]);
+  }, [timerBase, onAttemptSubmitted]);
 
   async function handleStartOrResume() {
     setErrorMessage(null);
@@ -96,7 +121,7 @@ export default function OnlineExamRunner({
     try {
       const data = await startOrResumeExam();
       setState(data);
-      setNowMs(Date.now());
+      setTimerBase(buildTimerBase(data));
       expiredRefreshSentRef.current = false;
     } catch (error) {
       setErrorMessage(
@@ -159,6 +184,7 @@ export default function OnlineExamRunner({
       getMyExamAttempt()
         .then((refreshed) => {
           setState(refreshed);
+          setTimerBase(buildTimerBase(refreshed));
           if (refreshed.attempt?.status !== "em_andamento") {
             onAttemptSubmitted?.();
           }
@@ -173,6 +199,7 @@ export default function OnlineExamRunner({
     try {
       const finished = await submitExamAttempt();
       setState(finished);
+      setTimerBase(buildTimerBase(finished));
       setConfirmSubmit(false);
       onAttemptSubmitted?.();
     } catch (error) {
@@ -202,6 +229,7 @@ export default function OnlineExamRunner({
   );
 
   if (!attempt) {
+    const duracaoProva = formatDuracaoProva(edition.exam_duration_minutes);
     return (
       <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-8">
         <p className="text-sm font-medium text-secondary">
@@ -212,8 +240,9 @@ export default function OnlineExamRunner({
         </h2>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-text sm:text-base">
           Ao iniciar, você terá{" "}
-          <strong>{edition.exam_duration_minutes} minutos</strong> (3 horas)
-          para responder {publishedQuestionsCount} questões objetivas (total de{" "}
+          <strong>{edition.exam_duration_minutes} minutos</strong>
+          {edition.exam_duration_minutes >= 60 && ` (${duracaoProva})`} para
+          responder {publishedQuestionsCount} questões objetivas (total de{" "}
           {totalExamPoints.toFixed(1)} pontos). Suas marcações são salvas
           automaticamente a cada clique para proteger contra quedas de conexão.
         </p>
@@ -297,10 +326,15 @@ export default function OnlineExamRunner({
   const questions = state?.questions ?? [];
   const safeIndex = Math.min(currentIndex, Math.max(0, questions.length - 1));
   const currentQuestion = questions[safeIndex];
-  const remainingSeconds = Math.max(
-    0,
-    Math.floor((Date.parse(attempt.expires_at) - nowMs) / 1000),
-  );
+  const remainingSeconds = timerBase
+    ? Math.max(
+        0,
+        Math.floor(
+          timerBase.remainingSeconds -
+            Math.max(0, clockMs - timerBase.receivedAtMs) / 1000,
+        ),
+      )
+    : 0;
   const answeredCount = answersMap.size;
 
   return (
