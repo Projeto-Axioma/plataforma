@@ -46,6 +46,7 @@ class SchoolType(enum.StrEnum):
 
 
 class GradeLevel(enum.StrEnum):
+    EF_8 = "8_ef"
     EF_9 = "9_ef"
     EM_1 = "1_em"
     EM_2 = "2_em"

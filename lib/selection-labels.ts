@@ -18,6 +18,7 @@ export const SCHOOL_TYPE_LABELS: Record<SchoolType, string> = {
 };
 
 export const GRADE_LEVEL_LABELS: Record<GradeLevel, string> = {
+  "8_ef": "8º ano (Ensino Fundamental)",
   "9_ef": "9º ano (Ensino Fundamental)",
   "1_em": "1º ano (Ensino Médio)",
   "2_em": "2º ano (Ensino Médio)",

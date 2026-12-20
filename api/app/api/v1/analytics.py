@@ -78,6 +78,7 @@ _SCHOOL_TYPE_LABELS: dict[SchoolType, str] = {
 }
 
 _GRADE_LEVEL_LABELS: dict[GradeLevel, str] = {
+    GradeLevel.EF_8: "8º ano EF",
     GradeLevel.EF_9: "9º ano EF",
     GradeLevel.EM_1: "1ª série EM",
     GradeLevel.EM_2: "2ª série EM",

@@ -6,7 +6,7 @@ export type CourseModality = "minicurso" | "extensivo";
 
 export type SchoolType = "publica" | "privada";
 
-export type GradeLevel = "9_ef" | "1_em" | "2_em" | "3_em";
+export type GradeLevel = "8_ef" | "9_ef" | "1_em" | "2_em" | "3_em";
 
 export type ApplicationStatus =
   | "inscrito"
