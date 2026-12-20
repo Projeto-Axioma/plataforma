@@ -128,6 +128,9 @@ export interface SelectionEditionPublic extends EditionPublic {
   exam_starts_at: string | null;
   exam_ends_at: string | null;
   results_published: boolean;
+  /** Haverá prova na modalidade? `null` enquanto as inscrições estão abertas. */
+  minicurso_exam_required: boolean | null;
+  extensivo_exam_required: boolean | null;
 }
 
 export interface SelectionCurrentResponse {
@@ -142,6 +145,8 @@ export interface ApplicationCreateInput {
   is_returning_student: boolean;
   first_choice_course_id?: string | null;
   second_choice_course_id?: string | null;
+  /** Cursos longos: cursar a 1ª e a 2ª opção ao mesmo tempo. */
+  wants_both_courses?: boolean;
   school_name: string;
   school_type: SchoolType;
   grade_level: GradeLevel;
@@ -149,6 +154,10 @@ export interface ApplicationCreateInput {
   guardian_name?: string | null;
   guardian_email?: string | null;
   previous_edition_note?: string | null;
+  /** "Li e concordo com o Regulamento e a Chamada" (obrigatória). */
+  accepts_regulation: boolean;
+  /** Menor de 18 anos: responsável legal ciente e de acordo (obrigatória). */
+  guardian_consent?: boolean;
 }
 
 export interface ApplicationPublic {
@@ -160,9 +169,13 @@ export interface ApplicationPublic {
   first_choice_course_id: string | null;
   second_choice_course_id: string | null;
   assigned_course_id: string | null;
+  wants_both_courses: boolean;
+  /** Segundo curso longo (vaga nas duas opções ou reingresso em dois cursos). */
+  assigned_second_course_id: string | null;
   first_choice_name: string | null;
   second_choice_name: string | null;
   assigned_course_name: string | null;
+  assigned_second_course_name: string | null;
   school_name: string;
   school_type: SchoolType;
   grade_level: GradeLevel;
@@ -175,6 +188,8 @@ export interface ApplicationPublic {
   exam_score: number | null;
   /** Nulo para o candidato até o resultado da edição ser publicado. */
   ranking_position: number | null;
+  regulation_accepted_at: string | null;
+  guardian_consent_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -199,13 +214,80 @@ export interface AdminApplicationsListResponse {
   items: AdminApplicationItem[];
 }
 
+/** Inscrição vista por quem não é ADM: sem dados pessoais nem documentos. */
+export interface SupervisorApplicationItem {
+  id: string;
+  edition_id: string;
+  modality: CourseModality;
+  is_returning_student: boolean;
+  returning_verified: boolean | null;
+  wants_both_courses: boolean;
+  first_choice_course_id: string | null;
+  second_choice_course_id: string | null;
+  assigned_course_id: string | null;
+  assigned_second_course_id: string | null;
+  first_choice_name: string | null;
+  second_choice_name: string | null;
+  assigned_course_name: string | null;
+  assigned_second_course_name: string | null;
+  grade_level: GradeLevel;
+  status: ApplicationStatus;
+  exam_score: number | null;
+  ranking_position: number | null;
+  user_name: string;
+  user_role: UserRole;
+  created_at: string;
+  updated_at: string;
+}
+
+export type SelectionApplicationItem =
+  | AdminApplicationItem
+  | SupervisorApplicationItem;
+
+export interface SelectionApplicationsListResponse {
+  total: number;
+  items: SelectionApplicationItem[];
+}
+
 export interface RankingRunResponse {
   convocados_minicurso: number;
   convocados_extensivo: number;
   lista_espera: number;
-  ties_included: number;
   course_allocations: Record<string, number>;
   attempts_finalized?: number;
+  /** Semente do sorteio de desempate de cada modalidade classificada. */
+  tiebreak_seeds: Record<string, string>;
+  /** Convocados e matriculados mantidos na vaga. */
+  seat_holders_kept: number;
+  /** Convocados nas duas opções de curso longo. */
+  double_course_allocations: number;
+  /** Houve prova em cada modalidade. */
+  exam_required: Record<string, boolean>;
+}
+
+export interface CourseDemand {
+  course_id: string;
+  slug: string;
+  name: string;
+  capacity: number;
+  demand: number;
+}
+
+export interface ModalityExamRequirement {
+  modality: CourseModality;
+  applicants: number;
+  vacancies: number;
+  /** Com as inscrições de agora, haveria prova? */
+  exam_required_now: boolean;
+  /** Decisão gravada ao encerrar as inscrições (null enquanto abertas). */
+  exam_required: boolean | null;
+  has_attempts: boolean;
+  courses: CourseDemand[];
+}
+
+export interface ExamRequirementResponse {
+  registration_open: boolean;
+  modalities: ModalityExamRequirement[];
 }
 
 export interface CandidateExamQuestion {
@@ -768,13 +850,14 @@ export function listAdminApplications(filters?: {
   modality?: CourseModality;
   status?: ApplicationStatus;
   returning_only?: boolean;
-}): Promise<AdminApplicationsListResponse> {
+}): Promise<SelectionApplicationsListResponse> {
   const params = new URLSearchParams();
   if (filters?.modality) params.set("modality", filters.modality);
   if (filters?.status) params.set("status", filters.status);
   if (filters?.returning_only) params.set("returning_only", "true");
   const suffix = params.toString() ? `?${params.toString()}` : "";
-  return apiRequest<AdminApplicationsListResponse>(
+  // ADM recebe a inscrição completa; SUPERVISOR, sem dados pessoais.
+  return apiRequest<SelectionApplicationsListResponse>(
     `/api/v1/admin/selection/applications${suffix}`,
     { cache: "no-store" },
   );
@@ -785,6 +868,8 @@ export function updateAdminApplication(
   input: {
     status?: ApplicationStatus;
     assigned_course_id?: string | null;
+    /** Segundo curso longo; `null` retira. */
+    assigned_second_course_id?: string | null;
     admin_notes?: string | null;
   },
 ): Promise<AdminApplicationItem> {
@@ -797,16 +882,25 @@ export function updateAdminApplication(
   );
 }
 
+/** Empate por sorteio e nenhuma convocação acima das vagas (sem opções). */
 export function runEditionRanking(
   editionId: string,
-  includeTiesAtCutoff = true,
 ): Promise<RankingRunResponse> {
   return apiRequest<RankingRunResponse>(
     `/api/v1/admin/selection/editions/${editionId}/run-ranking`,
     {
       method: "POST",
-      body: JSON.stringify({ include_ties_at_cutoff: includeTiesAtCutoff }),
+      body: JSON.stringify({}),
     },
+  );
+}
+
+export function getExamRequirement(
+  editionId: string,
+): Promise<ExamRequirementResponse> {
+  return apiRequest<ExamRequirementResponse>(
+    `/api/v1/admin/selection/editions/${editionId}/exam-requirement`,
+    { cache: "no-store" },
   );
 }
 

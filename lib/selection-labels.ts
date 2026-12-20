@@ -119,3 +119,16 @@ export function isMinorFromBirthDate(birthDateIso: string): boolean {
   }
   return age < 18;
 }
+
+/** Nome do documento que rege a seleção (link definitivo virá depois). */
+export const REGULATION_TITLE =
+  "Regulamento do Projeto Axioma (Versão 2027/1, v1.1)";
+
+/** Idade mínima na data da inscrição (Regulamento, seção 1). */
+export const MIN_APPLICANT_AGE = 12;
+
+/** Texto curto sobre a prova de uma modalidade (Regulamento, seção 3.3). */
+export function examRequirementLabel(decided: boolean | null): string {
+  if (decided === null) return "A definir ao fim das inscrições";
+  return decided ? "Com prova on-line" : "Sem prova: convocação direta";
+}
