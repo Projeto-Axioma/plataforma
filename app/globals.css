@@ -113,6 +113,26 @@ section[id] {
 }
 
 /*
+ * Texto de campo com pelo menos 16 px em tela de toque. O iPhone dá zoom na
+ * página ao focar um campo com fonte menor que 16 px. Fica fora de `@layer`
+ * para vencer as classes `text-sm` dos campos; em tela com mouse nada muda.
+ */
+@media (pointer: coarse) {
+  input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="hidden"],
+      [type="range"],
+      [type="color"],
+      [type="file"]
+    ),
+  select,
+  textarea {
+    font-size: max(1rem, 1em);
+  }
+}
+
+/*
  * Direção "Compasso": botões, campos e painéis têm um só canto arredondado,
  * em quarto de círculo, como as peças do logo. Sem sombra e sem gradiente.
  */

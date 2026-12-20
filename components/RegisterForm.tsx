@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import PasswordInput from "@/components/PasswordInput";
 import {
   ApiError,
   getApiBaseUrl,
@@ -102,15 +103,17 @@ export default function RegisterForm() {
           </label>
           <input
             id="register-name"
+            name="name"
             type="text"
             required
             minLength={2}
             maxLength={180}
             autoComplete="name"
+            enterKeyHint="next"
             value={fullName}
             onChange={(event) => setFullName(event.target.value)}
             placeholder="Seu nome completo"
-            className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
+            className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-base text-text placeholder:text-secondary/45 focus:border-secondary"
           />
         </div>
 
@@ -123,13 +126,17 @@ export default function RegisterForm() {
           </label>
           <input
             id="register-email"
+            name="email"
             type="email"
             required
-            autoComplete="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            enterKeyHint="next"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="voce@exemplo.org"
-            className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
+            className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-base text-text placeholder:text-secondary/45 focus:border-secondary"
           />
           <p className="mt-1.5 text-sm text-secondary">
             Use um e-mail pessoal. Equipe do IMPA Tech (
@@ -178,16 +185,16 @@ export default function RegisterForm() {
             >
               Senha (mín. 8 caracteres)
             </label>
-            <input
+            <PasswordInput
               id="register-password"
-              type="password"
+              name="new-password"
               required
               minLength={8}
               autoComplete="new-password"
+              enterKeyHint="next"
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={setPassword}
               placeholder="••••••••"
-              className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
             />
           </div>
 
@@ -198,16 +205,16 @@ export default function RegisterForm() {
             >
               Confirmar senha
             </label>
-            <input
+            <PasswordInput
               id="register-password-confirm"
-              type="password"
+              name="confirm-password"
               required
               minLength={8}
               autoComplete="new-password"
+              enterKeyHint="done"
               value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
+              onChange={setConfirmPassword}
               placeholder="••••••••"
-              className="mt-1.5 w-full rounded-tr-[0.95rem] border border-secondary/20 bg-surface px-3.5 py-2.5 text-sm text-text placeholder:text-secondary/45 focus:border-secondary"
             />
           </div>
         </div>
