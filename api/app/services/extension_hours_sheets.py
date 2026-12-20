@@ -1,6 +1,9 @@
 """Sincronização espelho de horas de extensão (PostgreSQL -> Google Sheets)."""
 
+import asyncio
+import hashlib
 import logging
+import time
 from collections import defaultdict
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -11,9 +14,9 @@ from typing import Any
 from uuid import UUID
 
 import httpx
-from fastapi import HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
 from app.core.config import Settings
@@ -21,6 +24,7 @@ from app.models.base import utc_now
 from app.models.edition import Edition
 from app.models.operations import ExtensionActivityCategory, ExtensionHourLog
 from app.models.user import User
+from app.schemas.operations import SPREADSHEET_ID_RE
 from app.services.audit import record_audit
 from app.services.sheets_sync import (
     _sheet_range,
@@ -57,6 +61,56 @@ _CATEGORY_FULL_LABELS: dict[ExtensionActivityCategory, str] = {
 }
 
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+# O token da conta de serviço vale cerca de 1 hora; guardamos por menos que isso.
+_TOKEN_TTL_SECONDS = 45 * 60
+
+
+@dataclass(frozen=True)
+class _CachedToken:
+    token: str
+    service_account_email: str
+    expires_at: float
+
+
+# Estado só deste processo (a API roda com um único worker). Uma trava por edição impede dois
+# envios ao mesmo tempo, e `_auto_sync_*` junta uma rajada de lançamentos em poucos envios.
+_token_cache: dict[str, _CachedToken] = {}
+_edition_locks: dict[UUID, asyncio.Lock] = {}
+_auto_sync_running: set[UUID] = set()
+_auto_sync_pending: dict[UUID, UUID | None] = {}
+
+
+def reset_sheets_runtime_state() -> None:
+    """Esquece token, travas e fila de espelhamento (usado nos testes)."""
+    _token_cache.clear()
+    _edition_locks.clear()
+    _auto_sync_running.clear()
+    _auto_sync_pending.clear()
+
+
+def _credential_key(settings: Settings) -> str:
+    raw = settings.google_service_account_json_b64 or settings.google_service_account_json or ""
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+async def _access_token(settings: Settings) -> tuple[str, str]:
+    """Reaproveita o token da conta de serviço em vez de pedir um novo a cada envio."""
+    key = _credential_key(settings)
+    cached = _token_cache.get(key)
+    if cached is not None and cached.expires_at > time.monotonic():
+        return cached.token, cached.service_account_email
+    token, sa_email = await get_sheets_access_token(settings)
+    _token_cache.clear()
+    _token_cache[key] = _CachedToken(token, sa_email, time.monotonic() + _TOKEN_TTL_SECONDS)
+    return token, sa_email
+
+
+def _edition_lock(edition_id: UUID) -> asyncio.Lock:
+    lock = _edition_locks.get(edition_id)
+    if lock is None:
+        lock = _edition_locks[edition_id] = asyncio.Lock()
+    return lock
 
 
 def col_letter(col_index_1based: int) -> str:
@@ -312,14 +366,53 @@ async def push_extension_hours_to_google_sheets(
     timeout: float = 15.0,
     client: httpx.AsyncClient | None = None,
 ) -> ExtensionHoursSheetsPushResult:
-    """Limpa e reescreve as duas abas da planilha espelho de horas da edição."""
+    """Limpa e reescreve as duas abas da planilha espelho de horas da edição.
+
+    Só um envio por edição roda de cada vez: os que chegarem durante outro esperam a vez e
+    leem os lançamentos já com o estado mais novo.
+    """
     spreadsheet_id = (edition.hours_sheets_spreadsheet_id or "").strip()
     if not spreadsheet_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Vincule primeiro a planilha do Google Sheets desta edição.",
         )
+    if SPREADSHEET_ID_RE.fullmatch(spreadsheet_id) is None:
+        # O valor entra no caminho da chamada ao Google; um valor salvo antes da validação
+        # existir não pode seguir adiante.
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "O identificador da planilha salvo para esta edição é inválido. "
+                "Vincule a planilha de novo."
+            ),
+        )
 
+    async with _edition_lock(edition.id):
+        try:
+            return await _push_locked(
+                db,
+                edition,
+                settings,
+                spreadsheet_id=spreadsheet_id,
+                timeout=timeout,
+                client=client,
+            )
+        except Exception:
+            # Pode ser token vencido ou revogado: o próximo envio pede um novo.
+            _token_cache.clear()
+            raise
+
+
+async def _push_locked(
+    db: AsyncSession,
+    edition: Edition,
+    settings: Settings,
+    *,
+    spreadsheet_id: str,
+    timeout: float,
+    client: httpx.AsyncClient | None,
+) -> ExtensionHoursSheetsPushResult:
     entries = list(
         (
             await db.execute(
@@ -341,7 +434,7 @@ async def push_extension_hours_to_google_sheets(
     columns_rows, members_count = build_extension_hours_columns_table(entries)
     summary_rows = build_extension_hours_summary_table(entries)
 
-    token, sa_email = await get_sheets_access_token(settings)
+    token, sa_email = await _access_token(settings)
     headers = {"Authorization": f"Bearer {token}"}
 
     async with _http_session(client, timeout) as http:
@@ -399,7 +492,7 @@ async def try_auto_sync_extension_hours(
     client: httpx.AsyncClient | None = None,
 ) -> bool:
     """Dispara espelhamento automático sem falhar a gravação principal no banco."""
-    if not edition.hours_sheets_spreadsheet_id or not settings.google_sheets_enabled:
+    if not mirror_is_configured(edition, settings):
         return False
     try:
         result = await push_extension_hours_to_google_sheets(
@@ -429,3 +522,81 @@ async def try_auto_sync_extension_hours(
         )
         await db.rollback()
         return False
+
+
+def mirror_is_configured(edition: Edition, settings: Settings) -> bool:
+    return bool(edition.hours_sheets_spreadsheet_id) and settings.google_sheets_enabled
+
+
+async def run_auto_sync_in_background(
+    session_factory: async_sessionmaker[AsyncSession],
+    edition_id: UUID,
+    settings: Settings,
+    *,
+    actor_id: UUID | None,
+    client: httpx.AsyncClient | None = None,
+) -> None:
+    """Espelha as horas da edição no Sheets depois que a resposta já foi enviada.
+
+    Usa uma sessão própria (a da requisição já não é do chamador) e nunca levanta erro. Se
+    chegar outro pedido para a mesma edição enquanto um envio roda, ele só deixa um aviso:
+    o envio em andamento repete a passada ao terminar. Uma rajada de lançamentos vira, no
+    máximo, dois envios, e o último já enxerga todos os lançamentos.
+    """
+    if edition_id in _auto_sync_running:
+        _auto_sync_pending[edition_id] = actor_id
+        return
+    _auto_sync_running.add(edition_id)
+    try:
+        current_actor = actor_id
+        while True:
+            _auto_sync_pending.pop(edition_id, None)
+            try:
+                async with session_factory() as session:
+                    edition = await session.get(Edition, edition_id)
+                    if edition is not None:
+                        await try_auto_sync_extension_hours(
+                            session, edition, settings, actor_id=current_actor, client=client
+                        )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "Falha no espelhamento em segundo plano das horas (edition_id=%s): %s",
+                    edition_id,
+                    exc,
+                )
+            if edition_id not in _auto_sync_pending:
+                return
+            current_actor = _auto_sync_pending[edition_id]
+    finally:
+        _auto_sync_running.discard(edition_id)
+        _auto_sync_pending.pop(edition_id, None)
+
+
+def schedule_auto_sync(
+    background_tasks: BackgroundTasks,
+    db: AsyncSession,
+    edition: Edition,
+    settings: Settings,
+    *,
+    actor_id: UUID | None,
+) -> bool:
+    """Agenda o espelhamento para depois da resposta, se a edição tiver planilha vinculada."""
+    if not mirror_is_configured(edition, settings):
+        return False
+    bind = db.bind
+    if bind is None:
+        return False
+    session_factory = async_sessionmaker(
+        bind=bind,
+        class_=AsyncSession,
+        expire_on_commit=False,
+        autoflush=False,
+    )
+    background_tasks.add_task(
+        run_auto_sync_in_background,
+        session_factory,
+        edition.id,
+        settings,
+        actor_id=actor_id,
+    )
+    return True
