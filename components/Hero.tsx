@@ -102,7 +102,7 @@ export default function Hero({ edition }: { edition: PublicEditionView }) {
             )}
           </div>
 
-          <p className="rotulo absolute bottom-[3%] -left-[14%] rounded-[0.9rem] rounded-tr-none bg-surface/95 px-2.5 py-1 text-[0.875rem] md:hidden">
+          <p className="rotulo absolute bottom-[3%] -left-[14%] rounded-[0.9rem] rounded-tr-none border border-secondary/25 bg-surface px-2.5 py-1 text-[0.875rem] shadow-[0_4px_14px_-6px] shadow-text/35 md:hidden">
             <span className="flex shrink-0 gap-1">
               <Peca forma="quarto" className="size-3 text-primary" />
               <Peca forma="circulo" className="size-3 text-fisica" />
