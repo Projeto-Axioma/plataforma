@@ -821,6 +821,7 @@ def test_dev_bypass_cannot_be_enabled_on_hosted_platform(
     base = {
         "database_url": "sqlite+aiosqlite:///:memory:",
         "jwt_secret_key": JWT_SECRET,
+        "owner_emails": "dono.plataforma@impatech.edu.br",
         "dev_auth_bypass": True,
     }
     monkeypatch.delenv("RENDER", raising=False)
@@ -867,6 +868,7 @@ async def test_api_docs_are_hidden_outside_development(
         tmp_path,
         app_env="production",
         jwt_secret_key="production-secret-key-at-least-32-chars-ok",
+        owner_emails="dono.plataforma@impatech.edu.br",
         dev_auth_bypass=False,
     )
     async with _client_for(db_session_factory, production) as client:
@@ -886,6 +888,7 @@ async def test_api_docs_are_hidden_outside_development(
         tmp_path,
         app_env="production",
         jwt_secret_key="production-secret-key-at-least-32-chars-ok",
+        owner_emails="dono.plataforma@impatech.edu.br",
         enable_api_docs=True,
     )
     async with _client_for(db_session_factory, opted_in) as client:

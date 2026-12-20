@@ -3,7 +3,7 @@ from uuid import UUID
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.v1 import auth as auth_module
@@ -145,6 +145,7 @@ async def test_dev_login_disabled_outside_development(
         app_env="production",
         database_url="sqlite+aiosqlite:///:memory:",
         jwt_secret_key="production-secret-key-at-least-32-chars-ok",
+        owner_emails="dono.plataforma@impatech.edu.br",
         dev_auth_bypass=True,
     )
     assert prod_settings.dev_bypass_enabled is False
@@ -202,8 +203,15 @@ async def test_rbac_admin_users_and_inactive_block(
     )
     assert self_disable.status_code == 400
 
-    # Promote publico -> MEMBRO then deactivate publico account
+    # Promote publico -> MEMBRO then deactivate publico account. Perfis da equipe só vão
+    # para contas do Google (AUT-08), então a conta de teste passa a ser dessa origem.
     publico_user = next(u for u in items if u["role"] == "PUBLICO")
+    await db_session.execute(
+        update(User)
+        .where(User.id == UUID(publico_user["id"]))
+        .values(auth_provider=AuthProvider.GOOGLE)
+    )
+    await db_session.commit()
     patch_resp = await client.patch(
         f"/api/v1/admin/users/{publico_user['id']}",
         json={"role": "MEMBRO", "is_active": False},
@@ -370,6 +378,7 @@ async def test_google_oauth_callback_reconciles_existing_user_role_and_blocks_un
         jwt_secret_key="production-secret-key-at-least-32-chars-ok",
         google_oauth_client_id="client-id",
         google_oauth_client_secret="client-secret",
+        owner_emails="dono.plataforma@impatech.edu.br",
         adm_emails="al.theo.ambrosio@impatech.edu.br",
         membro_emails="manual.adm@impatech.edu.br",
         frontend_url="http://localhost:5000",

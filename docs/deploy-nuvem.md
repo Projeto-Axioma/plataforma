@@ -24,14 +24,17 @@ A arquitetura da Fase 2 foi preparada no padrão 12-Factor para rodar **localmen
    - `DATABASE_URL`: string copiada do Neon.
    - `FRONTEND_URL`: `https://axioma-impatech.vercel.app` (ou o domínio oficial do IMPA Tech).
    - `ALLOWED_ORIGINS`: `https://axioma-impatech.vercel.app` (separar múltiplos domínios por vírgula, sem barra no final).
+   - `OWNER_EMAILS`: **obrigatório.** Um ou mais e-mails `@impatech.edu.br` (separados por vírgula) das contas proprietárias: são `ADM` sempre e ficam protegidas contra rebaixamento e desativação por outro ADM. Com a lista vazia a API **não inicia** (o log mostra `OWNER_EMAILS precisa ter ao menos um e-mail`).
    - `ADM_EMAILS`: e-mails `@impatech.edu.br` autorizados como `ADM` (separados por vírgula).
    - `SUPERVISOR_EMAILS` / `MEMBRO_EMAILS`: listas iniciais opcionais.
    - `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI`: credencial Web do Google Cloud apontando para `https://<sua-api>.onrender.com/api/v1/auth/google/callback`.
    - `TEAM_FORM_ID`: opcional, liga a importação do formulário de perfis da página Equipe com a mesma conta de serviço de `GOOGLE_SERVICE_ACCOUNT_JSON_B64`. Configuração em [perfis-equipe.md](perfis-equipe.md#configuração).
 4. Ao iniciar, o container executa `alembic upgrade head` automaticamente e aplica as migrations no Neon antes de subir o servidor.
-5. Verifique `GET https://<sua-api>.onrender.com/health` → deve responder `{"status":"ok","database":"ok","env":"production"}`.
+5. Verifique `GET https://<sua-api>.onrender.com/health` → deve responder HTTP `200` com `"status":"ok"`.
 
-> **Observação:** em `APP_ENV=production`, a rota `/api/v1/auth/dev-login` retorna `404` automaticamente e os cookies usam `Secure=True; SameSite=None` para funcionar entre Vercel e Render.
+> **Observação:** em `APP_ENV=production`, a rota `/api/v1/auth/dev-login` retorna `404` automaticamente e os cookies usam `Secure=True; SameSite=Lax` (o padrão, também fixado em `render.yaml`). `Lax` basta porque o navegador fala com a API pelo proxy `/api/backend` do próprio site na Vercel, então o cookie é do mesmo site e vale também no retorno do login com o Google. Não use `SameSite=None`: ele faria o navegador enviar o cookie de sessão também em requisições vindas de outros sites.
+>
+> `APP_ENV` sem valor equivale a `production`. Para rodar a API fora do `docker compose` em desenvolvimento (por exemplo `uv run uvicorn` ou `alembic upgrade head` na sua máquina), defina `APP_ENV=development`; o `docker-compose.yml` já faz isso.
 
 ---
 
@@ -40,3 +43,13 @@ A arquitetura da Fase 2 foi preparada no padrão 12-Factor para rodar **localmen
 1. No projeto da Vercel (`axioma-impatech`), acesse **Settings > Environment Variables**.
 2. Adicione `NEXT_PUBLIC_API_URL` com a URL HTTPS da API no Render (`https://<sua-api>.onrender.com`, sem barra no final).
 3. Dispare um redeploy na Vercel para que o frontend passe a apontar para a API em produção.
+
+---
+
+## Quando alguém deixa a equipe
+
+As listas `ADM_EMAILS`, `SUPERVISOR_EMAILS` e `MEMBRO_EMAILS` só **promovem** no login com o Google: tirar um e-mail delas não rebaixa uma conta que já existe. Para encerrar o acesso de quem saiu:
+
+1. No Render, tire o e-mail das três listas (e de `OWNER_EMAILS`, se for o caso). Sem isso, o login seguinte com o Google devolveria à conta o perfil que a lista dá.
+2. No painel, em **Administração**, **desative** a conta (ou rebaixe o perfil). A API revoga na hora todas as chaves `axm_` da pessoa e encerra as sessões abertas dela; reativar a conta depois não faz as chaves nem as sessões antigas voltarem. A trilha de auditoria (`admin.user_update`) registra quantas chaves foram revogadas.
+3. Regras que o painel aplica: os perfis `ADM`, `SUPERVISOR` e `MEMBRO` só podem ser dados a contas que entraram com o Google institucional (se a pessoa nunca entrou, peça que entre uma vez); a API recusa rebaixar ou desativar a última conta `ADM` ativa; contas de `OWNER_EMAILS` não podem ser rebaixadas nem desativadas por outro ADM.
