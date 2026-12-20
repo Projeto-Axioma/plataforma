@@ -143,6 +143,7 @@ register_limiter = SlidingWindowLimiter()
 exam_start_limiter = SlidingWindowLimiter()
 application_create_limiter = SlidingWindowLimiter()
 qr_checkin_failure_limiter = SlidingWindowLimiter()
+document_upload_limiter = SlidingWindowLimiter()
 
 
 def reset_all_limiters() -> None:
@@ -156,5 +157,6 @@ def reset_all_limiters() -> None:
         exam_start_limiter,
         application_create_limiter,
         qr_checkin_failure_limiter,
+        document_upload_limiter,
     ):
         limiter.reset()

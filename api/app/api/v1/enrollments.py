@@ -13,7 +13,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.deps import AppSettings, CurrentUser, DbSession, require_roles
 from app.core.config import Settings
-from app.core.rate_limit import SlidingWindowLimiter
+from app.core.rate_limit import document_upload_limiter
 from app.models.base import utc_now
 from app.models.selection import (
     Application,
@@ -63,7 +63,6 @@ _UPLOAD_MAX_FIELD_BYTES = 1024
 # imagem gasta processador; três documentos com algumas trocas cabem com folga.
 DOCUMENT_UPLOAD_LIMIT = 12
 DOCUMENT_UPLOAD_WINDOW_SECONDS = 10 * 60
-document_upload_limiter = SlidingWindowLimiter()
 
 # Só quem foi convocado (ou já está matriculado) envia documentos.
 _UPLOAD_STATUSES = (ApplicationStatus.CONVOCADO, ApplicationStatus.MATRICULADO)
