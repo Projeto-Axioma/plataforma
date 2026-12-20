@@ -21,6 +21,9 @@ class AuthConfigResponse(StrictSchema):
     google_oauth_enabled: bool
     dev_auth_bypass: bool
     institutional_domain: str
+    # Endereço público da API (variável `PUBLIC_API_URL`), usado pelo painel de chaves
+    # no trecho de configuração do cliente MCP. Ausente quando não está configurado.
+    public_api_url: str | None = None
 
 
 class RegisterRequest(StrictSchema):

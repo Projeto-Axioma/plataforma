@@ -549,3 +549,79 @@ async def test_existing_key_without_expiry_keeps_working_and_can_be_revoked(
     after = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {raw_key}"})
     assert after.status_code == 401
 
+
+# ----------------------------------------------------------------------------
+# T-16 · KEY-07: URL pública da API em /auth/config
+# ----------------------------------------------------------------------------
+
+
+async def test_auth_config_omits_public_api_url_when_not_configured(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PUBLIC_API_URL", raising=False)
+    data = (await client.get("/api/v1/auth/config")).json()
+    assert "public_api_url" not in data
+    # O restante da resposta não muda.
+    assert data["institutional_domain"] == "impatech.edu.br"
+    assert data["dev_auth_bypass"] is True
+
+
+@pytest.mark.parametrize(
+    ("configured", "expected"),
+    [
+        ("https://axioma-api.onrender.com", "https://axioma-api.onrender.com"),
+        ("  https://axioma-api.onrender.com/  ", "https://axioma-api.onrender.com"),
+        ("https://api.exemplo.org/base/", "https://api.exemplo.org/base"),
+        ("http://localhost:5001", "http://localhost:5001"),
+        ("http://127.0.0.1:5001/", "http://127.0.0.1:5001"),
+        ("http://[::1]:5001", "http://[::1]:5001"),
+    ],
+)
+async def test_auth_config_returns_the_configured_public_api_url(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, configured: str, expected: str
+) -> None:
+    monkeypatch.setenv("PUBLIC_API_URL", configured)
+    resp = await client.get("/api/v1/auth/config")
+    assert resp.status_code == 200
+    assert resp.json()["public_api_url"] == expected
+
+
+@pytest.mark.parametrize(
+    "configured",
+    [
+        "javascript:alert(1)",
+        "data:text/html,<script>1</script>",
+        "ftp://api.exemplo.org",
+        "http://api.exemplo.org",  # texto puro fora da máquina local
+        "http://localhost.exemplo.org",  # parece local, mas não é
+        "https://api.exemplo.org:99999",
+        "https://api.exemplo.org/com espaco",
+        "https://usuario:senha@api.exemplo.org",
+        "https://api.exemplo.org/?token=1",
+        "https://api.exemplo.org/#frag",
+        "https://",
+        "api.exemplo.org",
+        "https://api.exemplo.org/" + "a" * 3000,
+        "   ",
+    ],
+)
+async def test_auth_config_ignores_an_invalid_public_api_url_without_failing(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, configured: str
+) -> None:
+    monkeypatch.setenv("PUBLIC_API_URL", configured)
+    resp = await client.get("/api/v1/auth/config")
+    # Um valor ruim não pode derrubar a tela de login, que depende desta rota.
+    assert resp.status_code == 200, resp.text
+    assert "public_api_url" not in resp.json()
+    assert resp.json()["institutional_domain"] == "impatech.edu.br"
+
+
+async def test_auth_config_reads_public_api_url_from_env_local_file(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    # Em desenvolvimento a API lê `.env.local`, como o resto da configuração.
+    monkeypatch.delenv("PUBLIC_API_URL", raising=False)
+    (tmp_path / ".env.local").write_text("PUBLIC_API_URL=https://da-api.exemplo.org/\n")
+    monkeypatch.chdir(tmp_path)
+    resp = await client.get("/api/v1/auth/config")
+    assert resp.json()["public_api_url"] == "https://da-api.exemplo.org"
