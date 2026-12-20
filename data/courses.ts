@@ -46,7 +46,7 @@ export const COURSES_CATALOG: CourseItem[] = [
   {
     slug: "calculo-com-probabilidade",
     repoFolder: "Cursos_Extensivos/Cursos/Calculo_com_Probabilidade",
-    title: "Cálculo com Probabilidade",
+    title: "Probabilidade e Cálculo",
     modality: "extensivo",
     area: "Combinatória e Probabilidade",
     summary:
