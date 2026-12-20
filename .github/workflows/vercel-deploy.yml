@@ -35,7 +35,8 @@ env:
 # - deploy-preview: pull requests do próprio repositório e execução manual com
 #   ambiente "preview". Não recebe id-token nem faz a sincronização do Drive,
 #   então o código de um pull request nunca tem acesso a credencial do Google.
-# - deploy-production: push na main e execução manual com ambiente "production".
+# - deploy-production: push na main e execução manual com ambiente "production"
+#   disparada a partir da main (em qualquer outra branch o job nem começa).
 #   É o único com id-token: write e com os passos do Drive.
 #
 # O VERCEL_TOKEN só entra no env dos passos que falam com a Vercel (verificação,
@@ -111,9 +112,13 @@ jobs:
     permissions:
       contents: read
       id-token: write # OIDC do GitHub -> token do Google para ler as fotos do Drive
+    # Só a main publica em produção (revisão externa, achado 2): sem esta checagem,
+    # uma execução manual escolhendo outra branch rodaria o build de produção com
+    # id-token: write e publicaria na Vercel código que não passou por revisão.
     if: >
-      github.event_name == 'push' ||
-      (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && inputs.environment == 'production'))
     env:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
