@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from app.api.deps import CurrentUser, DbSession, require_roles
 from app.core.rate_limit import application_create_limiter
 from app.core.security import ensure_utc
+from app.models.base import utc_now
 from app.models.edition import Edition
 from app.models.selection import (
     Application,
@@ -21,6 +22,7 @@ from app.models.selection import (
 )
 from app.models.user import User, UserRole
 from app.schemas.selection import (
+    REGULATION_VERSION,
     AdminApplicationItemResponse,
     AdminApplicationsListResponse,
     AdminApplicationUpdateRequest,
@@ -30,24 +32,33 @@ from app.schemas.selection import (
     ApplicationCreateRequest,
     ApplicationMeResponse,
     ApplicationResponse,
+    CourseDemandResponse,
     CoursePublic,
     ExamQuestionCreateRequest,
     ExamQuestionUpdateRequest,
+    ExamRequirementResponse,
+    ModalityExamRequirementResponse,
     RankingRunRequest,
     RankingRunResponse,
     ResultsPublicationRequest,
     SelectionCurrentResponse,
     SelectionEditionPublic,
+    SupervisorApplicationsListResponse,
 )
 from app.services.audit import record_audit
 from app.services.exam_grading import finalize_pending_attempts, regrade_edition_attempts
 from app.services.ranking import run_edition_ranking
 from app.services.selection_helpers import (
+    clear_exam_requirement,
+    compute_exam_demand,
+    disqualify_absent_candidates,
     get_courses_map,
     get_current_edition,
+    record_exam_requirement,
     returning_enrollment_verified,
     serialize_admin_application,
     serialize_application,
+    serialize_supervisor_application,
 )
 
 router = APIRouter(tags=["seleção"])
@@ -241,6 +252,8 @@ async def create_application(
             db, user_id=current_user.id, edition_id=edition.id
         )
 
+    # As declarações valem a partir deste momento; o servidor registra data e hora.
+    declared_at = utc_now()
     application = Application(
         edition_id=edition.id,
         user_id=current_user.id,
@@ -249,6 +262,7 @@ async def create_application(
         returning_verified=returning_verified,
         first_choice_course_id=first_choice_id,
         second_choice_course_id=second_choice_id,
+        wants_both_courses=payload.wants_both_courses,
         school_name=payload.school_name,
         school_type=payload.school_type,
         grade_level=payload.grade_level,
@@ -256,6 +270,8 @@ async def create_application(
         guardian_name=payload.guardian_name,
         guardian_email=str(payload.guardian_email) if payload.guardian_email else None,
         previous_edition_note=payload.previous_edition_note,
+        regulation_accepted_at=declared_at,
+        guardian_consent_at=declared_at if payload.is_minor() else None,
         status=ApplicationStatus.INSCRITO,
     )
     db.add(application)
@@ -269,8 +285,12 @@ async def create_application(
             metadata={
                 "edition_code": edition.code,
                 "modality": payload.modality.value,
+                "wants_both_courses": payload.wants_both_courses,
                 "is_returning_student": payload.is_returning_student,
                 "returning_verified": returning_verified,
+                "regulation_version": REGULATION_VERSION,
+                "regulation_accepted": True,
+                "guardian_consent": application.guardian_consent_at is not None,
             },
         )
         await db.commit()
@@ -335,6 +355,12 @@ async def update_edition_settings(
     ):
         changes["registration_open"] = payload.registration_open
         edition.registration_open = payload.registration_open
+        if payload.registration_open:
+            # Inscrições reabertas: a decisão sobre a prova volta a ficar pendente.
+            clear_exam_requirement(edition)
+        else:
+            # Encerrar as inscrições decide, por modalidade, se haverá prova (3.3).
+            changes["exam_required"] = await record_exam_requirement(db, edition)
     if payload.exam_open is not None and payload.exam_open != edition.exam_open:
         changes["exam_open"] = payload.exam_open
         edition.exam_open = payload.exam_open
@@ -373,6 +399,48 @@ async def update_edition_settings(
     return SelectionEditionPublic.model_validate(edition)
 
 
+@router.get(
+    "/admin/selection/editions/{edition_id}/exam-requirement",
+    response_model=ExamRequirementResponse,
+)
+async def get_exam_requirement(
+    edition_id: UUID,
+    db: DbSession,
+    _viewer: SelectionReaders,
+) -> ExamRequirementResponse:
+    """Haverá prova em cada modalidade? Mostra a decisão gravada e a conta de agora."""
+    edition = await _get_edition_or_404(db, edition_id)
+    demand = await compute_exam_demand(db, edition)
+    return ExamRequirementResponse(
+        registration_open=edition.registration_open,
+        modalities=[
+            ModalityExamRequirementResponse(
+                modality=item.modality,
+                applicants=item.applicants,
+                vacancies=item.vacancies,
+                exam_required_now=item.exam_required,
+                exam_required=(
+                    edition.minicurso_exam_required
+                    if item.modality == CourseModality.MINICURSO
+                    else edition.extensivo_exam_required
+                ),
+                has_attempts=item.has_attempts,
+                courses=[
+                    CourseDemandResponse(
+                        course_id=cd.course.id,
+                        slug=cd.course.slug,
+                        name=cd.course.name,
+                        capacity=cd.course.capacity,
+                        demand=cd.demand,
+                    )
+                    for cd in item.courses
+                ],
+            )
+            for item in demand.values()
+        ],
+    )
+
+
 @router.post(
     "/admin/selection/editions/{edition_id}/results",
     response_model=SelectionEditionPublic,
@@ -394,6 +462,13 @@ async def publish_edition_results(
 
     if payload.published != edition.results_published:
         edition.results_published = payload.published
+        metadata: dict[str, object] = {"edition_code": edition.code}
+        if payload.published:
+            # Ausente na prova vira "não selecionado" (seção 3.3).
+            metadata["attempts_finalized"] = await finalize_pending_attempts(db, edition)
+            metadata["absent_disqualified"] = await disqualify_absent_candidates(
+                db, edition
+            )
         await record_audit(
             db,
             actor_id=admin.id,
@@ -403,7 +478,7 @@ async def publish_edition_results(
                 else "selection.results_unpublished"
             ),
             target=str(edition.id),
-            metadata={"edition_code": edition.code},
+            metadata=metadata,
         )
         await db.commit()
         await db.refresh(edition)
@@ -412,15 +487,16 @@ async def publish_edition_results(
 
 
 @router.get(
-    "/admin/selection/applications", response_model=AdminApplicationsListResponse
+    "/admin/selection/applications",
+    response_model=AdminApplicationsListResponse | SupervisorApplicationsListResponse,
 )
 async def list_admin_applications(
     db: DbSession,
-    _viewer: SelectionReaders,
+    viewer: SelectionReaders,
     modality: CourseModality | None = None,
     status_filter: Annotated[ApplicationStatus | None, Query(alias="status")] = None,
     returning_only: bool | None = None,
-) -> AdminApplicationsListResponse:
+) -> AdminApplicationsListResponse | SupervisorApplicationsListResponse:
     edition = await get_current_edition(db)
     query = select(Application, User).join(User, Application.user_id == User.id).where(
         Application.edition_id == edition.id
@@ -438,6 +514,15 @@ async def list_admin_applications(
         Application.created_at.asc(),
     )
     rows = (await db.execute(query)).all()
+    courses_by_id = await get_courses_map(db, edition.id)
+
+    # Dados pessoais e documentos só para a coordenação (Regulamento, seção 10).
+    if viewer.role != UserRole.ADM:
+        reduced = [
+            serialize_supervisor_application(app, user, courses_by_id)
+            for app, user in rows
+        ]
+        return SupervisorApplicationsListResponse(total=len(reduced), items=reduced)
 
     app_ids = [app.id for app, _ in rows]
     docs_by_app: dict[UUID, list[EnrollmentDocument]] = defaultdict(list)
@@ -450,7 +535,6 @@ async def list_admin_applications(
         for doc in docs_res.scalars().all():
             docs_by_app[doc.application_id].append(doc)
 
-    courses_by_id = await get_courses_map(db, edition.id)
     items = [
         serialize_admin_application(app, user, courses_by_id, docs_by_app[app.id])
         for app, user in rows
@@ -491,16 +575,52 @@ async def update_admin_application(
             )
         application.assigned_course_id = course.id
 
+    if "assigned_second_course_id" in payload.model_fields_set:
+        second_id = payload.assigned_second_course_id
+        if second_id is not None:
+            second = courses_by_id.get(second_id)
+            if (
+                second is None
+                or not second.is_active
+                or second.modality != CourseModality.EXTENSIVO
+                or second.id == application.assigned_course_id
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        "O segundo curso deve ser um curso longo desta edição, "
+                        "diferente da turma atribuída."
+                    ),
+                )
+        application.assigned_second_course_id = second_id
+
     if payload.status is not None:
         if payload.status == ApplicationStatus.CONVOCADO and application.assigned_course_id is None:
             if application.first_choice_course_id in courses_by_id:
                 application.assigned_course_id = application.first_choice_course_id
+                # Reingressante que pediu dois cursos longos: ocupa vagas à parte e
+                # não está sujeito ao limite de cada curso (seção 3.7).
+                if (
+                    application.is_returning_student
+                    and application.wants_both_courses
+                    and application.assigned_second_course_id is None
+                    and application.second_choice_course_id in courses_by_id
+                ):
+                    application.assigned_second_course_id = (
+                        application.second_choice_course_id
+                    )
             else:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Informe a turma atribuída ao convocar o candidato.",
                 )
         application.status = payload.status
+
+    if (
+        application.assigned_second_course_id is not None
+        and application.assigned_second_course_id == application.assigned_course_id
+    ):
+        application.assigned_second_course_id = None
 
     if "admin_notes" in payload.model_fields_set:
         application.admin_notes = payload.admin_notes
@@ -515,6 +635,11 @@ async def update_admin_application(
             "assigned_course_id": (
                 str(application.assigned_course_id)
                 if application.assigned_course_id
+                else None
+            ),
+            "assigned_second_course_id": (
+                str(application.assigned_second_course_id)
+                if application.assigned_second_course_id
                 else None
             ),
             "is_returning_student": application.is_returning_student,
@@ -539,9 +664,9 @@ async def update_admin_application(
 )
 async def execute_ranking(
     edition_id: UUID,
-    payload: RankingRunRequest,
     db: DbSession,
     admin: AdmUser,
+    payload: RankingRunRequest | None = None,
 ) -> RankingRunResponse:
     edition = await _get_edition_or_404(db, edition_id, lock=True)
 
@@ -553,11 +678,7 @@ async def execute_ranking(
             detail="Feche a prova antes de executar a classificação.",
         )
 
-    summary = await run_edition_ranking(
-        db,
-        edition,
-        include_ties_at_cutoff=payload.include_ties_at_cutoff,
-    )
+    summary = await run_edition_ranking(db, edition)
 
     await record_audit(
         db,
@@ -565,13 +686,19 @@ async def execute_ranking(
         action="selection.ranking_executed",
         target=str(edition.id),
         metadata={
-            "include_ties_at_cutoff": payload.include_ties_at_cutoff,
             "convocados_minicurso": summary.convocados_minicurso,
             "convocados_extensivo": summary.convocados_extensivo,
             "lista_espera": summary.lista_espera,
-            "ties_included": summary.ties_included,
             "course_allocations": summary.course_allocations,
             "attempts_finalized": summary.attempts_finalized,
+            "seat_holders_kept": summary.seat_holders_kept,
+            "double_course_allocations": summary.double_course_allocations,
+            "exam_required": summary.exam_required,
+            # Sorteio de desempate: com a semente, qualquer pessoa refaz a ordem
+            # (SHA-256 de "<semente>:<id da inscrição>", do menor para o maior).
+            "tiebreak_method": "sha256(seed:application_id)",
+            "tiebreak_seeds": summary.tiebreak_seeds,
+            "tiebreak_seeds_created": summary.seeds_created,
         },
     )
     await db.commit()
@@ -580,9 +707,12 @@ async def execute_ranking(
         convocados_minicurso=summary.convocados_minicurso,
         convocados_extensivo=summary.convocados_extensivo,
         lista_espera=summary.lista_espera,
-        ties_included=summary.ties_included,
         course_allocations=summary.course_allocations,
         attempts_finalized=summary.attempts_finalized,
+        tiebreak_seeds=summary.tiebreak_seeds,
+        seat_holders_kept=summary.seat_holders_kept,
+        double_course_allocations=summary.double_course_allocations,
+        exam_required=summary.exam_required,
     )
 
 

@@ -35,6 +35,16 @@ class Edition(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     results_published: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
+    # Haverá prova em cada modalidade? (Regulamento, seção 3.3.) Decidido no servidor e
+    # gravado quando o ADM encerra as inscrições; nulo enquanto não há decisão (aí vale
+    # a regra conservadora: há prova).
+    minicurso_exam_required: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    extensivo_exam_required: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Sementes do sorteio de desempate (Regulamento, seção 3.3), uma por modalidade:
+    # geradas na primeira classificação e guardadas, para que reexecutar a
+    # classificação dê a mesma ordem e qualquer pessoa possa refazer o sorteio.
+    minicurso_draw_seed: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    extensivo_draw_seed: Mapped[str | None] = mapped_column(String(64), nullable=True)
     exam_duration_minutes: Mapped[int] = mapped_column(
         Integer, nullable=False, default=180, server_default="180"
     )

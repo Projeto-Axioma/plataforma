@@ -5,6 +5,7 @@ import {
   ApiError,
   createAdminQuestion,
   deleteAdminQuestion,
+  getExamRequirement,
   listAdminApplications,
   listAdminQuestions,
   revalidatePublicPaths,
@@ -13,17 +14,19 @@ import {
   updateAdminApplication,
   updateAdminEdition,
   updateAdminQuestion,
-  type AdminApplicationItem,
   type AdminExamQuestion,
   type ApplicationStatus,
   type AuthUser,
   type CourseModality,
+  type ExamRequirementResponse,
   type RankingRunResponse,
+  type SelectionApplicationItem,
   type SelectionCurrentResponse,
 } from "@/lib/api";
 import {
   APPLICATION_STATUS_META,
   MODALITY_LABELS,
+  examRequirementLabel,
 } from "@/lib/selection-labels";
 
 interface AdminSelectionViewProps {
@@ -57,7 +60,11 @@ export default function AdminSelectionView({
   const isAdm = user.role === "ADM";
 
   const [activeTab, setActiveTab] = useState<AdminTab>("candidatos");
-  const [applications, setApplications] = useState<AdminApplicationItem[]>([]);
+  const [applications, setApplications] = useState<SelectionApplicationItem[]>(
+    [],
+  );
+  const [examRequirement, setExamRequirement] =
+    useState<ExamRequirementResponse | null>(null);
   const [questions, setQuestions] = useState<AdminExamQuestion[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -65,11 +72,13 @@ export default function AdminSelectionView({
   const [filterStatus, setFilterStatus] = useState<ApplicationStatus | "">("");
   const [returningOnly, setReturningOnly] = useState(false);
 
-  const [includeTies, setIncludeTies] = useState(true);
   const [runningRanking, setRunningRanking] = useState(false);
   const [rankingSummary, setRankingSummary] =
     useState<RankingRunResponse | null>(null);
   const [rowCourses, setRowCourses] = useState<Record<string, string>>({});
+  const [rowSecondCourses, setRowSecondCourses] = useState<
+    Record<string, string>
+  >({});
   const [rowStatuses, setRowStatuses] = useState<
     Record<string, ApplicationStatus>
   >({});
@@ -111,14 +120,24 @@ export default function AdminSelectionView({
       });
       setApplications(appsResp.items);
       const nextCourses: Record<string, string> = {};
+      const nextSecondCourses: Record<string, string> = {};
       const nextStatuses: Record<string, ApplicationStatus> = {};
       for (const item of appsResp.items) {
         nextCourses[item.id] =
           item.assigned_course_id ?? item.first_choice_course_id ?? "";
+        // Reingressante que pediu dois cursos longos (vagas à parte, seção 3.7):
+        // a 2ª opção já vem sugerida como segundo curso.
+        nextSecondCourses[item.id] =
+          item.assigned_second_course_id ??
+          (item.is_returning_student && item.wants_both_courses
+            ? (item.second_choice_course_id ?? "")
+            : "");
         nextStatuses[item.id] = item.status;
       }
       setRowCourses(nextCourses);
+      setRowSecondCourses(nextSecondCourses);
       setRowStatuses(nextStatuses);
+      setExamRequirement(await getExamRequirement(selection.edition.id));
 
       if (isAdm) {
         const qList = await listAdminQuestions();
@@ -138,7 +157,7 @@ export default function AdminSelectionView({
     } finally {
       setLoading(false);
     }
-  }, [filterModality, filterStatus, isAdm, returningOnly]);
+  }, [filterModality, filterStatus, isAdm, returningOnly, selection.edition.id]);
 
   useEffect(() => {
     reloadData();
@@ -153,8 +172,13 @@ export default function AdminSelectionView({
     try {
       await updateAdminEdition(selection.edition.id, { [field]: nextVal });
       await revalidatePublicPaths(["/", "/selecao"]);
-      setFeedback("Configuração da edição atualizada.");
+      setFeedback(
+        field === "registration_open" && !nextVal
+          ? "Inscrições encerradas. A decisão sobre a prova de cada modalidade foi registrada abaixo."
+          : "Configuração da edição atualizada.",
+      );
       onEditionUpdated();
+      await reloadData();
     } catch (error) {
       setErrorMessage(
         error instanceof ApiError
@@ -221,7 +245,7 @@ export default function AdminSelectionView({
     setErrorMessage(null);
     setRunningRanking(true);
     try {
-      const result = await runEditionRanking(selection.edition.id, includeTies);
+      const result = await runEditionRanking(selection.edition.id);
       setRankingSummary(result);
       setFeedback("Classificação executada e convocações atualizadas.");
       await reloadData();
@@ -244,10 +268,14 @@ export default function AdminSelectionView({
     setErrorMessage(null);
     const chosenStatus = overrideStatus ?? rowStatuses[appId];
     const chosenCourse = rowCourses[appId] || null;
+    const item = applications.find((a) => a.id === appId);
+    const chosenSecond =
+      item?.modality === "extensivo" ? rowSecondCourses[appId] || null : null;
     try {
       await updateAdminApplication(appId, {
         status: chosenStatus,
         assigned_course_id: chosenCourse,
+        assigned_second_course_id: chosenSecond,
       });
       setFeedback("Situação da inscrição atualizada.");
       await reloadData();
@@ -483,16 +511,11 @@ export default function AdminSelectionView({
 
         {isAdm && (
           <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-white/15 pt-4">
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-alternative">
-              <input
-                type="checkbox"
-                checked={includeTies}
-                onChange={(event) => setIncludeTies(event.target.checked)}
-                className="h-4 w-4 accent-primary"
-              />
-              Incluir empatados na nota de corte (aceitar vaga extra quando
-              houver empate)
-            </label>
+            <p className="max-w-xl text-sm text-alternative">
+              Empates na nota são decididos por sorteio auditável (a semente
+              fica registrada) e ninguém é convocado acima das vagas. Quem já
+              foi convocado mantém a vaga se a classificação for refeita.
+            </p>
 
             <button
               type="button"
@@ -508,6 +531,69 @@ export default function AdminSelectionView({
         )}
       </section>
 
+      {examRequirement && (
+        <section className="cartao p-5" aria-labelledby="prova-por-modalidade">
+          <h3
+            id="prova-por-modalidade"
+            className="font-display text-lg font-semibold text-secondary"
+          >
+            Haverá prova? (Regulamento, seção 3.3)
+          </h3>
+          <p className="mt-1 text-sm text-text">
+            {examRequirement.registration_open
+              ? "As inscrições estão abertas: a decisão é registrada pelo sistema quando forem encerradas. Abaixo, a conta com as inscrições de agora."
+              : "Decisão registrada ao encerrar as inscrições. Na modalidade sem prova, todos os inscritos são convocados diretamente ao executar a classificação."}
+          </p>
+          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+            {examRequirement.modalities.map((item) => (
+              <div key={item.modality} className="cartao-item p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-display font-semibold text-secondary">
+                    {MODALITY_LABELS[item.modality]}
+                  </p>
+                  <span
+                    className={`etiqueta ${
+                      item.exam_required === null
+                        ? "border-primary/35 bg-primary/15 text-secondary"
+                        : item.exam_required
+                          ? "border-dados/50 bg-dados/15 text-secondary"
+                          : "border-computacao/40 bg-computacao/12 text-secondary"
+                    }`}
+                  >
+                    {examRequirementLabel(item.exam_required)}
+                  </span>
+                </div>
+                <p className="mt-2 text-sm text-text">
+                  {item.applicants} inscrito(s) sem contar reingressantes ·{" "}
+                  {item.vacancies} vaga(s)
+                  {item.exam_required === null
+                    ? ` · se encerrasse agora: ${
+                        item.exam_required_now ? "com prova" : "sem prova"
+                      }`
+                    : ""}
+                </p>
+                {item.courses.length > 0 && (
+                  <ul className="mt-2 space-y-1 text-sm text-text">
+                    {item.courses.map((course) => (
+                      <li key={course.course_id}>
+                        {course.name}: {course.demand} pedido(s) para{" "}
+                        {course.capacity} vaga(s)
+                        {course.demand > course.capacity ? " (passa das vagas)" : ""}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {item.has_attempts && (
+                  <p className="aviso aviso-atencao mt-2">
+                    Já há prova iniciada nesta modalidade: a prova continua valendo.
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {rankingSummary && (
         <section
           role="status"
@@ -520,8 +606,10 @@ export default function AdminSelectionView({
             Convocados Minicursos: <strong>{rankingSummary.convocados_minicurso}</strong>{" "}
             · Convocados cursos longos:{" "}
             <strong>{rankingSummary.convocados_extensivo}</strong> · Lista de
-            espera: <strong>{rankingSummary.lista_espera}</strong> · Empates
-            incluídos: <strong>{rankingSummary.ties_included}</strong>
+            espera: <strong>{rankingSummary.lista_espera}</strong> · Vagas
+            mantidas: <strong>{rankingSummary.seat_holders_kept}</strong> ·
+            Convocados nos dois cursos longos:{" "}
+            <strong>{rankingSummary.double_course_allocations}</strong>
             {rankingSummary.attempts_finalized ? (
               <>
                 {" "}
@@ -530,6 +618,27 @@ export default function AdminSelectionView({
               </>
             ) : null}
           </p>
+          <p className="mt-1">
+            {Object.entries(rankingSummary.exam_required)
+              .map(
+                ([mod, required]) =>
+                  `${MODALITY_LABELS[mod as CourseModality] ?? mod}: ${
+                    required ? "com prova" : "sem prova (convocação direta)"
+                  }`,
+              )
+              .join(" · ")}
+          </p>
+          {Object.keys(rankingSummary.tiebreak_seeds).length > 0 && (
+            <p className="mt-1 break-all text-sm text-text">
+              Sementes do sorteio:{" "}
+              {Object.entries(rankingSummary.tiebreak_seeds)
+                .map(
+                  ([mod, seed]) =>
+                    `${MODALITY_LABELS[mod as CourseModality] ?? mod} ${seed}`,
+                )
+                .join(" · ")}
+            </p>
+          )}
           <div className="mt-2 flex flex-wrap gap-2 text-sm">
             {Object.entries(rankingSummary.course_allocations).map(
               ([slug, count]) => (
@@ -666,9 +775,11 @@ export default function AdminSelectionView({
                           <p className="font-semibold text-secondary">
                             {item.user_name}
                           </p>
-                          <p className="text-sm text-text">
-                            {item.user_email}
-                          </p>
+                          {"user_email" in item && (
+                            <p className="text-sm text-text">
+                              {item.user_email}
+                            </p>
+                          )}
                         </td>
                         <td className="py-3 pr-3">
                           <span className="font-semibold text-secondary">
@@ -688,6 +799,11 @@ export default function AdminSelectionView({
                                 Não verificado
                               </span>
                             )}
+                          {item.wants_both_courses && (
+                            <span className="etiqueta ml-2 border-computacao/40 bg-computacao/12 text-secondary">
+                              Quer cursar as duas
+                            </span>
+                          )}
                           <p className="text-sm text-text">
                             1ª: {item.first_choice_name ?? "Minicursos"}
                             {item.second_choice_name
@@ -700,10 +816,16 @@ export default function AdminSelectionView({
                             ? "Dispensado"
                             : item.exam_score !== null
                               ? `${item.exam_score.toFixed(1)} (${item.ranking_position ?? "—"}º)`
-                              : "Pendente"}
+                              : (item.modality === "minicurso"
+                                    ? selection.edition.minicurso_exam_required
+                                    : selection.edition.extensivo_exam_required) ===
+                                  false
+                                ? "Sem prova"
+                                : "Pendente"}
                         </td>
                         <td className="py-3 pr-3">
                           {isAdm ? (
+                            <div className="flex flex-col gap-1.5">
                             <select
                               aria-label={`Turma para ${item.user_name}`}
                               value={rowCourses[item.id] ?? ""}
@@ -722,8 +844,36 @@ export default function AdminSelectionView({
                                 </option>
                               ))}
                             </select>
+                            {item.modality === "extensivo" && (
+                              <select
+                                aria-label={`Segundo curso longo para ${item.user_name}`}
+                                value={rowSecondCourses[item.id] ?? ""}
+                                onChange={(event) =>
+                                  setRowSecondCourses((prev) => ({
+                                    ...prev,
+                                    [item.id]: event.target.value,
+                                  }))
+                                }
+                                className="rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-2 py-1 text-sm text-secondary focus:border-secondary"
+                              >
+                                <option value="">Sem segundo curso</option>
+                                {matchingCourses
+                                  .filter((c) => c.id !== rowCourses[item.id])
+                                  .map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                      2º curso: {c.name}
+                                    </option>
+                                  ))}
+                              </select>
+                            )}
+                            </div>
                           ) : (
-                            <span>{item.assigned_course_name ?? "—"}</span>
+                            <span>
+                              {item.assigned_course_name ?? "—"}
+                              {item.assigned_second_course_name
+                                ? ` + ${item.assigned_second_course_name}`
+                                : ""}
+                            </span>
                           )}
                         </td>
                         <td className="py-3 pr-3">

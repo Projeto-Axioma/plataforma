@@ -17,8 +17,11 @@ import {
 import {
   APPLICATION_STATUS_META,
   GRADE_LEVEL_LABELS,
+  MIN_APPLICANT_AGE,
   MODALITY_LABELS,
+  REGULATION_TITLE,
   SCHOOL_TYPE_LABELS,
+  examRequirementLabel,
   isMinorFromBirthDate,
 } from "@/lib/selection-labels";
 
@@ -61,13 +64,25 @@ export default function CandidateSelectionView({
   const [guardianName, setGuardianName] = useState("");
   const [guardianEmail, setGuardianEmail] = useState("");
   const [previousEditionNote, setPreviousEditionNote] = useState("");
+  const [wantsBoth, setWantsBoth] = useState(false);
+  const [acceptsRegulation, setAcceptsRegulation] = useState(false);
+  const [guardianConsent, setGuardianConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const isMinor = isMinorFromBirthDate(birthDate);
 
   const resultsPublished = selection.edition.results_published;
-  const takesExam = Boolean(application) && !application?.is_returning_student;
+  // Seção 3.3: a modalidade pode ter sido dispensada da prova ao fim das inscrições.
+  const modalityExamRequired = application
+    ? application.modality === "minicurso"
+      ? selection.edition.minicurso_exam_required
+      : selection.edition.extensivo_exam_required
+    : null;
+  const takesExam =
+    Boolean(application) &&
+    !application?.is_returning_student &&
+    modalityExamRequired !== false;
   const [examState, setExamState] = useState<ExamAttemptStateResponse | null>(
     null,
   );
@@ -107,6 +122,18 @@ export default function CandidateSelectionView({
       );
       return;
     }
+    if (!acceptsRegulation) {
+      setErrorMessage(
+        "Para se inscrever, declare que leu e concorda com o Regulamento e a Chamada.",
+      );
+      return;
+    }
+    if (isMinor && !guardianConsent) {
+      setErrorMessage(
+        "Para menores de 18 anos, declare que o responsável legal está ciente e de acordo com a inscrição.",
+      );
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -116,6 +143,7 @@ export default function CandidateSelectionView({
         first_choice_course_id: modality === "extensivo" ? firstChoiceId : null,
         second_choice_course_id:
           modality === "extensivo" ? secondChoiceId : null,
+        wants_both_courses: modality === "extensivo" && wantsBoth,
         school_name: schoolName,
         school_type: schoolType,
         grade_level: gradeLevel,
@@ -125,6 +153,8 @@ export default function CandidateSelectionView({
         previous_edition_note: isReturning
           ? previousEditionNote.trim() || null
           : null,
+        accepts_regulation: acceptsRegulation,
+        guardian_consent: isMinor && guardianConsent,
       });
       onApplicationChange(created);
     } catch (error) {
@@ -222,8 +252,8 @@ export default function CandidateSelectionView({
                       </span>
                       <span className="mt-1 block text-sm text-text">
                         {mod === "extensivo"
-                          ? "Escolha 1ª e 2ª opção entre Álgebra, Análise e Cálculo com Probabilidade."
-                          : "25 vagas para sábados temáticos com testes por questão."}
+                          ? "Escolha a 1ª e a 2ª opção entre os três cursos longos: Álgebra; Análise; Probabilidade e Cálculo."
+                          : `${selection.edition.minicursos_vacancies} vagas para sábados com tópicos diversos e independentes.`}
                       </span>
                     </button>
                   );
@@ -274,6 +304,35 @@ export default function CandidateSelectionView({
                     ))}
                   </select>
                 </div>
+
+                <div className="sm:col-span-2">
+                  <label className="flex cursor-pointer items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={wantsBoth}
+                      onChange={(event) => setWantsBoth(event.target.checked)}
+                      className="mt-1 h-4 w-4 accent-primary"
+                    />
+                    <span className="text-sm text-secondary">
+                      <strong className="block">
+                        Quero cursar a 1ª e a 2ª opção simultaneamente
+                      </strong>
+                      <span className="text-sm text-text">
+                        Se, na sua vez, os dois cursos tiverem vaga, você fica
+                        com uma vaga em cada um; se não, vale a regra de um
+                        curso só.
+                      </span>
+                    </span>
+                  </label>
+                  {wantsBoth && (
+                    <p className="aviso aviso-atencao mt-3">
+                      A matrícula em dois cursos longos depende da
+                      compatibilidade de horários, que será definida no
+                      calendário dos cursos longos. Não há garantia de que essa
+                      possibilidade exista neste período.
+                    </p>
+                  )}
+                </div>
               </div>
             )}
 
@@ -290,8 +349,10 @@ export default function CandidateSelectionView({
                     Solicitar reingresso (egresso do Projeto Axioma)
                   </strong>
                   <span className="text-sm text-text">
-                    Ex-alunos participantes concorrem a vagas adicionais sem
-                    realizar a prova objetiva on-line.
+                    Para quem já esteve matriculado em qualquer edição anterior
+                    (inclusive o ciclo piloto): não faz a prova on-line, ocupa
+                    vaga à parte e pode escolher qualquer curso, inclusive dois
+                    cursos longos, se houver compatibilidade de horários.
                   </span>
                 </span>
               </label>
@@ -401,8 +462,12 @@ export default function CandidateSelectionView({
                   required
                   value={birthDate}
                   onChange={(event) => setBirthDate(event.target.value)}
+                  aria-describedby="birth-date-hint"
                   className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2.5 text-sm text-text focus:border-secondary"
                 />
+                <p id="birth-date-hint" className="mt-1 text-sm text-text">
+                  Idade mínima de {MIN_APPLICANT_AGE} anos na data da inscrição.
+                </p>
               </div>
             </div>
 
@@ -450,6 +515,53 @@ export default function CandidateSelectionView({
                 </div>
               </div>
             )}
+
+            <fieldset className="cartao-item space-y-3 p-4">
+              <legend className="rotulo-campo px-1">Declarações</legend>
+              <p className="text-sm text-text">
+                Leia o <strong>{REGULATION_TITLE}</strong> e a Chamada desta
+                edição antes de enviar. Seus dados são tratados conforme a{" "}
+                <Link href="/privacidade" className="font-medium underline">
+                  política de privacidade
+                </Link>
+                .
+              </p>
+              <label className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  required
+                  checked={acceptsRegulation}
+                  onChange={(event) =>
+                    setAcceptsRegulation(event.target.checked)
+                  }
+                  className="mt-1 h-4 w-4 accent-primary"
+                />
+                <span className="text-sm font-medium text-secondary">
+                  Li e concordo com o Regulamento e a Chamada.
+                </span>
+              </label>
+              {isMinor && (
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={guardianConsent}
+                    onChange={(event) =>
+                      setGuardianConsent(event.target.checked)
+                    }
+                    className="mt-1 h-4 w-4 accent-primary"
+                  />
+                  <span className="text-sm font-medium text-secondary">
+                    Declaro que meu responsável legal leu o Regulamento e a
+                    Chamada, está ciente desta inscrição e concorda com ela.
+                  </span>
+                </label>
+              )}
+              <p className="text-sm text-text">
+                A data e a hora de cada declaração ficam registradas com a
+                inscrição.
+              </p>
+            </fieldset>
           </div>
 
           <button
@@ -524,8 +636,20 @@ export default function CandidateSelectionView({
               Turma atribuída
             </dt>
             <dd className="mt-1 font-semibold text-secondary">
-              {application.assigned_course_name ?? "Aguardando resultado"}
+              {application.assigned_course_name
+                ? `${application.assigned_course_name}${
+                    application.assigned_second_course_name
+                      ? ` + ${application.assigned_second_course_name}`
+                      : ""
+                  }`
+                : "Aguardando resultado"}
             </dd>
+            {application.wants_both_courses && (
+              <dd className="mt-1 text-sm text-text">
+                Pediu para cursar as duas opções (depende da compatibilidade de
+                horários).
+              </dd>
+            )}
           </div>
 
           <div>
@@ -537,7 +661,9 @@ export default function CandidateSelectionView({
             <dd className="mt-1 font-semibold text-secondary">
               {application.is_returning_student
                 ? "Reingresso (dispensa prova)"
-                : application.exam_score !== null
+                : modalityExamRequired === false
+                  ? "Sem prova nesta modalidade"
+                  : application.exam_score !== null
                   ? `${application.exam_score.toFixed(1)} pts${
                       application.ranking_position
                         ? ` · ${application.ranking_position}º lugar`
@@ -573,7 +699,14 @@ export default function CandidateSelectionView({
         )}
       </section>
 
-      {!application.is_returning_student &&
+      {!application.is_returning_student && (
+        <p className="aviso aviso-atencao">
+          Prova on-line de {MODALITY_LABELS[application.modality]}:{" "}
+          {examRequirementLabel(modalityExamRequired)}.
+        </p>
+      )}
+
+      {takesExam &&
         (examStartsAt || examEndsAt) &&
         !finishedAttempt && (
           <p className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface px-4 py-3 text-sm text-secondary">
@@ -587,7 +720,19 @@ export default function CandidateSelectionView({
           </p>
         )}
 
-      {!application.is_returning_student && showSubmittedReceipt && finishedAttempt ? (
+      {!application.is_returning_student && modalityExamRequired === false ? (
+        <section className="cartao p-6">
+          <p className="text-sm font-medium text-computacao">
+            Sem prova on-line
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-text">
+            Ao fim das inscrições, os inscritos de{" "}
+            {MODALITY_LABELS[application.modality]} couberam nas vagas: não
+            haverá prova nesta modalidade e a convocação é direta. Acompanhe o
+            resultado nesta página e no seu e-mail.
+          </p>
+        </section>
+      ) : !application.is_returning_student && showSubmittedReceipt && finishedAttempt ? (
         <section className="rounded-tr-[2rem] border border-computacao/35 bg-background p-6 sm:p-8">
           <p className="text-sm font-medium text-computacao">Prova enviada</p>
           <h2 className="mt-2 font-display text-2xl font-semibold text-text">

@@ -17,7 +17,6 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
     false,
-    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -155,6 +154,18 @@ class Application(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("courses.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # "Cursar as duas opções simultaneamente" (Regulamento, seção 3.2): depende da
+    # compatibilidade de horários dos cursos longos, sem garantia de que exista.
+    wants_both_courses: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    # Segundo curso longo, para quem ganhou vaga nas duas opções (seção 3.4, item 3)
+    # ou para o reingressante convocado em dois cursos longos (seção 3.7).
+    assigned_second_course_id: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("courses.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     school_name: Mapped[str] = mapped_column(String(180), nullable=False)
     school_type: Mapped[SchoolType] = mapped_column(
         _str_enum(SchoolType, length=24),
@@ -177,8 +188,20 @@ class Application(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     exam_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     ranking_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
     admin_notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Declarações da inscrição (Regulamento, seções 3.2 e 7): o momento em que o candidato
+    # declarou ter lido e concordado com o Regulamento e a Chamada e, se menor de 18 anos,
+    # em que declarou que o responsável legal está ciente e de acordo. Inscrições
+    # anteriores à migração 0011 ficam com nulo.
+    regulation_accepted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    guardian_consent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Nota média no certificado é opcional e depende de pedido do aluno (Regulamento,
+    # seção 5): inscrições novas nascem sem ela. Registros antigos não mudam.
     include_cr_in_certificate: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=True, server_default=true()
+        Boolean, nullable=False, default=False, server_default=false()
     )
 
     exam_attempt: Mapped["ExamAttempt | None"] = relationship(
