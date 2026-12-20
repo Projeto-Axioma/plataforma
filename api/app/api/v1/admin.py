@@ -176,8 +176,9 @@ async def update_user(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
                 "Os perfis ADM, SUPERVISOR e MEMBRO só podem ser dados a contas que "
-                "entraram com o Google institucional. Peça à pessoa para entrar uma vez "
-                "com o Google."
+                "entraram com o Google institucional. Inclua o e-mail institucional da "
+                "pessoa em ADM_EMAILS, SUPERVISOR_EMAILS ou MEMBRO_EMAILS e peça que ela "
+                "entre com o Google: o perfil é aplicado nesse login."
             ),
         )
 

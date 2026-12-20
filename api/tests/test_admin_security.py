@@ -234,6 +234,9 @@ async def test_team_roles_are_refused_for_local_accounts(env: AdminEnv, team_rol
     resp = await _patch(env, admin, candidate, role=team_role)
     assert resp.status_code == 400
     assert "Google" in resp.json()["detail"]
+    # Revisão externa: o login com o Google só aceita quem já está numa lista *_EMAILS,
+    # então a mensagem precisa mandar incluir o e-mail antes (e não só "entrar uma vez").
+    assert "MEMBRO_EMAILS" in resp.json()["detail"]
     assert (await _load_user(env, candidate)).role == UserRole.PUBLICO
 
     # Combinar o perfil proibido com outra mudança também não passa.
