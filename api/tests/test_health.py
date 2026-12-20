@@ -7,7 +7,6 @@ async def test_health_endpoints(client: AsyncClient) -> None:
     assert root_health.json() == {
         "status": "ok",
         "database": "ok",
-        "env": "development",
     }
 
     v1_health = await client.get("/api/v1/health")
