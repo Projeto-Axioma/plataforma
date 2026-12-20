@@ -2031,7 +2031,8 @@ export interface ApiKeyRevokeAllResponse {
 export interface ApiKeyCreateRequest {
   name: string;
   scope: ApiKeyScope;
-  expires_in_days: number | null;
+  /** De 1 a 365. Toda chave nova tem prazo; a API recusa `null`. */
+  expires_in_days: number;
 }
 
 export interface ApiKeyCreateResponse {

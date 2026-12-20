@@ -128,8 +128,8 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
     setErrorMessage(null);
     setSubmitting(true);
     try {
-      const parsedDays =
-        expiresDays === "none" ? null : Number.parseInt(expiresDays, 10);
+      // Toda chave tem prazo: a API recusa pedido sem validade.
+      const parsedDays = Number.parseInt(expiresDays, 10);
       const response = await createApiKey({
         name: name.trim(),
         scope: isSupervisor ? "read_only" : scope,
@@ -320,7 +320,6 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
               <option value="90">90 dias</option>
               <option value="180">180 dias</option>
               <option value="365">365 dias</option>
-              <option value="none">Sem expiração</option>
             </select>
           </label>
 
@@ -535,8 +534,13 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                         Expira:{" "}
                         {item.expires_at
                           ? formatDateTimeBr(item.expires_at)
-                          : "Sem expiração"}
+                          : "Sem prazo (chave antiga)"}
                       </p>
+                      {!item.expires_at && !item.is_revoked ? (
+                        <p className="mt-1 text-[11px] font-semibold text-fisica">
+                          Emitida antes da regra de prazo: revogue e emita outra.
+                        </p>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3 text-xs text-secondary">
                       <p className="tabular-nums">
