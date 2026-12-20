@@ -35,6 +35,11 @@ class Edition(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     results_published: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
+    # Sementes do sorteio de desempate (Regulamento, seção 3.3), uma por modalidade:
+    # geradas na primeira classificação e guardadas, para que reexecutar a
+    # classificação dê a mesma ordem e qualquer pessoa possa refazer o sorteio.
+    minicurso_draw_seed: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    extensivo_draw_seed: Mapped[str | None] = mapped_column(String(64), nullable=True)
     exam_duration_minutes: Mapped[int] = mapped_column(
         Integer, nullable=False, default=180, server_default="180"
     )

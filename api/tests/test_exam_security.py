@@ -158,7 +158,7 @@ async def test_score_and_position_hidden_until_results_published(
     assert (
         await client.post(
             f"/api/v1/admin/selection/editions/{edition.id}/run-ranking",
-            json={"include_ties_at_cutoff": True},
+            json={},
         )
     ).status_code == 200
     published = await client.post(
@@ -517,7 +517,7 @@ async def test_ranking_refused_while_exam_open(
     await _dev_login(client, UserRole.ADM)
     resp = await client.post(
         f"/api/v1/admin/selection/editions/{edition.id}/run-ranking",
-        json={"include_ties_at_cutoff": True},
+        json={},
     )
     assert resp.status_code == 409
 
@@ -570,7 +570,7 @@ async def test_ranking_keeps_disqualified_and_grades_expired_attempts(
     await _dev_login(client, UserRole.ADM)
     resp = await client.post(
         f"/api/v1/admin/selection/editions/{edition.id}/run-ranking",
-        json={"include_ties_at_cutoff": True},
+        json={},
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["attempts_finalized"] == 1
@@ -971,7 +971,7 @@ async def test_edition_transitions_lock_the_edition(
         ("patch", base, {"exam_open": True}),
         ("patch", base, {"exam_open": False}),
         ("post", f"{base}/results", {"published": True}),
-        ("post", f"{base}/run-ranking", {"include_ties_at_cutoff": True}),
+        ("post", f"{base}/run-ranking", {}),
     ]
     for method, url, body in calls:
         with capture_selects() as captured:

@@ -10,6 +10,8 @@ funcionando sobre o esquema novo, então um rollback do deploy não exige downgr
 - `applications.include_cr_in_certificate`: o valor padrão no banco passa a ser falso
   (nota no certificado só a pedido, Regulamento, seção 5). Registros existentes mantêm
   o valor que têm.
+- `editions.minicurso_draw_seed` e `editions.extensivo_draw_seed`: sementes do sorteio
+  de desempate (seção 3.3), gravadas na primeira classificação de cada modalidade.
 - Dados: o curso longo "Cálculo com Probabilidade" passa a se chamar "Probabilidade e
   Cálculo" (só o nome; id, slug e caminho no GitHub não mudam). O downgrade desfaz.
 
@@ -55,11 +57,15 @@ def upgrade() -> None:
             existing_nullable=False,
             server_default=sa.false(),
         )
+    op.add_column("editions", sa.Column("minicurso_draw_seed", sa.String(64), nullable=True))
+    op.add_column("editions", sa.Column("extensivo_draw_seed", sa.String(64), nullable=True))
     _renomear_curso(NOME_ANTIGO, NOME_NOVO)
 
 
 def downgrade() -> None:
     _renomear_curso(NOME_NOVO, NOME_ANTIGO)
+    op.drop_column("editions", "extensivo_draw_seed")
+    op.drop_column("editions", "minicurso_draw_seed")
     with op.batch_alter_table("applications") as batch_op:
         batch_op.alter_column(
             "include_cr_in_certificate",

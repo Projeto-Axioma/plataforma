@@ -548,9 +548,9 @@ async def update_admin_application(
 )
 async def execute_ranking(
     edition_id: UUID,
-    payload: RankingRunRequest,
     db: DbSession,
     admin: AdmUser,
+    payload: RankingRunRequest | None = None,
 ) -> RankingRunResponse:
     edition = await _get_edition_or_404(db, edition_id, lock=True)
 
@@ -562,11 +562,7 @@ async def execute_ranking(
             detail="Feche a prova antes de executar a classificação.",
         )
 
-    summary = await run_edition_ranking(
-        db,
-        edition,
-        include_ties_at_cutoff=payload.include_ties_at_cutoff,
-    )
+    summary = await run_edition_ranking(db, edition)
 
     await record_audit(
         db,
@@ -574,13 +570,16 @@ async def execute_ranking(
         action="selection.ranking_executed",
         target=str(edition.id),
         metadata={
-            "include_ties_at_cutoff": payload.include_ties_at_cutoff,
             "convocados_minicurso": summary.convocados_minicurso,
             "convocados_extensivo": summary.convocados_extensivo,
             "lista_espera": summary.lista_espera,
-            "ties_included": summary.ties_included,
             "course_allocations": summary.course_allocations,
             "attempts_finalized": summary.attempts_finalized,
+            # Sorteio de desempate: com a semente, qualquer pessoa refaz a ordem
+            # (SHA-256 de "<semente>:<id da inscrição>", do menor para o maior).
+            "tiebreak_method": "sha256(seed:application_id)",
+            "tiebreak_seeds": summary.tiebreak_seeds,
+            "tiebreak_seeds_created": summary.seeds_created,
         },
     )
     await db.commit()
@@ -589,9 +588,9 @@ async def execute_ranking(
         convocados_minicurso=summary.convocados_minicurso,
         convocados_extensivo=summary.convocados_extensivo,
         lista_espera=summary.lista_espera,
-        ties_included=summary.ties_included,
         course_allocations=summary.course_allocations,
         attempts_finalized=summary.attempts_finalized,
+        tiebreak_seeds=summary.tiebreak_seeds,
     )
 
 

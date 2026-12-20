@@ -258,15 +258,20 @@ class AdminApplicationUpdateRequest(StrictSchema):
 
 
 class RankingRunRequest(StrictSchema):
-    include_ties_at_cutoff: bool = True
+    """Sem opções: o empate é decidido por sorteio e ninguém é convocado acima das vagas.
+
+    A antiga opção `include_ties_at_cutoff` foi removida de propósito (Regulamento,
+    seção 3.3); enviá-la é recusado, para nenhum cliente achar que ela ainda vale.
+    """
 
 
 class RankingRunResponse(StrictSchema):
     convocados_minicurso: int
     convocados_extensivo: int
     lista_espera: int
-    ties_included: int
     course_allocations: dict[str, int]
+    # Semente do sorteio de desempate de cada modalidade classificada.
+    tiebreak_seeds: dict[str, str] = Field(default_factory=dict)
     # Tentativas que estavam "em andamento" e foram corrigidas antes de ranquear.
     attempts_finalized: int = 0
 

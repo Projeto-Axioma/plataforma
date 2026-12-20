@@ -310,7 +310,7 @@ async def test_exam_auto_submit_when_timer_expires(
     assert att.score == 2.0
 
 
-async def test_balanced_ranking_ties_at_cutoff_and_returning_approval(
+async def test_ranking_draw_at_cutoff_and_returning_approval(
     client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
@@ -383,16 +383,18 @@ async def test_balanced_ranking_ties_at_cutoff_and_returning_approval(
     await _dev_login(client, UserRole.ADM)
     run_resp = await client.post(
         f"/api/v1/admin/selection/editions/{edition.id}/run-ranking",
-        json={"include_ties_at_cutoff": True},
+        json={},
     )
     assert run_resp.status_code == 200, run_resp.text
     summary = run_resp.json()
-    assert summary["convocados_extensivo"] == 7
-    assert summary["ties_included"] == 1
-    # Todos os 3 cursos extensivos devem receber alunos equilibradamente (c0>=2, c1==2, c2>=2).
-    assert summary["course_allocations"][c0.slug] >= 2
+    # Regulamento 3.3: o empate no corte é decidido por sorteio e ninguém passa das
+    # 6 vagas; um dos dois empatados em 5 vai para a lista de espera.
+    assert summary["convocados_extensivo"] == 6
+    assert summary["lista_espera"] == 1
+    assert "ties_included" not in summary
+    assert summary["course_allocations"][c0.slug] == 2
     assert summary["course_allocations"][c1.slug] == 2
-    assert summary["course_allocations"][c2.slug] >= 2
+    assert summary["course_allocations"][c2.slug] == 2
 
     # ADM aprova reingressante em vaga adicional sem depender da prova
     approve_re = await client.patch(

@@ -1,4 +1,16 @@
-from dataclasses import dataclass
+"""Classificação e convocação da seleção (Regulamento 2027/1, seções 3.3 e 3.4).
+
+Toda decisão é do servidor. Empates na nota são resolvidos por sorteio reprodutível:
+cada modalidade tem uma semente aleatória, gerada com `secrets` na primeira
+classificação e guardada na edição. A ordem entre empatados é a do SHA-256 de
+"<semente>:<id da inscrição>", então reexecutar a classificação dá a mesma ordem e
+qualquer pessoa com a semente (registrada na auditoria) refaz o sorteio. Ninguém é
+convocado acima das vagas.
+"""
+
+import hashlib
+import secrets
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from sqlalchemy import select
@@ -16,15 +28,41 @@ EXCLUDED_FROM_RANKING = (
     ApplicationStatus.NAO_SELECIONADO,
 )
 
+_SEED_ATTR = {
+    CourseModality.MINICURSO: "minicurso_draw_seed",
+    CourseModality.EXTENSIVO: "extensivo_draw_seed",
+}
+
 
 @dataclass
 class RankingResultSummary:
     convocados_minicurso: int
     convocados_extensivo: int
     lista_espera: int
-    ties_included: int
     course_allocations: dict[str, int]
     attempts_finalized: int = 0
+    tiebreak_seeds: dict[str, str] = field(default_factory=dict)
+    seeds_created: list[str] = field(default_factory=list)
+
+
+def draw_key(seed: str, application_id: UUID) -> str:
+    """Posição de uma inscrição no sorteio de desempate (menor vem antes)."""
+    return hashlib.sha256(f"{seed}:{application_id}".encode()).hexdigest()
+
+
+def ensure_draw_seed(edition: Edition, modality: CourseModality) -> tuple[str, bool]:
+    """Devolve a semente do sorteio da modalidade, criando-a se ainda não existe."""
+    attr = _SEED_ATTR[modality]
+    seed = getattr(edition, attr)
+    if seed:
+        return seed, False
+    seed = secrets.token_hex(32)
+    setattr(edition, attr, seed)
+    return seed, True
+
+
+def _ordered(apps: list[Application], seed: str) -> list[Application]:
+    return sorted(apps, key=lambda a: (-(a.exam_score or 0.0), draw_key(seed, a.id)))
 
 
 def _pick_balanced_extensivo_course(
@@ -42,7 +80,6 @@ def _pick_balanced_extensivo_course(
             if course_counts[preferred_id] < course.capacity:
                 return preferred_id
 
-    # Todos os preferidos já atingiram a capacidade: balanceia entre todos os cursos ativos.
     def _sort_key(cid: UUID) -> tuple[int, int, int, str]:
         course = courses_by_id[cid]
         overflow = max(0, course_counts[cid] - course.capacity)
@@ -59,10 +96,8 @@ def _pick_balanced_extensivo_course(
 async def run_edition_ranking(
     db: AsyncSession,
     edition: Edition,
-    *,
-    include_ties_at_cutoff: bool = True,
 ) -> RankingResultSummary:
-    """Ranqueia candidatos não-reingressantes, aloca turmas equilibradas e marca convocados.
+    """Ranqueia candidatos não-reingressantes, aloca nas vagas e marca convocados.
 
     Antes de ranquear, corrige as tentativas que ficaram "em andamento" depois do prazo
     (o candidato deixou o cronômetro acabar sem voltar ao site): as respostas salvas
@@ -106,19 +141,23 @@ async def run_edition_ranking(
         and app.status not in EXCLUDED_FROM_RANKING
     ]
 
-    minicurso_apps = sorted(
-        [a for a in rankable if a.modality == CourseModality.MINICURSO],
-        key=lambda a: (-(a.exam_score or 0.0), a.created_at, str(a.id)),
-    )
-    extensivo_apps = sorted(
-        [a for a in rankable if a.modality == CourseModality.EXTENSIVO],
-        key=lambda a: (-(a.exam_score or 0.0), a.created_at, str(a.id)),
-    )
+    seeds: dict[str, str] = {}
+    seeds_created: list[str] = []
+    ordered: dict[CourseModality, list[Application]] = {}
+    for modality in (CourseModality.MINICURSO, CourseModality.EXTENSIVO):
+        apps = [a for a in rankable if a.modality == modality]
+        if not apps:
+            ordered[modality] = []
+            continue
+        seed, created = ensure_draw_seed(edition, modality)
+        seeds[modality.value] = seed
+        if created:
+            seeds_created.append(modality.value)
+        ordered[modality] = _ordered(apps, seed)
 
     convocados_minicurso = 0
     convocados_extensivo = 0
     lista_espera = 0
-    ties_included = 0
 
     course_counts: dict[UUID, int] = dict(already_enrolled_counts)
 
@@ -134,22 +173,10 @@ async def run_edition_ranking(
         else 0
     )
     remaining_mini = max(0, minicurso_cap - minicurso_already)
-    mini_cutoff = (
-        minicurso_apps[remaining_mini - 1].exam_score
-        if remaining_mini > 0 and len(minicurso_apps) >= remaining_mini
-        else (minicurso_apps[-1].exam_score if remaining_mini > 0 and minicurso_apps else None)
-    )
 
-    for idx, app in enumerate(minicurso_apps):
+    for idx, app in enumerate(ordered[CourseModality.MINICURSO]):
         app.ranking_position = idx + 1
-        within_slots = idx < remaining_mini
-        tied_at_cutoff = (
-            include_ties_at_cutoff
-            and remaining_mini > 0
-            and mini_cutoff is not None
-            and app.exam_score == mini_cutoff
-        )
-        if within_slots or tied_at_cutoff:
+        if idx < remaining_mini:
             app.status = ApplicationStatus.CONVOCADO
             app.assigned_course_id = (
                 minicurso_course.id if minicurso_course is not None else None
@@ -157,34 +184,20 @@ async def run_edition_ranking(
             convocados_minicurso += 1
             if minicurso_course is not None:
                 course_counts[minicurso_course.id] += 1
-            if not within_slots:
-                ties_included += 1
         else:
             app.status = ApplicationStatus.LISTA_ESPERA
             app.assigned_course_id = None
             lista_espera += 1
 
-    # 2) Extensivos (cursos longos com 1ª e 2ª opção balanceadas)
+    # 2) Cursos longos
     remaining_ext = sum(
         max(0, c.capacity - already_enrolled_counts.get(c.id, 0))
         for c in extensivo_courses
     )
-    ext_cutoff = (
-        extensivo_apps[remaining_ext - 1].exam_score
-        if remaining_ext > 0 and len(extensivo_apps) >= remaining_ext
-        else (extensivo_apps[-1].exam_score if remaining_ext > 0 and extensivo_apps else None)
-    )
 
-    for idx, app in enumerate(extensivo_apps):
+    for idx, app in enumerate(ordered[CourseModality.EXTENSIVO]):
         app.ranking_position = idx + 1
-        within_slots = idx < remaining_ext
-        tied_at_cutoff = (
-            include_ties_at_cutoff
-            and remaining_ext > 0
-            and ext_cutoff is not None
-            and app.exam_score == ext_cutoff
-        )
-        if within_slots or tied_at_cutoff:
+        if idx < remaining_ext:
             chosen_cid = _pick_balanced_extensivo_course(
                 app, extensivo_by_id, course_counts
             )
@@ -193,8 +206,6 @@ async def run_edition_ranking(
             if chosen_cid is not None:
                 course_counts[chosen_cid] += 1
             convocados_extensivo += 1
-            if not within_slots:
-                ties_included += 1
         else:
             app.status = ApplicationStatus.LISTA_ESPERA
             app.assigned_course_id = None
@@ -208,7 +219,8 @@ async def run_edition_ranking(
         convocados_minicurso=convocados_minicurso,
         convocados_extensivo=convocados_extensivo,
         lista_espera=lista_espera,
-        ties_included=ties_included,
         course_allocations=allocations_by_slug,
         attempts_finalized=attempts_finalized,
+        tiebreak_seeds=seeds,
+        seeds_created=seeds_created,
     )

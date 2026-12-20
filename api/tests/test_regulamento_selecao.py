@@ -1,5 +1,6 @@
 """Seleção e inscrição conforme o Regulamento 2027/1 (v1.1), seções 3.2 a 3.7 e 5."""
 
+import hashlib
 from datetime import date, timedelta
 from uuid import UUID
 
@@ -12,8 +13,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1 import exams as exams_module
 from app.api.v1 import selection as selection_module
 from app.models.audit import AuditLog
+from app.models.edition import Edition
 from app.models.selection import (
     Application,
+    ApplicationStatus,
+    Course,
+    CourseModality,
+    GradeLevel,
+    SchoolType,
 )
 from app.models.user import UserRole
 
@@ -165,3 +172,152 @@ async def test_long_course_is_named_probabilidade_e_calculo(client: AsyncClient)
     courses = (await client.get("/api/v1/selection/current")).json()["courses"]
     names = {c["slug"]: c["name"] for c in courses}
     assert names["calculo-probabilidade"] == "Probabilidade e Cálculo"
+
+
+# --- Apoio para a classificação ----------------------------------------------------
+
+
+async def _edition(db: AsyncSession) -> Edition:
+    edition = (
+        await db.execute(select(Edition).where(Edition.code == "2027.1"))
+    ).scalar_one()
+    await db.refresh(edition)
+    return edition
+
+
+async def _courses(db: AsyncSession, edition: Edition) -> dict[str, Course]:
+    rows = (
+        await db.execute(select(Course).where(Course.edition_id == edition.id))
+    ).scalars()
+    return {c.slug: c for c in rows}
+
+
+async def _set_capacity(db: AsyncSession, capacities: dict[str, int]) -> None:
+    edition = await _edition(db)
+    for slug, course in (await _courses(db, edition)).items():
+        if slug in capacities:
+            course.capacity = capacities[slug]
+    await db.commit()
+
+
+_counter = {"n": 0}
+
+
+async def _make_app(
+    db: AsyncSession,
+    client: AsyncClient,
+    *,
+    modality: CourseModality = CourseModality.MINICURSO,
+    score: float | None = None,
+    first: Course | None = None,
+    second: Course | None = None,
+    wants_both: bool = False,
+    returning: bool = False,
+    status: ApplicationStatus = ApplicationStatus.INSCRITO,
+) -> Application:
+    _counter["n"] += 1
+    user = await _register(client, f"cand{_counter['n']}@exemplo.org")
+    edition = await _edition(db)
+    extra: dict[str, object] = {}
+    if wants_both:
+        extra["wants_both_courses"] = True
+    app = Application(
+        edition_id=edition.id,
+        user_id=UUID(user["id"]),
+        modality=modality,
+        is_returning_student=returning,
+        first_choice_course_id=first.id if first else None,
+        second_choice_course_id=second.id if second else None,
+        school_name="Escola Teste",
+        school_type=SchoolType.PUBLICA,
+        grade_level=GradeLevel.EM_2,
+        birth_date=date(2006, 4, 10),
+        status=status,
+        exam_score=score,
+        **extra,
+    )
+    db.add(app)
+    await db.commit()
+    await db.refresh(app)
+    return app
+
+
+async def _reload(db: AsyncSession, app: Application) -> Application:
+    await db.refresh(app)
+    return app
+
+
+async def _run_ranking(client: AsyncClient, db: AsyncSession) -> dict[str, object]:
+    edition = await _edition(db)
+    await _dev_login(client, UserRole.ADM)
+    resp = await client.post(
+        f"/api/v1/admin/selection/editions/{edition.id}/run-ranking", json={}
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+# --- Empate por sorteio, sem passar das vagas (seção 3.3) ---------------------------
+
+
+async def test_tie_at_cutoff_is_drawn_and_never_exceeds_vacancies(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _set_capacity(db_session, {"minicursos": 2})
+    tied = [await _make_app(db_session, client, score=5.0) for _ in range(3)]
+    top = await _make_app(db_session, client, score=9.0)
+
+    summary = await _run_ranking(client, db_session)
+    assert summary["convocados_minicurso"] == 2
+    assert summary["lista_espera"] == 2
+
+    edition = await _edition(db_session)
+    seed = summary["tiebreak_seeds"]["minicurso"]
+    assert seed == edition.minicurso_draw_seed and len(seed) == 64
+    assert (await _reload(db_session, top)).status == ApplicationStatus.CONVOCADO
+
+    # A ordem entre os empatados é a do sorteio público: SHA-256 de "semente:id".
+    expected = sorted(
+        tied, key=lambda a: hashlib.sha256(f"{seed}:{a.id}".encode()).hexdigest()
+    )
+    reloaded = [await _reload(db_session, a) for a in expected]
+    assert [a.ranking_position for a in reloaded] == [2, 3, 4]
+    assert [a.status for a in reloaded] == [
+        ApplicationStatus.CONVOCADO,
+        ApplicationStatus.LISTA_ESPERA,
+        ApplicationStatus.LISTA_ESPERA,
+    ]
+
+    audit = (
+        await db_session.execute(
+            select(AuditLog).where(AuditLog.action == "selection.ranking_executed")
+        )
+    ).scalar_one()
+    assert audit.metadata_json["tiebreak_seeds"]["minicurso"] == seed
+
+
+async def test_draw_seed_is_kept_and_rerun_gives_same_order(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _set_capacity(db_session, {"minicursos": 1})
+    apps = [await _make_app(db_session, client, score=7.0) for _ in range(4)]
+    first = await _run_ranking(client, db_session)
+    positions = {a.id: (await _reload(db_session, a)).ranking_position for a in apps}
+
+    second = await _run_ranking(client, db_session)
+    assert second["tiebreak_seeds"] == first["tiebreak_seeds"]
+    assert {
+        a.id: (await _reload(db_session, a)).ranking_position for a in apps
+    } == positions
+
+
+async def test_include_ties_option_was_removed(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    edition = await _edition(db_session)
+    await _dev_login(client, UserRole.ADM)
+    resp = await client.post(
+        f"/api/v1/admin/selection/editions/{edition.id}/run-ranking",
+        json={"include_ties_at_cutoff": True},
+    )
+    assert resp.status_code == 422
