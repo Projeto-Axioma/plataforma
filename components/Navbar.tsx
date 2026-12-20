@@ -260,9 +260,13 @@ export default function Navbar() {
             <li key={item.href}>
               <NavigationLink
                 href={item.href}
-                onClick={fecharMenu}
+                antecipaAoAparecer
+                mostraCarregando
+                // Em outra página, o menu fica aberto com o indicador até a
+                // página nova chegar e fecha sozinho na troca de rota.
+                onClick={isActive ? fecharMenu : undefined}
                 aria-current={isActive ? "page" : undefined}
-                className={`block px-1 py-3 font-display text-lg font-medium underline-offset-8 hover:text-secondary ${
+                className={`-mx-1 block rounded-tr-xl px-2 py-3 font-display text-lg font-medium underline-offset-8 transition-colors hover:text-secondary active:bg-alternative/60 ${
                   isActive
                     ? "text-secondary underline decoration-2"
                     : "text-text"
