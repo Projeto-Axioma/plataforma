@@ -254,14 +254,16 @@ function MaterialsContent({ user }: { user: AuthUser }) {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <a
-                      href={safeHttpUrl(item.external_url)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="rounded-lg bg-secondary px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-primary"
-                    >
-                      Abrir material →
-                    </a>
+                    {safeHttpUrl(item.external_url) && (
+                      <a
+                        href={safeHttpUrl(item.external_url)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg bg-secondary px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-primary"
+                      >
+                        Abrir material →
+                      </a>
+                    )}
                     {isStaff && (
                       <>
                         <button
