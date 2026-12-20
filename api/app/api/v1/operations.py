@@ -17,7 +17,7 @@ from fastapi import (
     Response,
     status,
 )
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -64,6 +64,13 @@ STAFF_ROLES = (UserRole.ADM, UserRole.MEMBRO, UserRole.SUPERVISOR)
 ReadStaffUser = Annotated[User, Depends(require_roles(*STAFF_ROLES))]
 WriteStaffUser = Annotated[User, Depends(require_roles(UserRole.ADM, UserRole.MEMBRO))]
 AdmUser = Annotated[User, Depends(require_roles(UserRole.ADM))]
+
+# As telas do site ainda leem a lista inteira de uma vez; o teto abaixo limita o tamanho da
+# resposta sem cortar o que elas mostram hoje. `total` traz a contagem completa.
+PAGE_LIMIT_DEFAULT = 1000
+PAGE_LIMIT_MAX = 1000
+PageLimit = Annotated[int, Query(ge=1, le=PAGE_LIMIT_MAX)]
+PageOffset = Annotated[int, Query(ge=0)]
 
 # Tamanho máximo de um texto gravado como "valor anterior" na trilha de auditoria.
 _AUDIT_TEXT_LIMIT = 120
@@ -276,43 +283,61 @@ async def list_tasks(
     assignee_id: UUID | None = None,
     only_mine: bool = False,
     include_completed: bool = True,
+    limit: PageLimit = PAGE_LIMIT_DEFAULT,
+    offset: PageOffset = 0,
 ) -> TeamTasksListResponse:
-    query = select(TeamTask).options(
-        selectinload(TeamTask.assignees),
-        selectinload(TeamTask.edition),
-        selectinload(TeamTask.created_by),
-    )
+    conditions = []
     if edition_id is not None:
-        query = query.where(TeamTask.edition_id == edition_id)
+        conditions.append(TeamTask.edition_id == edition_id)
     if status_filter is not None:
-        query = query.where(TeamTask.status == status_filter)
+        conditions.append(TeamTask.status == status_filter)
     elif not include_completed:
-        query = query.where(TeamTask.status != TaskStatus.CONCLUIDO)
+        conditions.append(TeamTask.status != TaskStatus.CONCLUIDO)
     if category is not None:
-        query = query.where(TeamTask.category == category)
-
-    tasks = list((await db.execute(query)).scalars().all())
+        conditions.append(TeamTask.category == category)
     target_assignee = user.id if only_mine else assignee_id
     if target_assignee is not None:
-        tasks = [
-            task
-            for task in tasks
-            if any(member.id == target_assignee for member in task.assignees)
-        ]
+        conditions.append(TeamTask.assignees.any(User.id == target_assignee))
 
-    tasks.sort(
-        key=lambda item: (
-            1 if item.status == TaskStatus.CONCLUIDO else 0,
-            1 if item.due_date is None else 0,
-            item.due_date or date.max,
-            _PRIORITY_ORDER[item.priority],
-            -item.created_at.timestamp(),
+    # Abertas antes das concluídas; com prazo antes das sem prazo; prazo mais próximo,
+    # prioridade mais alta e criação mais recente primeiro. O `id` fecha o desempate para
+    # que as páginas não repitam nem pulem tarefas.
+    priority_rank = case(
+        *((TeamTask.priority == priority, rank) for priority, rank in _PRIORITY_ORDER.items()),
+        else_=len(_PRIORITY_ORDER),
+    )
+    total = (
+        await db.execute(select(func.count(TeamTask.id)).where(*conditions))
+    ).scalar_one()
+    tasks = list(
+        (
+            await db.execute(
+                select(TeamTask)
+                .options(
+                    selectinload(TeamTask.assignees),
+                    selectinload(TeamTask.edition),
+                    selectinload(TeamTask.created_by),
+                )
+                .where(*conditions)
+                .order_by(
+                    case((TeamTask.status == TaskStatus.CONCLUIDO, 1), else_=0),
+                    case((TeamTask.due_date.is_(None), 1), else_=0),
+                    TeamTask.due_date.asc(),
+                    priority_rank,
+                    TeamTask.created_at.desc(),
+                    TeamTask.id,
+                )
+                .limit(limit)
+                .offset(offset)
+            )
         )
+        .scalars()
+        .all()
     )
     totals = await _task_hours_totals(db, [item.id for item in tasks])
     include_email = not _is_mcp_channel(request)
     return TeamTasksListResponse(
-        total=len(tasks),
+        total=total,
         items=[
             _to_task_public(item, totals.get(item.id, 0.0), include_email=include_email)
             for item in tasks
@@ -483,6 +508,31 @@ async def delete_task(
 # --- Horas de extensão -----------------------------------------------------------
 
 
+def _hours_conditions(
+    *,
+    edition_id: UUID | None = None,
+    member_id: UUID | None = None,
+    category: ExtensionActivityCategory | None = None,
+    task_id: UUID | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> list:
+    conditions = []
+    if edition_id is not None:
+        conditions.append(ExtensionHourLog.edition_id == edition_id)
+    if member_id is not None:
+        conditions.append(ExtensionHourLog.member_id == member_id)
+    if category is not None:
+        conditions.append(ExtensionHourLog.category == category)
+    if task_id is not None:
+        conditions.append(ExtensionHourLog.task_id == task_id)
+    if date_from is not None:
+        conditions.append(ExtensionHourLog.activity_date >= date_from)
+    if date_to is not None:
+        conditions.append(ExtensionHourLog.activity_date <= date_to)
+    return conditions
+
+
 def _hours_query(
     *,
     edition_id: UUID | None = None,
@@ -491,25 +541,35 @@ def _hours_query(
     task_id: UUID | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    limit: int | None = None,
+    offset: int = 0,
 ):
-    query = select(ExtensionHourLog).options(
-        selectinload(ExtensionHourLog.member),
-        selectinload(ExtensionHourLog.task),
-        selectinload(ExtensionHourLog.edition),
+    query = (
+        select(ExtensionHourLog)
+        .options(
+            selectinload(ExtensionHourLog.member),
+            selectinload(ExtensionHourLog.task),
+            selectinload(ExtensionHourLog.edition),
+        )
+        .where(
+            *_hours_conditions(
+                edition_id=edition_id,
+                member_id=member_id,
+                category=category,
+                task_id=task_id,
+                date_from=date_from,
+                date_to=date_to,
+            )
+        )
+        .order_by(
+            ExtensionHourLog.activity_date.desc(),
+            ExtensionHourLog.created_at.desc(),
+            ExtensionHourLog.id,
+        )
     )
-    if edition_id is not None:
-        query = query.where(ExtensionHourLog.edition_id == edition_id)
-    if member_id is not None:
-        query = query.where(ExtensionHourLog.member_id == member_id)
-    if category is not None:
-        query = query.where(ExtensionHourLog.category == category)
-    if task_id is not None:
-        query = query.where(ExtensionHourLog.task_id == task_id)
-    if date_from is not None:
-        query = query.where(ExtensionHourLog.activity_date >= date_from)
-    if date_to is not None:
-        query = query.where(ExtensionHourLog.activity_date <= date_to)
-    return query.order_by(ExtensionHourLog.activity_date.desc(), ExtensionHourLog.created_at.desc())
+    if limit is not None:
+        query = query.limit(limit).offset(offset)
+    return query
 
 
 def _visible_member_id(user: User, requested: UUID | None) -> UUID | None:
@@ -528,20 +588,31 @@ async def list_extension_hours(
     task_id: UUID | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    limit: PageLimit = PAGE_LIMIT_DEFAULT,
+    offset: PageOffset = 0,
 ) -> ExtensionHoursListResponse:
-    query = _hours_query(
-        edition_id=edition_id,
-        member_id=_visible_member_id(user, member_id),
-        category=category,
-        task_id=task_id,
-        date_from=date_from,
-        date_to=date_to,
+    filters = {
+        "edition_id": edition_id,
+        "member_id": _visible_member_id(user, member_id),
+        "category": category,
+        "task_id": task_id,
+        "date_from": date_from,
+        "date_to": date_to,
+    }
+    count, total_dec = (
+        await db.execute(
+            select(
+                func.count(ExtensionHourLog.id),
+                func.coalesce(func.sum(ExtensionHourLog.hours), 0),
+            ).where(*_hours_conditions(**filters))
+        )
+    ).one()
+    entries = list(
+        (await db.execute(_hours_query(**filters, limit=limit, offset=offset))).scalars().all()
     )
-    entries = list((await db.execute(query)).scalars().all())
-    total_dec = sum((item.hours for item in entries), Decimal("0"))
     include_email = not _is_mcp_channel(request)
     return ExtensionHoursListResponse(
-        total=len(entries),
+        total=count,
         total_hours=round(float(total_dec), 2),
         items=[_to_hour_public(item, include_email=include_email) for item in entries],
     )

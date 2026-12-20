@@ -10,12 +10,16 @@ import csv
 import io
 import json
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.config import Settings
 from app.models.audit import AuditLog
+from app.models.edition import Edition
 from app.models.user import UserRole
+from app.services import extension_hours_sheets as svc
 
 SHEET_ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-aBcD"  # 44 caracteres, como os reais
 SA_EMAIL = "axioma-sheets@axioma-test.iam.gserviceaccount.com"
@@ -315,5 +319,174 @@ async def test_hours_csv_quotes_every_field(client: AsyncClient) -> None:
     assert 'diz "olá"; ok' in notes
     # A neutralização de fórmulas continua valendo
     assert "'=cmd|' /C calc'!A0" in notes
+
+
+# --- Identificador da planilha de horas ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "bad_value",
+    [
+        "abc",
+        "a" * 19,
+        "a" * 101,
+        "id com espaco " + "a" * 20,
+        "../../" + "a" * 20,
+        "a" * 20 + "/../b",
+        "a" * 20 + "?fields=x",
+        "a" * 20 + "#gid=0",
+        "https://docs.google.com/spreadsheets/d/curta/edit",
+        "https://exemplo.org/planilha",
+    ],
+)
+async def test_hours_sheet_id_rejects_malformed_values(
+    client: AsyncClient, bad_value: str
+) -> None:
+    await _login(client, UserRole.ADM)
+    resp = await client.patch(
+        "/api/v1/extension-hours/sheets", json={"spreadsheet_id": bad_value}
+    )
+    assert resp.status_code == 422, resp.text
+    status_resp = await client.get("/api/v1/extension-hours/sheets")
+    assert status_resp.json()["spreadsheet_id"] is None
+
+
+async def test_hours_sheet_id_accepts_real_ids_urls_and_clearing(
+    client: AsyncClient,
+) -> None:
+    await _login(client, UserRole.ADM)
+    plain = await client.patch("/api/v1/extension-hours/sheets", json={"spreadsheet_id": SHEET_ID})
+    assert plain.status_code == 200, plain.text
+    assert plain.json()["spreadsheet_id"] == SHEET_ID
+
+    from_url = await client.patch(
+        "/api/v1/extension-hours/sheets",
+        json={"spreadsheet_id": f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/edit#gid=0"},
+    )
+    assert from_url.status_code == 200, from_url.text
+    assert from_url.json()["spreadsheet_id"] == SHEET_ID
+
+    # Enviar só a aba não mexe no identificador; vazio ou nulo desvincula a planilha
+    tab_only = await client.patch("/api/v1/extension-hours/sheets", json={"tab_name": "Equipe"})
+    assert tab_only.json()["spreadsheet_id"] == SHEET_ID
+    for empty in (None, "", "   "):
+        cleared = await client.patch(
+            "/api/v1/extension-hours/sheets", json={"spreadsheet_id": empty}
+        )
+        assert cleared.status_code == 200, cleared.text
+        assert cleared.json()["spreadsheet_id"] is None
+        await client.patch("/api/v1/extension-hours/sheets", json={"spreadsheet_id": SHEET_ID})
+
+
+async def test_push_refuses_legacy_invalid_sheet_id_without_calling_google(
+    client: AsyncClient,
+    db_session_factory: async_sessionmaker[AsyncSession],
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    test_settings.google_service_account_json_b64 = _fake_sa_b64()
+    calls: list[str] = []
+
+    async def fake_token(_settings: Settings) -> tuple[str, str]:
+        calls.append("token")
+        return "token", SA_EMAIL
+
+    monkeypatch.setattr(svc, "get_sheets_access_token", fake_token)
+    await _login(client, UserRole.ADM)
+    async with db_session_factory() as session:
+        edition = (await session.execute(select(Edition))).scalars().first()
+        assert edition is not None
+        # Valor salvo antes da validação existir
+        edition.hours_sheets_spreadsheet_id = "abc/../../outra-coisa"
+        await session.commit()
+
+    resp = await client.post("/api/v1/extension-hours/sheets/push")
+    assert resp.status_code == 400, resp.text
+    assert "planilha" in resp.json()["detail"].lower()
+    assert calls == []
+
+
+# --- INJ-03: paginação nas listagens --------------------------------------------------
+
+
+async def test_task_listing_keeps_order_and_paginates(client: AsyncClient) -> None:
+    adm = await _login(client, UserRole.ADM)
+
+    async def add(title: str, **extra: object) -> str:
+        resp = await client.post(
+            "/api/v1/tasks", json={"title": title, "category": "aulas_ementas", **extra}
+        )
+        assert resp.status_code == 201, resp.text
+        return resp.json()["id"]
+
+    await add("Tarefa A", due_date="2027-05-01", priority="media", assignee_ids=[adm["id"]])
+    await add("Tarefa B", due_date="2027-04-01", priority="baixa")
+    await add("Tarefa C", due_date="2027-04-01", priority="alta", assignee_ids=[adm["id"]])
+    await add("Tarefa D", due_date="2027-01-01", priority="alta", status="concluido")
+    await add("Tarefa E", priority="alta")
+    await add("Tarefa F", priority="media", status="em_andamento")
+
+    everything = (await client.get("/api/v1/tasks")).json()
+    # Abertas por prazo (sem prazo por último) e prioridade; concluídas no fim
+    expected = [f"Tarefa {letter}" for letter in "CBAEFD"]
+    assert [item["title"] for item in everything["items"]] == expected
+    assert everything["total"] == 6
+
+    collected: list[str] = []
+    for offset in range(0, 6, 4):
+        page = (await client.get("/api/v1/tasks", params={"limit": 4, "offset": offset})).json()
+        assert page["total"] == 6
+        collected.extend(item["title"] for item in page["items"])
+    assert collected == expected
+
+    first = (await client.get("/api/v1/tasks", params={"limit": 2})).json()
+    assert first["total"] == 6
+    assert [item["title"] for item in first["items"]] == ["Tarefa C", "Tarefa B"]
+    beyond = (await client.get("/api/v1/tasks", params={"offset": 50})).json()
+    assert beyond == {"total": 6, "items": []}
+
+    # Os filtros valem antes da paginação
+    mine = (
+        await client.get("/api/v1/tasks", params={"only_mine": "true", "limit": 1, "offset": 1})
+    ).json()
+    assert mine["total"] == 2
+    assert [item["title"] for item in mine["items"]] == ["Tarefa A"]
+    open_only = (
+        await client.get("/api/v1/tasks", params={"include_completed": "false"})
+    ).json()
+    assert open_only["total"] == 5
+
+    for bad in ({"limit": 0}, {"limit": 1001}, {"offset": -1}):
+        assert (await client.get("/api/v1/tasks", params=bad)).status_code == 422
+
+
+async def test_hours_listing_paginates_with_full_totals(client: AsyncClient) -> None:
+    await _login(client, UserRole.ADM)
+    for day in range(1, 6):
+        await _post_hours(client, hours=day, activity_date=f"2027-03-{day:02d}", notes=f"d{day}")
+
+    full = (await client.get("/api/v1/extension-hours")).json()
+    assert full["total"] == 5
+    assert full["total_hours"] == 15.0
+    assert [item["notes"] for item in full["items"]] == ["d5", "d4", "d3", "d2", "d1"]
+
+    page = (await client.get("/api/v1/extension-hours", params={"limit": 2, "offset": 1})).json()
+    assert page["total"] == 5
+    # O total de horas cobre o filtro inteiro, não só a página
+    assert page["total_hours"] == 15.0
+    assert [item["notes"] for item in page["items"]] == ["d4", "d3"]
+
+    filtered = (
+        await client.get(
+            "/api/v1/extension-hours",
+            params={"date_from": "2027-03-03", "limit": 1},
+        )
+    ).json()
+    assert filtered["total"] == 3
+    assert filtered["total_hours"] == 12.0
+    assert [item["notes"] for item in filtered["items"]] == ["d5"]
+
+    for bad in ({"limit": 0}, {"limit": 1001}, {"offset": -1}):
+        assert (await client.get("/api/v1/extension-hours", params=bad)).status_code == 422
 
 

@@ -182,7 +182,7 @@ async def test_extension_hours_sheets_rbac_and_config(
     patch_resp = await client.patch(
         "/api/v1/extension-hours/sheets",
         json={
-            "spreadsheet_id": "https://docs.google.com/spreadsheets/d/1ABCdef_9876/edit#gid=0",
+            "spreadsheet_id": "https://docs.google.com/spreadsheets/d/1ABCdef_9876_planilhaHoras2027/edit#gid=0",
             "tab_name": "Equipe 2027",
         },
     )
@@ -193,10 +193,10 @@ async def test_extension_hours_sheets_rbac_and_config(
         data["service_account_email"]
         == "axioma-sheets@axioma-test.iam.gserviceaccount.com"
     )
-    assert data["spreadsheet_id"] == "1ABCdef_9876"
+    assert data["spreadsheet_id"] == "1ABCdef_9876_planilhaHoras2027"
     assert (
         data["spreadsheet_url"]
-        == "https://docs.google.com/spreadsheets/d/1ABCdef_9876/edit"
+        == "https://docs.google.com/spreadsheets/d/1ABCdef_9876_planilhaHoras2027/edit"
     )
     assert data["tab_name"] == "Equipe 2027"
     assert data["summary_tab_name"] == "Resumo"
@@ -249,7 +249,7 @@ async def test_extension_hours_sheets_push_and_auto_sync_resilience(
     adm = await _login(client, UserRole.ADM)
     patch_resp = await client.patch(
         "/api/v1/extension-hours/sheets",
-        json={"spreadsheet_id": "sheet-horas-2027"},
+        json={"spreadsheet_id": "sheet-horas-2027-abcdefghij"},
     )
     assert patch_resp.status_code == 200
 

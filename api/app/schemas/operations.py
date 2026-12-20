@@ -25,6 +25,9 @@ from app.schemas.common import StrictSchema
 from app.services.team_profiles import normalize_url
 
 _SPREADSHEET_URL_RE = re.compile(r"/spreadsheets/d/([a-zA-Z0-9-_]+)")
+# Identificador de planilha do Google: só letras, números, hífen e sublinhado. Ele entra no
+# caminho das chamadas à API do Google, então nada além disso pode passar.
+SPREADSHEET_ID_RE = re.compile(r"[A-Za-z0-9_-]{20,100}")
 
 
 def _clean_opt_str(value: object) -> object:
@@ -224,6 +227,16 @@ class ExtensionHoursSheetsConfigRequest(StrictSchema):
         if match:
             return match.group(1)
         return cleaned
+
+    @field_validator("spreadsheet_id")
+    @classmethod
+    def validate_spreadsheet_id(cls, value: str | None) -> str | None:
+        if value is not None and SPREADSHEET_ID_RE.fullmatch(value) is None:
+            raise ValueError(
+                "Identificador de planilha inválido. Cole o endereço completo da planilha "
+                "do Google ou só o código dela (20 a 100 letras, números, hífen ou sublinhado)."
+            )
+        return value
 
 
 class ExtensionHoursSheetsStatusResponse(StrictSchema):

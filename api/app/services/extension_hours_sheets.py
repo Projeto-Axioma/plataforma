@@ -21,6 +21,7 @@ from app.models.base import utc_now
 from app.models.edition import Edition
 from app.models.operations import ExtensionActivityCategory, ExtensionHourLog
 from app.models.user import User
+from app.schemas.operations import SPREADSHEET_ID_RE
 from app.services.audit import record_audit
 from app.services.sheets_sync import (
     _sheet_range,
@@ -318,6 +319,16 @@ async def push_extension_hours_to_google_sheets(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Vincule primeiro a planilha do Google Sheets desta edição.",
+        )
+    if SPREADSHEET_ID_RE.fullmatch(spreadsheet_id) is None:
+        # O valor entra no caminho da chamada ao Google; um valor salvo antes da validação
+        # existir não pode seguir adiante.
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "O identificador da planilha salvo para esta edição é inválido. "
+                "Vincule a planilha de novo."
+            ),
         )
 
     entries = list(
