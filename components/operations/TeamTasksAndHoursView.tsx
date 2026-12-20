@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import ExtensionHoursSheetsPanel from "@/components/operations/ExtensionHoursSheetsPanel";
+import { safeHttpUrl } from "@/lib/safe-url";
 import {
   ApiError,
   createExtensionHour,
@@ -1514,10 +1515,10 @@ function TaskCard({
         ) : (
           <p>Sem responsável definido</p>
         )}
-        {task.external_url && (
+        {safeHttpUrl(task.external_url) && (
           <p>
             <a
-              href={task.external_url}
+              href={safeHttpUrl(task.external_url)}
               target="_blank"
               rel="noopener noreferrer"
               className="font-semibold text-secondary underline decoration-secondary/35 underline-offset-4 hover:text-text"

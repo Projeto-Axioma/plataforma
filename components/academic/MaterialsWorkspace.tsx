@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import PortalSectionFrame from "@/components/academic/PortalSectionFrame";
 import { MATERIAL_CATEGORY_META } from "@/lib/academic-labels";
+import { safeHttpUrl } from "@/lib/safe-url";
 import {
   ApiError,
   createCourseMaterial,
@@ -254,7 +255,7 @@ function MaterialsContent({ user }: { user: AuthUser }) {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <a
-                      href={item.external_url}
+                      href={safeHttpUrl(item.external_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="rounded-lg bg-secondary px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-primary"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { safeHttpUrl } from "@/lib/safe-url";
 import {
   ApiError,
   getExtensionHoursSheetsStatus,
@@ -291,9 +292,9 @@ export default function ExtensionHoursSheetsPanel({
             </p>
 
             <div className="flex flex-wrap items-center gap-3">
-              {status?.spreadsheet_url && (
+              {safeHttpUrl(status?.spreadsheet_url) && (
                 <a
-                  href={status.spreadsheet_url}
+                  href={safeHttpUrl(status?.spreadsheet_url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-4 py-2 text-sm font-display font-medium text-secondary transition-colors hover:border-secondary"
