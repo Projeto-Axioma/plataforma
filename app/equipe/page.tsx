@@ -7,7 +7,7 @@ import { getTeamMembers } from "@/lib/team";
 export const metadata: Metadata = {
   title: "Equipe — Projeto Axioma",
   description:
-    "Conheça a coordenação, os cofundadores, os docentes e monitores dos cursos, a organização e os ex-membros do Projeto Axioma no IMPA Tech.",
+    "Conheça a coordenação, a equipe fundadora, os docentes e monitores dos cursos, a organização e os ex-membros do Projeto Axioma no IMPA Tech.",
 };
 
 // Os perfis vêm da API; a página é refeita no máximo a cada 1 minuto (e na hora ao publicar no painel).

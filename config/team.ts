@@ -101,7 +101,7 @@ export const TEAM_GROUPS: TeamGroupMeta[] = [
   {
     id: "fundadores",
     number: "02",
-    label: "Cofundadores e pioneiros",
+    label: "Equipe fundadora",
     description:
       "Estudantes que criaram o Projeto Axioma e estruturaram as primeiras turmas no IMPA Tech.",
   },
@@ -128,7 +128,7 @@ export const TEAM_PAGE_GROUPS: TeamGroupMeta[] = [
   {
     id: "fundadores",
     number: "02",
-    label: "Cofundadores e pioneiros",
+    label: "Equipe fundadora",
     description:
       "Estudantes que criaram o Projeto Axioma e estruturaram as primeiras turmas no IMPA Tech.",
   },
@@ -194,7 +194,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     accent: "secondary",
   },
 
-  // Cofundadores e pioneiros (espaços preparados para preenchimento posterior)
+  // Equipe fundadora (espaços preparados para preenchimento posterior)
   {
     id: "fund-cofundadores",
     name: "Cofundadores",

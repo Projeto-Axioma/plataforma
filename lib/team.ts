@@ -77,9 +77,32 @@ function frenteDoProfessor(
 const CARGO_FUNDACAO = "Fundação do projeto";
 
 /**
- * Quem ajudou a fundar o projeto aparece em "Cofundadores e pioneiros", mesmo
- * que hoje dê aulas ou já tenha saído da equipe. Os demais seguem a seção
- * escolhida pelos ADMs.
+ * Papel de cada pessoa da equipe fundadora, mostrado no cartão no lugar das
+ * funções. A chave é o primeiro nome, sem acento e em minúsculas. Quem marcou
+ * "fundador(a)" no formulário e não está aqui aparece só como "Equipe fundadora".
+ */
+const PAPEL_NA_FUNDACAO: Record<string, string> = {
+  theo: "Cofundador",
+  arthur: "Cofundador",
+  anizio: "Pioneiro",
+};
+
+function periodoDoPerfil(periods: string[]): string {
+  if (periods.length === 0) return "";
+  return periods.length === 1 ? periods[0] : `${periods[0]} a ${periods[periods.length - 1]}`;
+}
+
+function cargoNaFundacao(profile: TeamProfilePublic): string {
+  const primeiroNome = semAcento(profile.display_name.trim().split(/\s+/)[0] ?? "");
+  const papel = PAPEL_NA_FUNDACAO[primeiroNome] ?? "Equipe fundadora";
+  const periodo = periodoDoPerfil(profile.periods);
+  return periodo ? `${papel} · ${periodo}` : papel;
+}
+
+/**
+ * Quem ajudou a fundar o projeto aparece em "Equipe fundadora", mesmo que hoje
+ * dê aulas ou já tenha saído da equipe. Os demais seguem a seção escolhida
+ * pelos ADMs.
  */
 function grupoDoPerfil(
   profile: TeamProfilePublic,
@@ -100,7 +123,9 @@ export function profileToMember(
   return {
     id: profile.slug,
     name: profile.display_name,
-    role: profile.headline,
+    role: profile.roles.includes(CARGO_FUNDACAO)
+      ? cargoNaFundacao(profile)
+      : profile.headline,
     ...grupoDoPerfil(profile),
     bio: summary,
     photoSrc: photo(profile.photo_institutional_path),
