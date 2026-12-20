@@ -959,6 +959,59 @@ def test_download_filename_always_uses_detected_extension() -> None:
 
 
 # ----------------------------------------------------------------------------
+# Limite de tamanho do corpo (antes da autenticação)
+# ----------------------------------------------------------------------------
+
+
+async def test_oversized_body_is_rejected_before_authentication(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    tmp_path: Path,
+) -> None:
+    settings = _settings(tmp_path, max_upload_bytes=4096)
+    assert settings.effective_max_request_body_bytes == 4096 + 1024 * 1024
+    too_big = b"x" * (settings.effective_max_request_body_bytes + 1)
+
+    async with _client_for(db_session_factory, settings) as client:
+        # Visitante sem login: antes, o arquivo inteiro era processado e só então vinha o 401.
+        declared = await client.post(
+            "/api/v1/enrollments/me/documents",
+            data={"doc_type": "identidade"},
+            files={"file": ("grande.pdf", too_big, "application/pdf")},
+        )
+        assert declared.status_code == 413
+
+        # Sem Content-Length (envio em pedaços): cortado quando passa do limite.
+        async def chunks() -> AsyncGenerator[bytes]:
+            for _ in range(len(too_big) // 65536 + 2):
+                yield b"x" * 65536
+
+        streamed = await client.post(
+            "/api/v1/auth/login",
+            content=chunks(),
+            headers={"Content-Type": "application/json"},
+        )
+        assert streamed.status_code == 413
+
+        # Requisições normais não são afetadas.
+        small = await client.post(
+            "/api/v1/enrollments/me/documents",
+            data={"doc_type": "identidade"},
+            files={"file": ("pequeno.pdf", b"%PDF-1.4 pequeno", "application/pdf")},
+        )
+        assert small.status_code == 401
+        assert (await client.get("/health")).status_code == 200
+
+    unlimited = _settings(tmp_path, max_request_body_bytes=0)
+    async with _client_for(db_session_factory, unlimited) as client:
+        resp = await client.post(
+            "/api/v1/enrollments/me/documents",
+            data={"doc_type": "identidade"},
+            files={"file": ("grande.pdf", too_big, "application/pdf")},
+        )
+        assert resp.status_code == 401
+
+
+# ----------------------------------------------------------------------------
 # Utilitários
 # ----------------------------------------------------------------------------
 

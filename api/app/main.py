@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import health
 from app.api.v1.router import api_router
+from app.core.body_limit import BodySizeLimitMiddleware
 from app.core.config import Settings, get_settings
 from app.core.emergency import apply_security_headers, enforce_maintenance_mode
 from app.db.session import AsyncSessionLocal
@@ -76,6 +77,13 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         response = await call_next(request)
         apply_security_headers(request, response, settings)
         return response
+
+    # O mais externo de todos: recusa corpos grandes demais antes de qualquer leitura,
+    # inclusive em rotas que exigem login (o corpo é processado antes da autenticação).
+    application.add_middleware(
+        BodySizeLimitMiddleware,
+        max_bytes=settings.effective_max_request_body_bytes,
+    )
 
     application.include_router(health.router)
     application.include_router(api_router)

@@ -87,6 +87,9 @@ class Settings(BaseSettings):
     security_state_cache_seconds: float = Field(default=5.0, ge=0)
     # Swagger/ReDoc/OpenAPI: ligados em development, desligados fora dele por padrão.
     enable_api_docs: bool | None = None
+    # Tamanho máximo do corpo de qualquer requisição. Sem valor, usa o limite de upload
+    # mais 1 MiB de folga para os demais campos do formulário. 0 desliga o limite.
+    max_request_body_bytes: int | None = Field(default=None, ge=0)
 
     @field_validator("database_url", mode="before")
     @classmethod
@@ -150,6 +153,12 @@ class Settings(BaseSettings):
         if self.enable_api_docs is not None:
             return self.enable_api_docs
         return self.app_env == "development"
+
+    @property
+    def effective_max_request_body_bytes(self) -> int:
+        if self.max_request_body_bytes is not None:
+            return self.max_request_body_bytes
+        return self.max_upload_bytes + 1024 * 1024
 
     @property
     def google_oauth_enabled(self) -> bool:
