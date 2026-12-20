@@ -150,7 +150,8 @@ async def seed_initial_edition(db: AsyncSession) -> Edition:
             minicursos_vacancies=25,
             extensivo_vacancies_each=10,
             registration_open=True,
-            exam_open=True,
+            # A prova nasce fechada em qualquer ambiente; o ADM abre pelo painel.
+            exam_open=False,
             exam_duration_minutes=180,
         )
         db.add(edition)

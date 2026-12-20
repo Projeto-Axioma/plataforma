@@ -6,6 +6,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.edition import Edition
 from app.models.selection import Application, ApplicationStatus, Course, CourseModality
+from app.services.exam_grading import finalize_pending_attempts
+
+# Situações que a reexecução do ranking não pode alterar: quem já se matriculou, quem
+# desistiu e quem a coordenação desclassificou ("não selecionado").
+EXCLUDED_FROM_RANKING = (
+    ApplicationStatus.MATRICULADO,
+    ApplicationStatus.DESISTENTE,
+    ApplicationStatus.NAO_SELECIONADO,
+)
 
 
 @dataclass
@@ -15,6 +24,7 @@ class RankingResultSummary:
     lista_espera: int
     ties_included: int
     course_allocations: dict[str, int]
+    attempts_finalized: int = 0
 
 
 def _pick_balanced_extensivo_course(
@@ -52,7 +62,14 @@ async def run_edition_ranking(
     *,
     include_ties_at_cutoff: bool = True,
 ) -> RankingResultSummary:
-    """Ranqueia candidatos não-reingressantes, aloca turmas equilibradas e marca convocados."""
+    """Ranqueia candidatos não-reingressantes, aloca turmas equilibradas e marca convocados.
+
+    Antes de ranquear, corrige as tentativas que ficaram "em andamento" depois do prazo
+    (o candidato deixou o cronômetro acabar sem voltar ao site): as respostas salvas
+    contam. Quem chama deve garantir que a prova está fechada.
+    """
+    attempts_finalized = await finalize_pending_attempts(db, edition)
+
     courses_res = await db.execute(
         select(Course)
         .where(Course.edition_id == edition.id, Course.is_active.is_(True))
@@ -86,8 +103,7 @@ async def run_edition_ranking(
         for app in all_apps
         if not app.is_returning_student
         and app.exam_score is not None
-        and app.status
-        not in (ApplicationStatus.MATRICULADO, ApplicationStatus.DESISTENTE)
+        and app.status not in EXCLUDED_FROM_RANKING
     ]
 
     minicurso_apps = sorted(
@@ -194,4 +210,5 @@ async def run_edition_ranking(
         lista_espera=lista_espera,
         ties_included=ties_included,
         course_allocations=allocations_by_slug,
+        attempts_finalized=attempts_finalized,
     )

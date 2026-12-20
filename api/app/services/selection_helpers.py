@@ -1,12 +1,15 @@
+from datetime import datetime
 from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.security import ensure_utc
 from app.models.edition import Edition
 from app.models.selection import (
     Application,
+    ApplicationStatus,
     Course,
     DocumentReviewStatus,
     EnrollmentDocType,
@@ -44,9 +47,52 @@ async def get_courses_map(db: AsyncSession, edition_id: UUID) -> dict[UUID, Cour
     return {course.id: course for course in res.scalars().all()}
 
 
+def exam_window_closed_reason(edition: Edition, now: datetime) -> str | None:
+    """Motivo pelo qual a prova não aceita início nem respostas agora (None se aceita)."""
+    if not edition.exam_open:
+        return "A janela de realização da prova on-line não está aberta."
+    if edition.exam_starts_at is not None and now < ensure_utc(edition.exam_starts_at):
+        return "A prova on-line ainda não começou."
+    if edition.exam_ends_at is not None and now >= ensure_utc(edition.exam_ends_at):
+        return "O período da prova on-line já terminou."
+    return None
+
+
+def attempt_deadline(expires_at: datetime, edition: Edition) -> datetime:
+    """Prazo efetivo de uma tentativa: o menor entre o cronômetro e o fim da janela."""
+    deadline = ensure_utc(expires_at)
+    if edition.exam_ends_at is not None:
+        deadline = min(deadline, ensure_utc(edition.exam_ends_at))
+    return deadline
+
+
+async def returning_enrollment_verified(
+    db: AsyncSession, *, user_id: UUID, edition_id: UUID
+) -> bool:
+    """Há matrícula confirmada do usuário em outra edição (reingresso legítimo)?"""
+    res = await db.execute(
+        select(Application.id)
+        .where(
+            Application.user_id == user_id,
+            Application.edition_id != edition_id,
+            Application.status == ApplicationStatus.MATRICULADO,
+        )
+        .limit(1)
+    )
+    return res.scalar_one_or_none() is not None
+
+
 def serialize_application(
-    app: Application, courses_by_id: dict[UUID, Course]
+    app: Application,
+    courses_by_id: dict[UUID, Course],
+    *,
+    reveal_results: bool = False,
 ) -> ApplicationResponse:
+    """Inscrição para o próprio candidato.
+
+    Nota e posição só aparecem com `reveal_results` (resultado publicado). O padrão é
+    esconder: quem chamar sem saber da publicação não vaza o resultado.
+    """
     first_course = (
         courses_by_id.get(app.first_choice_course_id)
         if app.first_choice_course_id
@@ -80,9 +126,8 @@ def serialize_application(
         guardian_email=app.guardian_email,
         previous_edition_note=app.previous_edition_note,
         status=app.status,
-        exam_score=app.exam_score,
-        ranking_position=app.ranking_position,
-        admin_notes=app.admin_notes,
+        exam_score=app.exam_score if reveal_results else None,
+        ranking_position=app.ranking_position if reveal_results else None,
         created_at=app.created_at,
         updated_at=app.updated_at,
     )
@@ -94,12 +139,18 @@ def serialize_admin_application(
     courses_by_id: dict[UUID, Course],
     docs: list[EnrollmentDocument],
 ) -> AdminApplicationItemResponse:
-    base = serialize_application(app, courses_by_id)
+    base = serialize_application(app, courses_by_id, reveal_results=True)
     approved_count = sum(
         1 for doc in docs if doc.review_status == DocumentReviewStatus.APROVADO
     )
     return AdminApplicationItemResponse(
         **base.model_dump(),
+        admin_notes=app.admin_notes,
+        # Reingresso sem conferência gravada (inscrição anterior à migration 0009) conta
+        # como não verificado; só quem não pediu reingresso fica com `None`.
+        returning_verified=(
+            bool(app.returning_verified) if app.is_returning_student else None
+        ),
         user_name=user.full_name,
         user_email=user.email,
         user_role=user.role,

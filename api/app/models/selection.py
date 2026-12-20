@@ -135,6 +135,9 @@ class Application(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     is_returning_student: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
     )
+    # Reingresso conferido no servidor: True quando há matrícula em outra edição, False
+    # quando não há (a equipe confere à mão) e None para quem não pediu reingresso.
+    returning_verified: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     first_choice_course_id: Mapped[UUID | None] = mapped_column(
         Uuid,
         ForeignKey("courses.id", ondelete="SET NULL"),

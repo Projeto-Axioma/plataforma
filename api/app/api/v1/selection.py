@@ -4,8 +4,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import CurrentUser, DbSession, require_roles
+from app.core.rate_limit import SlidingWindowLimiter
+from app.core.security import ensure_utc
 from app.models.edition import Edition
 from app.models.selection import (
     Application,
@@ -17,7 +20,6 @@ from app.models.selection import (
     ExamQuestion,
 )
 from app.models.user import User, UserRole
-from app.schemas.admin import EditionPublic
 from app.schemas.selection import (
     AdminApplicationItemResponse,
     AdminApplicationsListResponse,
@@ -33,14 +35,17 @@ from app.schemas.selection import (
     ExamQuestionUpdateRequest,
     RankingRunRequest,
     RankingRunResponse,
+    ResultsPublicationRequest,
     SelectionCurrentResponse,
+    SelectionEditionPublic,
 )
 from app.services.audit import record_audit
-from app.services.exam_grading import regrade_edition_attempts
+from app.services.exam_grading import finalize_pending_attempts, regrade_edition_attempts
 from app.services.ranking import run_edition_ranking
 from app.services.selection_helpers import (
     get_courses_map,
     get_current_edition,
+    returning_enrollment_verified,
     serialize_admin_application,
     serialize_application,
 )
@@ -54,6 +59,42 @@ SelectionReaders = Annotated[
 Applicants = Annotated[
     User, Depends(require_roles(UserRole.PUBLICO, UserRole.ALUNO, UserRole.ADM))
 ]
+
+# Limite por conta para `POST /selection/applications`. Uma conta só tem uma inscrição
+# por edição; o limite corta automação que martela a rota. Não há limite por IP: escolas
+# inscrevem turmas inteiras atrás do mesmo endereço.
+APPLICATION_CREATE_LIMIT = 10
+APPLICATION_CREATE_WINDOW_SECONDS = 60 * 60
+application_create_limiter = SlidingWindowLimiter()
+
+
+async def _enforce_application_rate_limit(current_user: Applicants) -> User:
+    decision = application_create_limiter.hit(
+        f"application-create:{current_user.id}",
+        limit=APPLICATION_CREATE_LIMIT,
+        window_seconds=APPLICATION_CREATE_WINDOW_SECONDS,
+    )
+    if not decision.allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Muitas tentativas de inscrição. Aguarde alguns minutos.",
+            headers={"Retry-After": str(max(1, decision.retry_after_seconds))},
+        )
+    return current_user
+
+
+RateLimitedApplicant = Annotated[User, Depends(_enforce_application_rate_limit)]
+
+
+async def _get_edition_or_404(db: DbSession, edition_id: UUID) -> Edition:
+    res = await db.execute(select(Edition).where(Edition.id == edition_id))
+    edition = res.scalar_one_or_none()
+    if edition is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Edição não encontrada.",
+        )
+    return edition
 
 
 @router.get("/selection/current", response_model=SelectionCurrentResponse)
@@ -81,7 +122,7 @@ async def get_current_selection_info(
     q_count, total_pts = q_res.one()
 
     return SelectionCurrentResponse(
-        edition=EditionPublic.model_validate(edition),
+        edition=SelectionEditionPublic.model_validate(edition),
         courses=[CoursePublic.model_validate(course) for course in courses],
         published_questions_count=int(q_count or 0),
         total_exam_points=round(float(total_pts or 0.0), 2),
@@ -106,7 +147,11 @@ async def get_my_application(
 
     courses_by_id = await get_courses_map(db, edition.id)
     return ApplicationMeResponse(
-        application=serialize_application(application, courses_by_id)
+        application=serialize_application(
+            application,
+            courses_by_id,
+            reveal_results=edition.results_published,
+        )
     )
 
 
@@ -118,7 +163,7 @@ async def get_my_application(
 async def create_application(
     payload: ApplicationCreateRequest,
     db: DbSession,
-    current_user: Applicants,
+    current_user: RateLimitedApplicant,
 ) -> ApplicationResponse:
     edition = await get_current_edition(db)
     if not edition.registration_open:
@@ -181,11 +226,20 @@ async def create_application(
         first_choice_id = minicurso.id if minicurso else None
         second_choice_id = None
 
+    # Reingresso é autodeclarado: confere se há matrícula em outra edição e, sem ela,
+    # marca como não verificado para a equipe conferir (EXM-04).
+    returning_verified: bool | None = None
+    if payload.is_returning_student:
+        returning_verified = await returning_enrollment_verified(
+            db, user_id=current_user.id, edition_id=edition.id
+        )
+
     application = Application(
         edition_id=edition.id,
         user_id=current_user.id,
         modality=payload.modality,
         is_returning_student=payload.is_returning_student,
+        returning_verified=returning_verified,
         first_choice_course_id=first_choice_id,
         second_choice_course_id=second_choice_id,
         school_name=payload.school_name,
@@ -198,38 +252,70 @@ async def create_application(
         status=ApplicationStatus.INSCRITO,
     )
     db.add(application)
-    await db.flush()
-
-    await record_audit(
-        db,
-        actor_id=current_user.id,
-        action="selection.application_created",
-        target=str(application.id),
-        metadata={
-            "edition_code": edition.code,
-            "modality": payload.modality.value,
-            "is_returning_student": payload.is_returning_student,
-        },
-    )
-    await db.commit()
+    try:
+        await db.flush()
+        await record_audit(
+            db,
+            actor_id=current_user.id,
+            action="selection.application_created",
+            target=str(application.id),
+            metadata={
+                "edition_code": edition.code,
+                "modality": payload.modality.value,
+                "is_returning_student": payload.is_returning_student,
+                "returning_verified": returning_verified,
+            },
+        )
+        await db.commit()
+    except IntegrityError:
+        # Duas inscrições simultâneas da mesma conta: a inscrição é única por edição.
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Você já possui uma inscrição registrada nesta edição.",
+        ) from None
     await db.refresh(application)
 
-    return serialize_application(application, courses_by_id)
+    return serialize_application(
+        application, courses_by_id, reveal_results=edition.results_published
+    )
 
 
-@router.patch("/admin/selection/editions/{edition_id}", response_model=EditionPublic)
+@router.patch(
+    "/admin/selection/editions/{edition_id}", response_model=SelectionEditionPublic
+)
 async def update_edition_settings(
     edition_id: UUID,
     payload: AdminEditionUpdateRequest,
     db: DbSession,
     admin: AdmUser,
-) -> EditionPublic:
-    res = await db.execute(select(Edition).where(Edition.id == edition_id))
-    edition = res.scalar_one_or_none()
-    if edition is None:
+) -> SelectionEditionPublic:
+    edition = await _get_edition_or_404(db, edition_id)
+
+    if payload.exam_open is True and not edition.exam_open and edition.results_published:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Edição não encontrada.",
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "O resultado desta edição já foi publicado. Retire a publicação "
+                "antes de reabrir a prova."
+            ),
+        )
+
+    fields_set = payload.model_fields_set
+    new_starts_at = (
+        payload.exam_starts_at if "exam_starts_at" in fields_set else edition.exam_starts_at
+    )
+    new_ends_at = (
+        payload.exam_ends_at if "exam_ends_at" in fields_set else edition.exam_ends_at
+    )
+    if (
+        new_starts_at is not None
+        and new_ends_at is not None
+        and ensure_utc(new_starts_at) >= ensure_utc(new_ends_at)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="O fim da janela da prova deve ser posterior ao início.",
         )
 
     changes: dict[str, object] = {}
@@ -251,6 +337,20 @@ async def update_edition_settings(
     ):
         changes["exam_duration_minutes"] = payload.exam_duration_minutes
         edition.exam_duration_minutes = payload.exam_duration_minutes
+    for field_name, new_value in (
+        ("exam_starts_at", new_starts_at),
+        ("exam_ends_at", new_ends_at),
+    ):
+        current_value = getattr(edition, field_name)
+        current_utc = ensure_utc(current_value) if current_value is not None else None
+        new_utc = ensure_utc(new_value) if new_value is not None else None
+        if new_utc != current_utc:
+            changes[field_name] = new_utc.isoformat() if new_utc is not None else None
+            setattr(edition, field_name, new_utc)
+
+    if changes.get("exam_open") is False:
+        # Fechar a prova encerra as tentativas em curso: as respostas salvas contam.
+        changes["attempts_finalized"] = await finalize_pending_attempts(db, edition)
 
     if changes:
         await record_audit(
@@ -263,7 +363,45 @@ async def update_edition_settings(
         await db.commit()
         await db.refresh(edition)
 
-    return EditionPublic.model_validate(edition)
+    return SelectionEditionPublic.model_validate(edition)
+
+
+@router.post(
+    "/admin/selection/editions/{edition_id}/results",
+    response_model=SelectionEditionPublic,
+)
+async def publish_edition_results(
+    edition_id: UUID,
+    payload: ResultsPublicationRequest,
+    db: DbSession,
+    admin: AdmUser,
+) -> SelectionEditionPublic:
+    """Publica (ou retira) nota e classificação para os candidatos da edição."""
+    edition = await _get_edition_or_404(db, edition_id)
+
+    if payload.published and edition.exam_open:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Feche a prova antes de publicar o resultado.",
+        )
+
+    if payload.published != edition.results_published:
+        edition.results_published = payload.published
+        await record_audit(
+            db,
+            actor_id=admin.id,
+            action=(
+                "selection.results_published"
+                if payload.published
+                else "selection.results_unpublished"
+            ),
+            target=str(edition.id),
+            metadata={"edition_code": edition.code},
+        )
+        await db.commit()
+        await db.refresh(edition)
+
+    return SelectionEditionPublic.model_validate(edition)
 
 
 @router.get(
@@ -398,12 +536,14 @@ async def execute_ranking(
     db: DbSession,
     admin: AdmUser,
 ) -> RankingRunResponse:
-    ed_res = await db.execute(select(Edition).where(Edition.id == edition_id))
-    edition = ed_res.scalar_one_or_none()
-    if edition is None:
+    edition = await _get_edition_or_404(db, edition_id)
+
+    if edition.exam_open:
+        # Com a prova aberta ainda há quem esteja fazendo a prova: o ranking sairia
+        # incompleto e as tentativas em andamento seriam corrigidas no meio.
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Edição não encontrada.",
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Feche a prova antes de executar a classificação.",
         )
 
     summary = await run_edition_ranking(
@@ -424,6 +564,7 @@ async def execute_ranking(
             "lista_espera": summary.lista_espera,
             "ties_included": summary.ties_included,
             "course_allocations": summary.course_allocations,
+            "attempts_finalized": summary.attempts_finalized,
         },
     )
     await db.commit()
@@ -434,6 +575,7 @@ async def execute_ranking(
         lista_espera=summary.lista_espera,
         ties_included=summary.ties_included,
         course_allocations=summary.course_allocations,
+        attempts_finalized=summary.attempts_finalized,
     )
 
 

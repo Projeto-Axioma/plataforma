@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import OnlineExamRunner from "@/components/selection/OnlineExamRunner";
 import {
   ApiError,
   createApplication,
+  getMyExamAttempt,
   type ApplicationPublic,
   type CourseModality,
+  type ExamAttemptStateResponse,
   type GradeLevel,
   type SchoolType,
   type SelectionCurrentResponse,
@@ -19,6 +21,13 @@ import {
   SCHOOL_TYPE_LABELS,
   isMinorFromBirthDate,
 } from "@/lib/selection-labels";
+
+function formatExamWindowDate(iso: string): string {
+  return new Date(iso).toLocaleString("pt-BR", {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+}
 
 interface CandidateSelectionViewProps {
   selection: SelectionCurrentResponse;
@@ -56,6 +65,37 @@ export default function CandidateSelectionView({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const isMinor = isMinorFromBirthDate(birthDate);
+
+  const resultsPublished = selection.edition.results_published;
+  const takesExam = Boolean(application) && !application?.is_returning_student;
+  const [examState, setExamState] = useState<ExamAttemptStateResponse | null>(
+    null,
+  );
+  const [examStateReady, setExamStateReady] = useState(false);
+
+  // Enquanto o resultado não é publicado, a API não devolve a nota. Para a tela da
+  // prova não mostrar "0,0" depois do envio, esta tela confere se a prova já foi
+  // enviada e, nesse caso, mostra o comprovante de envio no lugar dela. A tela da
+  // prova só monta depois dessa conferência (ou da falha dela), senão ela exibiria
+  // "0,0" até a resposta chegar.
+  const refreshExamState = useCallback(() => {
+    if (!takesExam) return;
+    getMyExamAttempt()
+      .then(setExamState)
+      .catch(() => undefined)
+      .finally(() => setExamStateReady(true));
+  }, [takesExam]);
+
+  useEffect(() => {
+    refreshExamState();
+  }, [refreshExamState]);
+
+  const handleAttemptSubmitted = useCallback(() => {
+    // Tira a tela da prova do ar enquanto o estado novo não chega: ela mostraria "0,0".
+    setExamStateReady(false);
+    refreshExamState();
+    onRefreshApplication();
+  }, [onRefreshApplication, refreshExamState]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -429,6 +469,13 @@ export default function CandidateSelectionView({
   const statusMeta = APPLICATION_STATUS_META[application.status];
   const canAccessEnrollment =
     application.status === "convocado" || application.status === "matriculado";
+  const finishedAttempt =
+    examState?.attempt && examState.attempt.status !== "em_andamento"
+      ? examState.attempt
+      : null;
+  const showSubmittedReceipt = Boolean(finishedAttempt) && !resultsPublished;
+  const examStartsAt = selection.edition.exam_starts_at;
+  const examEndsAt = selection.edition.exam_ends_at;
 
   return (
     <div className="space-y-6">
@@ -496,7 +543,9 @@ export default function CandidateSelectionView({
                         ? ` · ${application.ranking_position}º lugar`
                         : ""
                     }`
-                  : "Prova pendente"}
+                  : resultsPublished
+                    ? "Prova pendente"
+                    : "Divulgada com o resultado"}
             </dd>
           </div>
         </dl>
@@ -524,12 +573,62 @@ export default function CandidateSelectionView({
         )}
       </section>
 
-      {!application.is_returning_student ? (
+      {!application.is_returning_student &&
+        (examStartsAt || examEndsAt) &&
+        !finishedAttempt && (
+          <p className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface px-4 py-3 text-sm text-secondary">
+            Janela da prova on-line:{" "}
+            {examStartsAt
+              ? `a partir de ${formatExamWindowDate(examStartsAt)}`
+              : "já disponível"}
+            {examEndsAt
+              ? ` até ${formatExamWindowDate(examEndsAt)}. A prova é encerrada nesse horário, mesmo que o seu tempo não tenha acabado.`
+              : "."}
+          </p>
+        )}
+
+      {!application.is_returning_student && showSubmittedReceipt && finishedAttempt ? (
+        <section className="rounded-tr-[2rem] border border-computacao/35 bg-background p-6 sm:p-8">
+          <p className="text-sm font-medium text-computacao">Prova enviada</p>
+          <h2 className="mt-2 font-display text-2xl font-semibold text-text">
+            Respostas registradas na Chamada {selection.edition.code}
+          </h2>
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4">
+              <p className="text-sm text-secondary">Questões respondidas</p>
+              <p className="mt-1 font-display text-2xl font-semibold text-text">
+                {examState?.answers.length ?? 0} de{" "}
+                {examState?.questions.length ?? 0}
+              </p>
+            </div>
+            <div className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4">
+              <p className="text-sm text-secondary">Envio registrado em</p>
+              <p className="mt-1 text-sm font-semibold text-secondary">
+                {finishedAttempt.submitted_at
+                  ? new Date(finishedAttempt.submitted_at).toLocaleString(
+                      "pt-BR",
+                    )
+                  : "Automático"}
+              </p>
+            </div>
+          </div>
+          <p className="mt-4 text-sm text-text">
+            Sua nota e sua classificação aparecem aqui quando a coordenação
+            publicar o resultado da seleção.
+          </p>
+        </section>
+      ) : !application.is_returning_student && !examStateReady ? (
+        <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
+          <p className="text-sm text-secondary">
+            Carregando ambiente da prova on-line...
+          </p>
+        </section>
+      ) : !application.is_returning_student ? (
         <OnlineExamRunner
           edition={selection.edition}
           publishedQuestionsCount={selection.published_questions_count}
           totalExamPoints={selection.total_exam_points}
-          onAttemptSubmitted={onRefreshApplication}
+          onAttemptSubmitted={handleAttemptSubmitted}
         />
       ) : (
         <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">

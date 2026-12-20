@@ -9,6 +9,7 @@ import {
   listAdminQuestions,
   revalidatePublicPaths,
   runEditionRanking,
+  setSelectionResultsPublished,
   updateAdminApplication,
   updateAdminEdition,
   updateAdminQuestion,
@@ -32,6 +33,21 @@ interface AdminSelectionViewProps {
 }
 
 type AdminTab = "candidatos" | "questoes";
+
+/** ISO 8601 -> valor de <input type="datetime-local"> no fuso do navegador. */
+function toLocalInputValue(iso: string | null): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Valor de <input type="datetime-local"> -> ISO 8601 com fuso (UTC), ou null. */
+function fromLocalInputValue(value: string): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
 
 export default function AdminSelectionView({
   user,
@@ -69,7 +85,18 @@ export default function AdminSelectionView({
     E: "",
   });
   const [qCorrect, setQCorrect] = useState<"A" | "B" | "C" | "D" | "E">("A");
+  const [qPublish, setQPublish] = useState(false);
   const [creatingQuestion, setCreatingQuestion] = useState(false);
+
+  // Rascunho da janela da prova: null = mostrar o valor salvo na edição.
+  const [windowStartDraft, setWindowStartDraft] = useState<string | null>(null);
+  const [windowEndDraft, setWindowEndDraft] = useState<string | null>(null);
+  const [savingWindow, setSavingWindow] = useState(false);
+  const [publishingResults, setPublishingResults] = useState(false);
+  const windowStartValue =
+    windowStartDraft ?? toLocalInputValue(selection.edition.exam_starts_at);
+  const windowEndValue =
+    windowEndDraft ?? toLocalInputValue(selection.edition.exam_ends_at);
 
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -134,6 +161,58 @@ export default function AdminSelectionView({
           ? error.message
           : "Não foi possível atualizar a edição.",
       );
+    }
+  }
+
+  async function handleSaveExamWindow(clear = false) {
+    setFeedback(null);
+    setErrorMessage(null);
+    setSavingWindow(true);
+    try {
+      await updateAdminEdition(selection.edition.id, {
+        exam_starts_at: clear ? null : fromLocalInputValue(windowStartValue),
+        exam_ends_at: clear ? null : fromLocalInputValue(windowEndValue),
+      });
+      setWindowStartDraft(null);
+      setWindowEndDraft(null);
+      setFeedback(
+        clear
+          ? "Janela da prova removida: vale só a chave Prova aberta/fechada."
+          : "Janela da prova atualizada.",
+      );
+      onEditionUpdated();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError
+          ? error.message
+          : "Não foi possível salvar a janela da prova.",
+      );
+    } finally {
+      setSavingWindow(false);
+    }
+  }
+
+  async function handleToggleResults() {
+    setFeedback(null);
+    setErrorMessage(null);
+    setPublishingResults(true);
+    const next = !selection.edition.results_published;
+    try {
+      await setSelectionResultsPublished(selection.edition.id, next);
+      setFeedback(
+        next
+          ? "Resultado publicado: os candidatos já veem nota e classificação."
+          : "Publicação retirada: nota e classificação voltaram a ficar ocultas.",
+      );
+      onEditionUpdated();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError
+          ? error.message
+          : "Não foi possível alterar a publicação do resultado.",
+      );
+    } finally {
+      setPublishingResults(false);
     }
   }
 
@@ -206,6 +285,32 @@ export default function AdminSelectionView({
     }
   }
 
+  async function handleTogglePublishQuestion(question: AdminExamQuestion) {
+    setFeedback(null);
+    setErrorMessage(null);
+    try {
+      const updated = await updateAdminQuestion(question.id, {
+        is_published: !question.is_published,
+      });
+      setQuestions((prev) =>
+        prev.map((q) => (q.id === updated.id ? updated : q)),
+      );
+      setFeedback(
+        updated.is_published
+          ? `Questão ${updated.order_index} publicada na prova.`
+          : `Questão ${updated.order_index} voltou a ser rascunho.`,
+      );
+      await reloadData();
+      onEditionUpdated();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError
+          ? error.message
+          : "Erro ao atualizar questão.",
+      );
+    }
+  }
+
   async function handleDeleteQuestion(questionId: string) {
     setFeedback(null);
     setErrorMessage(null);
@@ -234,11 +339,16 @@ export default function AdminSelectionView({
         statement: qStatement,
         options_json: qOptions,
         correct_option: qCorrect,
-        is_published: true,
+        is_published: qPublish,
       });
       setQStatement("");
       setQOptions({ A: "", B: "", C: "", D: "", E: "" });
-      setFeedback("Nova questão adicionada à prova.");
+      setFeedback(
+        qPublish
+          ? "Nova questão adicionada à prova."
+          : "Nova questão salva como rascunho. Publique-a para que entre na prova.",
+      );
+      setQPublish(false);
       await reloadData();
       onEditionUpdated();
     } catch (error) {
@@ -290,9 +400,86 @@ export default function AdminSelectionView({
               >
                 Prova: {selection.edition.exam_open ? "Aberta" : "Fechada"}
               </button>
+              <button
+                type="button"
+                disabled={publishingResults}
+                onClick={handleToggleResults}
+                title={
+                  selection.edition.exam_open && !selection.edition.results_published
+                    ? "Feche a prova antes de publicar o resultado."
+                    : undefined
+                }
+                className="rounded-tr-[0.95rem] border border-white/25 bg-white/10 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20 disabled:opacity-60"
+              >
+                Resultado:{" "}
+                {selection.edition.results_published
+                  ? "Publicado"
+                  : "Não publicado"}
+              </button>
             </div>
           )}
         </div>
+
+        {isAdm && (
+          <div className="mt-5 flex flex-wrap items-end gap-3 border-t border-white/15 pt-4">
+            <div>
+              <label
+                htmlFor="exam-window-start"
+                className="block text-sm text-alternative"
+              >
+                Início da prova
+              </label>
+              <input
+                id="exam-window-start"
+                type="datetime-local"
+                value={windowStartValue}
+                onChange={(event) => setWindowStartDraft(event.target.value)}
+                className="mt-1 rounded-tr-[0.95rem] border border-white/25 bg-white/10 px-3 py-1.5 text-sm text-white [color-scheme:dark]"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="exam-window-end"
+                className="block text-sm text-alternative"
+              >
+                Fim da prova
+              </label>
+              <input
+                id="exam-window-end"
+                type="datetime-local"
+                value={windowEndValue}
+                onChange={(event) => setWindowEndDraft(event.target.value)}
+                className="mt-1 rounded-tr-[0.95rem] border border-white/25 bg-white/10 px-3 py-1.5 text-sm text-white [color-scheme:dark]"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={savingWindow}
+              onClick={() => handleSaveExamWindow(false)}
+              className="rounded-tr-[0.95rem] border border-white/25 bg-white/10 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20 disabled:opacity-60"
+            >
+              Salvar janela
+            </button>
+            {(selection.edition.exam_starts_at ||
+              selection.edition.exam_ends_at) && (
+              <button
+                type="button"
+                disabled={savingWindow}
+                onClick={() => handleSaveExamWindow(true)}
+                className="rounded-tr-[0.95rem] border border-white/25 bg-transparent px-3.5 py-2 text-sm font-semibold text-alternative transition-colors hover:bg-white/10 disabled:opacity-60"
+              >
+                Remover janela
+              </button>
+            )}
+            <p className="w-full text-sm text-alternative">
+              Fora da janela ninguém inicia a prova nem salva respostas, e as
+              provas em andamento terminam no horário de fim. A chave
+              &quot;Prova&quot; continua valendo: fechá-la encerra as provas em
+              andamento. Nota e classificação só aparecem aos candidatos depois
+              de publicar o resultado.
+            </p>
+          </div>
+        )}
 
         {isAdm && (
           <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-white/15 pt-4">
@@ -335,6 +522,13 @@ export default function AdminSelectionView({
             <strong>{rankingSummary.convocados_extensivo}</strong> · Lista de
             espera: <strong>{rankingSummary.lista_espera}</strong> · Empates
             incluídos: <strong>{rankingSummary.ties_included}</strong>
+            {rankingSummary.attempts_finalized ? (
+              <>
+                {" "}
+                · Provas encerradas por tempo:{" "}
+                <strong>{rankingSummary.attempts_finalized}</strong>
+              </>
+            ) : null}
           </p>
           <div className="mt-2 flex flex-wrap gap-2 text-sm">
             {Object.entries(rankingSummary.course_allocations).map(
@@ -485,6 +679,15 @@ export default function AdminSelectionView({
                               Reingresso
                             </span>
                           )}
+                          {item.is_returning_student &&
+                            item.returning_verified === false && (
+                              <span
+                                title="Não há matrícula desta conta em edição anterior. Confira o histórico antes de convocar."
+                                className="ml-2 rounded-full border border-fisica/35 bg-fisica/10 px-2 py-0.5 text-sm font-semibold text-fisica"
+                              >
+                                Não verificado
+                              </span>
+                            )}
                           <p className="text-sm text-text">
                             1ª: {item.first_choice_name ?? "Minicursos"}
                             {item.second_choice_name
@@ -601,9 +804,23 @@ export default function AdminSelectionView({
                           Anulada
                         </span>
                       )}
+                      {!question.is_published && (
+                        <span className="rounded-full border border-secondary/25 bg-background px-2.5 py-0.5 text-sm font-semibold text-secondary/75">
+                          Rascunho
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePublishQuestion(question)}
+                        className="rounded-tr-[0.95rem] border border-secondary/25 bg-background px-3 py-1.5 text-sm font-semibold text-secondary hover:border-secondary"
+                      >
+                        {question.is_published
+                          ? "Voltar a rascunho"
+                          : "Publicar na prova"}
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleToggleAnnul(question)}
@@ -742,6 +959,17 @@ export default function AdminSelectionView({
                 </div>
               ))}
             </div>
+
+            <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm font-semibold text-secondary">
+              <input
+                type="checkbox"
+                checked={qPublish}
+                onChange={(event) => setQPublish(event.target.checked)}
+                className="h-4 w-4 accent-primary"
+              />
+              Publicar na prova ao cadastrar (sem marcar, a questão fica como
+              rascunho)
+            </label>
 
             <button
               type="submit"

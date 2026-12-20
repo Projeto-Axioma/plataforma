@@ -1,19 +1,24 @@
 from datetime import timedelta
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import CurrentUser, DbSession
-from app.core.security import ensure_utc
+from app.core.rate_limit import SlidingWindowLimiter
 from app.models.base import utc_now
+from app.models.edition import Edition
 from app.models.selection import (
     Application,
+    ApplicationStatus,
     ExamAnswer,
     ExamAttempt,
     ExamAttemptStatus,
     ExamQuestion,
 )
+from app.models.user import User
 from app.schemas.selection import (
     CandidateExamQuestionResponse,
     ExamAnswerPublic,
@@ -23,9 +28,42 @@ from app.schemas.selection import (
 )
 from app.services.audit import record_audit
 from app.services.exam_grading import grade_attempt
-from app.services.selection_helpers import get_current_edition
+from app.services.selection_helpers import (
+    attempt_deadline,
+    exam_window_closed_reason,
+    get_current_edition,
+)
 
 router = APIRouter(prefix="/exams", tags=["prova on-line"])
+
+# Limite por conta para `POST /attempts/start` (que também retoma a prova). Não há
+# limite por IP de propósito: escolas inteiras fazem a prova atrás do mesmo IP e, sem
+# proxy confiável configurado, a API vê o IP do proxy do Render para todo mundo.
+EXAM_START_LIMIT = 20
+EXAM_START_WINDOW_SECONDS = 10 * 60
+exam_start_limiter = SlidingWindowLimiter()
+
+# Só quem está com a inscrição em andamento ("inscrito") começa a prova ou salva
+# resposta; desistentes e desclassificados, não.
+_EXAM_ELIGIBLE_STATUSES = (ApplicationStatus.INSCRITO,)
+
+
+async def _enforce_start_rate_limit(current_user: CurrentUser) -> User:
+    decision = exam_start_limiter.hit(
+        f"exam-start:{current_user.id}",
+        limit=EXAM_START_LIMIT,
+        window_seconds=EXAM_START_WINDOW_SECONDS,
+    )
+    if not decision.allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Muitas tentativas de iniciar a prova. Aguarde alguns minutos.",
+            headers={"Retry-After": str(max(1, decision.retry_after_seconds))},
+        )
+    return current_user
+
+
+RateLimitedExamUser = Annotated[User, Depends(_enforce_start_rate_limit)]
 
 
 async def _load_published_questions(
@@ -42,21 +80,24 @@ async def _load_published_questions(
     return list(res.scalars().all())
 
 
-async def _finalize_if_expired(db: DbSession, attempt: ExamAttempt) -> bool:
-    if (
-        attempt.status == ExamAttemptStatus.EM_ANDAMENTO
-        and utc_now() >= ensure_utc(attempt.expires_at)
-    ):
-        await grade_attempt(db, attempt)
-        await db.commit()
-        await db.refresh(attempt)
-        return True
-    return False
+async def _finalize_if_expired(
+    db: DbSession, attempt: ExamAttempt, edition: Edition
+) -> bool:
+    """Corrige a tentativa se o prazo acabou ou se a prova foi fechada pelo ADM."""
+    if attempt.status != ExamAttemptStatus.EM_ANDAMENTO:
+        return False
+    if edition.exam_open and utc_now() < attempt_deadline(attempt.expires_at, edition):
+        return False
+    await grade_attempt(db, attempt)
+    await db.commit()
+    await db.refresh(attempt)
+    return True
 
 
 async def _build_attempt_state(
     db: DbSession,
     attempt: ExamAttempt,
+    edition: Edition,
 ) -> ExamAttemptStateResponse:
     questions = await _load_published_questions(db, attempt.edition_id)
     max_score = round(sum(q.points for q in questions), 2)
@@ -70,17 +111,23 @@ async def _build_attempt_state(
     if attempt.status == ExamAttemptStatus.EM_ANDAMENTO:
         remaining = max(
             0,
-            int((ensure_utc(attempt.expires_at) - utc_now()).total_seconds()),
+            int((attempt_deadline(attempt.expires_at, edition) - utc_now()).total_seconds()),
         )
 
+    attempt_public = ExamAttemptPublic.model_validate(attempt)
+    if not edition.results_published:
+        # A nota imediata deixava montar o gabarito com contas extras (EXM-01).
+        attempt_public = attempt_public.model_copy(update={"score": None})
+
     return ExamAttemptStateResponse(
-        attempt=ExamAttemptPublic.model_validate(attempt),
+        attempt=attempt_public,
         questions=[
             CandidateExamQuestionResponse.model_validate(q) for q in questions
         ],
         answers=[ExamAnswerPublic.model_validate(a) for a in answers],
         max_score=max_score,
         remaining_seconds=remaining,
+        results_published=edition.results_published,
     )
 
 
@@ -96,6 +143,17 @@ async def _get_candidate_application(
     return res.scalar_one_or_none()
 
 
+async def _get_attempt(
+    db: DbSession, application_id: UUID, *, lock: bool = False
+) -> ExamAttempt | None:
+    query = select(ExamAttempt).where(ExamAttempt.application_id == application_id)
+    if lock:
+        # Serializa salvar resposta e enviar prova da mesma tentativa (EXM-06).
+        query = query.with_for_update()
+    res = await db.execute(query)
+    return res.scalar_one_or_none()
+
+
 @router.get("/attempts/me", response_model=ExamAttemptStateResponse)
 async def get_my_exam_attempt(
     db: DbSession,
@@ -104,12 +162,9 @@ async def get_my_exam_attempt(
     edition = await get_current_edition(db)
     application = await _get_candidate_application(db, edition.id, current_user.id)
     if application is None or application.is_returning_student:
-        return ExamAttemptStateResponse()
+        return ExamAttemptStateResponse(results_published=edition.results_published)
 
-    att_res = await db.execute(
-        select(ExamAttempt).where(ExamAttempt.application_id == application.id)
-    )
-    attempt = att_res.scalar_one_or_none()
+    attempt = await _get_attempt(db, application.id)
     if attempt is None:
         questions = await _load_published_questions(db, edition.id)
         return ExamAttemptStateResponse(
@@ -118,16 +173,17 @@ async def get_my_exam_attempt(
             answers=[],
             max_score=round(sum(q.points for q in questions), 2),
             remaining_seconds=edition.exam_duration_minutes * 60,
+            results_published=edition.results_published,
         )
 
-    await _finalize_if_expired(db, attempt)
-    return await _build_attempt_state(db, attempt)
+    await _finalize_if_expired(db, attempt, edition)
+    return await _build_attempt_state(db, attempt, edition)
 
 
 @router.post("/attempts/start", response_model=ExamAttemptStateResponse)
 async def start_or_resume_exam(
     db: DbSession,
-    current_user: CurrentUser,
+    current_user: RateLimitedExamUser,
 ) -> ExamAttemptStateResponse:
     edition = await get_current_edition(db)
     application = await _get_candidate_application(db, edition.id, current_user.id)
@@ -143,19 +199,24 @@ async def start_or_resume_exam(
             detail="Candidatos em fluxo de reingresso são dispensados da prova on-line.",
         )
 
-    att_res = await db.execute(
-        select(ExamAttempt).where(ExamAttempt.application_id == application.id)
-    )
-    attempt = att_res.scalar_one_or_none()
+    attempt = await _get_attempt(db, application.id)
 
     if attempt is not None:
-        await _finalize_if_expired(db, attempt)
-        return await _build_attempt_state(db, attempt)
+        await _finalize_if_expired(db, attempt, edition)
+        return await _build_attempt_state(db, attempt, edition)
 
-    if not edition.exam_open:
+    if application.status not in _EXAM_ELIGIBLE_STATUSES:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="A janela de realização da prova on-line não está aberta.",
+            detail="Sua inscrição não está apta a realizar a prova on-line.",
+        )
+
+    now = utc_now()
+    closed_reason = exam_window_closed_reason(edition, now)
+    if closed_reason is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=closed_reason,
         )
 
     questions = await _load_published_questions(db, edition.id)
@@ -165,27 +226,35 @@ async def start_or_resume_exam(
             detail="Nenhuma questão publicada disponível para esta prova.",
         )
 
-    now = utc_now()
     attempt = ExamAttempt(
         application_id=application.id,
         edition_id=edition.id,
         started_at=now,
-        expires_at=now + timedelta(minutes=edition.exam_duration_minutes),
+        expires_at=attempt_deadline(
+            now + timedelta(minutes=edition.exam_duration_minutes), edition
+        ),
         status=ExamAttemptStatus.EM_ANDAMENTO,
     )
     db.add(attempt)
-    await db.flush()
-
-    await record_audit(
-        db,
-        actor_id=current_user.id,
-        action="exam.attempt_started",
-        target=str(attempt.id),
-        metadata={"edition_code": edition.code},
-    )
-    await db.commit()
+    try:
+        await db.flush()
+        await record_audit(
+            db,
+            actor_id=current_user.id,
+            action="exam.attempt_started",
+            target=str(attempt.id),
+            metadata={"edition_code": edition.code},
+        )
+        await db.commit()
+    except IntegrityError:
+        # Dois "iniciar" simultâneos: a tentativa é única por inscrição.
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A prova já foi iniciada. Atualize a página para retomá-la.",
+        ) from None
     await db.refresh(attempt)
-    return await _build_attempt_state(db, attempt)
+    return await _build_attempt_state(db, attempt, edition)
 
 
 @router.put("/attempts/me/answers/{question_id}", response_model=ExamAnswerPublic)
@@ -203,10 +272,7 @@ async def save_exam_answer(
             detail="Tentativa de prova não encontrada.",
         )
 
-    att_res = await db.execute(
-        select(ExamAttempt).where(ExamAttempt.application_id == application.id)
-    )
-    attempt = att_res.scalar_one_or_none()
+    attempt = await _get_attempt(db, application.id, lock=True)
     if attempt is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -219,13 +285,26 @@ async def save_exam_answer(
             detail="A prova já foi finalizada e não aceita novas alterações.",
         )
 
-    if await _finalize_if_expired(db, attempt):
+    if await _finalize_if_expired(db, attempt, edition):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "O tempo limite de 3 horas foi atingido; suas respostas salvas "
+                "O tempo da prova terminou; suas respostas salvas "
                 "foram enviadas automaticamente."
             ),
+        )
+
+    if application.status not in _EXAM_ELIGIBLE_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Sua inscrição não está apta a realizar a prova on-line.",
+        )
+
+    closed_reason = exam_window_closed_reason(edition, utc_now())
+    if closed_reason is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=closed_reason,
         )
 
     q_res = await db.execute(
@@ -258,7 +337,15 @@ async def save_exam_answer(
     else:
         answer.selected_option = payload.selected_option
 
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # Duas gravações simultâneas da mesma questão: a resposta é única por questão.
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Sua resposta foi registrada por outra requisição. Tente novamente.",
+        ) from None
     await db.refresh(answer)
     return ExamAnswerPublic.model_validate(answer)
 
@@ -276,10 +363,7 @@ async def submit_exam_attempt(
             detail="Nenhuma prova encontrada para envio.",
         )
 
-    att_res = await db.execute(
-        select(ExamAttempt).where(ExamAttempt.application_id == application.id)
-    )
-    attempt = att_res.scalar_one_or_none()
+    attempt = await _get_attempt(db, application.id, lock=True)
     if attempt is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -298,4 +382,4 @@ async def submit_exam_attempt(
         await db.commit()
         await db.refresh(attempt)
 
-    return await _build_attempt_state(db, attempt)
+    return await _build_attempt_state(db, attempt, edition)
