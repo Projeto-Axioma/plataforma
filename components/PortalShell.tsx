@@ -384,7 +384,7 @@ export default function PortalShell() {
             role="region"
             aria-label="Tabela de contas da plataforma"
           >
-            <table className="tabela-painel min-w-[640px]">
+            <table className="tabela-painel tabela-cartoes sm:min-w-[640px]">
               <thead>
                 <tr>
                   <th>Nome</th>
@@ -401,7 +401,7 @@ export default function PortalShell() {
                   const isBusy = savingUserId === account.id;
                   return (
                     <tr key={account.id}>
-                      <td className="py-3.5 pr-4 font-medium text-text">
+                      <td data-rotulo="Nome" className="py-3.5 pr-4 font-medium text-text">
                         {account.full_name}
                         {isProtectedOwner && (
                           <span className="etiqueta ml-2 border-dados/50 bg-dados/15 text-secondary">
@@ -414,8 +414,8 @@ export default function PortalShell() {
                           </span>
                         )}
                       </td>
-                      <td className="py-3.5 pr-4 text-text">{account.email}</td>
-                      <td className="py-3.5 pr-4">
+                      <td data-rotulo="E-mail" className="py-3.5 pr-4 text-text">{account.email}</td>
+                      <td data-rotulo="Perfil" className="py-3.5 pr-4">
                         <select
                           aria-label={`Perfil de ${account.full_name}`}
                           disabled={isSelf || isProtectedOwner || isBusy}
@@ -435,7 +435,7 @@ export default function PortalShell() {
                           ))}
                         </select>
                       </td>
-                      <td className="py-3.5 pr-4">
+                      <td data-rotulo="Situação" className="py-3.5 pr-4">
                         <span
                           className={`etiqueta ${
                             account.is_active
@@ -446,7 +446,10 @@ export default function PortalShell() {
                           {account.is_active ? "Ativa" : "Desativada"}
                         </span>
                       </td>
-                      <td className="py-3.5 text-right">
+                      <td
+                        data-rotulo="Ação"
+                        className="tabela-cartoes-acoes py-3.5 text-right"
+                      >
                         {isSelf ? (
                           <span className="text-secondary/80">Conta atual</span>
                         ) : isProtectedOwner ? (

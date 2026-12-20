@@ -454,7 +454,7 @@ export default function AdminSelectionView({
               role="region"
               aria-label="Tabela de candidatos inscritos"
             >
-              <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+              <table className="tabela-cartoes w-full border-collapse text-left text-sm sm:min-w-[760px]">
                 <thead>
                   <tr className="border-b border-secondary/15 text-secondary">
                     <th className="py-3 pr-3">Candidato</th>
@@ -473,7 +473,7 @@ export default function AdminSelectionView({
                     );
                     return (
                       <tr key={item.id}>
-                        <td className="py-3 pr-3">
+                        <td data-rotulo="Candidato" className="py-3 pr-3">
                           <p className="font-semibold text-secondary">
                             {item.user_name}
                           </p>
@@ -481,7 +481,7 @@ export default function AdminSelectionView({
                             {item.user_email}
                           </p>
                         </td>
-                        <td className="py-3 pr-3">
+                        <td data-rotulo="Modalidade / Opções" className="py-3 pr-3">
                           <span className="font-semibold text-secondary">
                             {MODALITY_LABELS[item.modality]}
                           </span>
@@ -497,14 +497,17 @@ export default function AdminSelectionView({
                               : ""}
                           </p>
                         </td>
-                        <td className="py-3 pr-3 font-semibold text-secondary">
+                        <td
+                          data-rotulo="Nota"
+                          className="py-3 pr-3 font-semibold text-secondary"
+                        >
                           {item.is_returning_student
                             ? "Dispensado"
                             : item.exam_score !== null
                               ? `${item.exam_score.toFixed(1)} (${item.ranking_position ?? "—"}º)`
                               : "Pendente"}
                         </td>
-                        <td className="py-3 pr-3">
+                        <td data-rotulo="Turma atribuída" className="py-3 pr-3">
                           {isAdm ? (
                             <select
                               aria-label={`Turma para ${item.user_name}`}
@@ -528,7 +531,7 @@ export default function AdminSelectionView({
                             <span>{item.assigned_course_name ?? "—"}</span>
                           )}
                         </td>
-                        <td className="py-3 pr-3">
+                        <td data-rotulo="Status" className="py-3 pr-3">
                           <span
                             className={`inline-flex rounded-tl-[0.6rem] border px-2.5 py-0.5 text-sm font-medium ${statusMeta.badgeClass}`}
                           >
@@ -536,7 +539,10 @@ export default function AdminSelectionView({
                           </span>
                         </td>
                         {isAdm && (
-                          <td className="py-3 text-right">
+                          <td
+                            data-rotulo="Ações"
+                            className="tabela-cartoes-acoes py-3 text-right"
+                          >
                             <div className="inline-flex items-center gap-1.5">
                               <select
                                 aria-label={`Status de ${item.user_name}`}

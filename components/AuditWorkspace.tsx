@@ -173,7 +173,7 @@ function AuditLogsContent() {
           role="region"
           aria-label="Tabela de eventos de auditoria"
         >
-          <table className="w-full border-collapse text-left text-sm">
+          <table className="tabela-cartoes w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-secondary/15 bg-surface/70 text-sm font-semibold text-secondary">
                 <th className="px-4 py-3">Data / Hora</th>
@@ -204,18 +204,24 @@ function AuditLogsContent() {
                 return (
                   <Fragment key={item.id}>
                     <tr className="hover:bg-surface/40">
-                      <td className="whitespace-nowrap px-4 py-3 text-sm tabular-nums text-secondary">
+                      <td
+                        data-rotulo="Data / Hora"
+                        className="whitespace-nowrap px-4 py-3 text-sm tabular-nums text-secondary"
+                      >
                         {formatTimestampBr(item.created_at)}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3">
+                      <td data-rotulo="Canal" className="whitespace-nowrap px-4 py-3">
                         <span className="rounded-tl-[0.6rem] bg-surface px-2.5 py-0.5 text-sm text-text">
                           {item.channel}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-mono text-sm font-semibold text-text">
+                      <td
+                        data-rotulo="Ação"
+                        className="px-4 py-3 font-mono text-sm font-semibold text-text"
+                      >
                         {item.action}
                       </td>
-                      <td className="px-4 py-3 text-sm">
+                      <td data-rotulo="Responsável" className="px-4 py-3 text-sm">
                         {item.actor_name ? (
                           <div>
                             <p className="font-medium text-text">
@@ -232,10 +238,16 @@ function AuditLogsContent() {
                           <span className="text-secondary">Sistema</span>
                         )}
                       </td>
-                      <td className="max-w-[14rem] truncate px-4 py-3 font-mono text-sm text-secondary">
+                      <td
+                        data-rotulo="Alvo"
+                        className="max-w-[14rem] truncate px-4 py-3 font-mono text-sm text-secondary"
+                      >
                         {item.target ?? "—"}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                      <td
+                        data-rotulo="Metadados"
+                        className="tabela-cartoes-acoes whitespace-nowrap px-4 py-3 text-right"
+                      >
                         {hasMetadata ? (
                           <button
                             type="button"
@@ -252,7 +264,7 @@ function AuditLogsContent() {
                       </td>
                     </tr>
                     {isExpanded && hasMetadata ? (
-                      <tr className="bg-surface/70">
+                      <tr className="tabela-cartoes-detalhe bg-surface/70">
                         <td colSpan={6} className="px-4 py-3">
                           <pre className="overflow-x-auto rounded-tr-[0.95rem] border border-secondary/15 bg-surface p-3 font-mono text-sm text-text">
                             {JSON.stringify(item.metadata_json, null, 2)}

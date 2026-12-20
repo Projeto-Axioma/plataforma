@@ -1258,7 +1258,7 @@ export default function TeamTasksAndHoursView({
                   role="region"
                   aria-label="Tabela de horas de extensão por integrante"
                 >
-                  <table className="w-full border-collapse text-left text-sm">
+                  <table className="tabela-cartoes w-full border-collapse text-left text-sm">
                     <thead>
                       <tr className="border-b border-secondary/15 text-sm font-semibold text-secondary">
                         <th className="py-2 pr-4">Integrante</th>
@@ -1270,19 +1270,25 @@ export default function TeamTasksAndHoursView({
                     <tbody className="divide-y divide-secondary/10">
                       {summary.by_member.map((item) => (
                         <tr key={item.member_id}>
-                          <td className="py-2.5 pr-4">
+                          <td data-rotulo="Integrante" className="py-2.5 pr-4">
                             <p className="font-semibold text-text">
                               {item.full_name}
                             </p>
                             <p className="text-sm text-text/70">{item.email}</p>
                           </td>
-                          <td className="py-2.5 pr-4 text-text/80">
+                          <td
+                            data-rotulo="Registros"
+                            className="py-2.5 pr-4 text-text/80"
+                          >
                             {item.entries_count}
                           </td>
-                          <td className="py-2.5 pr-4 font-semibold text-secondary">
+                          <td
+                            data-rotulo="Total"
+                            className="py-2.5 pr-4 font-semibold text-secondary"
+                          >
                             {formatHours(item.total_hours)}
                           </td>
-                          <td className="py-2.5">
+                          <td data-rotulo="Status" className="py-2.5">
                             {item.is_active ? (
                               <span className="rounded-tr-[0.65rem] bg-computacao/15 px-2.5 py-0.5 text-sm font-semibold text-secondary">
                                 Ativo

@@ -228,7 +228,7 @@ function CoursesContent({ user }: { user: AuthUser }) {
                 role="region"
                 aria-label="Tabela de frequência por estudante"
               >
-                <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+                <table className="tabela-cartoes w-full border-collapse text-left text-sm sm:min-w-[680px]">
                   <thead>
                     <tr className="border-b border-secondary/15 text-secondary/75">
                       <th className="py-3 pr-4">Estudante</th>
@@ -240,7 +240,7 @@ function CoursesContent({ user }: { user: AuthUser }) {
                   <tbody className="divide-y divide-secondary/10">
                     {roster.students.map((student) => (
                       <tr key={student.student_user_id}>
-                        <td className="py-3 pr-4">
+                        <td data-rotulo="Estudante" className="py-3 pr-4">
                           <p className="font-semibold text-secondary">
                             {student.full_name}
                           </p>
@@ -248,14 +248,20 @@ function CoursesContent({ user }: { user: AuthUser }) {
                             {student.email}
                           </p>
                         </td>
-                        <td className="py-3 pr-4 font-mono text-secondary">
+                        <td
+                          data-rotulo="Presenças"
+                          className="py-3 pr-4 font-mono text-secondary"
+                        >
                           {student.present_count}P · {student.justified_count}J ·{" "}
                           {student.absent_count}F (de {student.total_sessions})
                         </td>
-                        <td className="py-3 pr-4 font-mono font-semibold text-secondary">
+                        <td
+                          data-rotulo="Frequência"
+                          className="py-3 pr-4 font-mono font-semibold text-secondary"
+                        >
                           {student.frequency_pct.toFixed(1)}%
                         </td>
-                        <td className="py-3">
+                        <td data-rotulo="Alertas" className="py-3">
                           <div className="flex flex-wrap gap-1.5">
                             {student.dropout_alert && (
                               <span className="rounded-tl-[0.6rem] border border-dados bg-dados/25 px-2.5 py-0.5 text-sm font-medium text-secondary">
