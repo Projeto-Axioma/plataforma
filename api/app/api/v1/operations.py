@@ -8,7 +8,15 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -57,6 +65,9 @@ ReadStaffUser = Annotated[User, Depends(require_roles(*STAFF_ROLES))]
 WriteStaffUser = Annotated[User, Depends(require_roles(UserRole.ADM, UserRole.MEMBRO))]
 AdmUser = Annotated[User, Depends(require_roles(UserRole.ADM))]
 
+# Tamanho máximo de um texto gravado como "valor anterior" na trilha de auditoria.
+_AUDIT_TEXT_LIMIT = 120
+
 _PRIORITY_ORDER: dict[TaskPriority, int] = {
     TaskPriority.ALTA: 0,
     TaskPriority.MEDIA: 1,
@@ -73,6 +84,17 @@ _EXTENSION_CATEGORY_LABELS: dict[ExtensionActivityCategory, str] = {
     ExtensionActivityCategory.TECH: "Tecnologia e plataforma",
     ExtensionActivityCategory.ACOMPANHAMENTO: "Acompanhamento de alunos",
 }
+
+
+def _is_mcp_channel(request: Request) -> bool:
+    """Chamadas feitas com chave de API (agentes via MCP) não recebem e-mail de ninguém."""
+    return getattr(request.state, "auth_channel", None) == "mcp"
+
+
+def _audit_text(value: str | None) -> str | None:
+    if value is None or len(value) <= _AUDIT_TEXT_LIMIT:
+        return value
+    return value[:_AUDIT_TEXT_LIMIT] + "…"
 
 
 async def _resolve_edition(db: AsyncSession, edition_id: UUID | None) -> Edition:
@@ -168,7 +190,14 @@ async def _task_hours_totals(db: AsyncSession, task_ids: list[UUID]) -> dict[UUI
     }
 
 
-def _to_task_public(task: TeamTask, logged_hours: float = 0.0) -> TeamTaskPublic:
+def _to_member_summary(member: User, *, include_email: bool) -> StaffMemberSummary:
+    summary = StaffMemberSummary.model_validate(member)
+    return summary if include_email else summary.model_copy(update={"email": None})
+
+
+def _to_task_public(
+    task: TeamTask, logged_hours: float = 0.0, *, include_email: bool
+) -> TeamTaskPublic:
     return TeamTaskPublic(
         id=task.id,
         edition_id=task.edition_id,
@@ -186,21 +215,21 @@ def _to_task_public(task: TeamTask, logged_hours: float = 0.0) -> TeamTaskPublic
         created_at=task.created_at,
         updated_at=task.updated_at,
         assignees=[
-            StaffMemberSummary.model_validate(member)
+            _to_member_summary(member, include_email=include_email)
             for member in sorted(task.assignees, key=lambda item: item.full_name.casefold())
         ],
         logged_hours_total=round(float(logged_hours), 2),
     )
 
 
-def _to_hour_public(entry: ExtensionHourLog) -> ExtensionHourPublic:
+def _to_hour_public(entry: ExtensionHourLog, *, include_email: bool) -> ExtensionHourPublic:
     return ExtensionHourPublic(
         id=entry.id,
         edition_id=entry.edition_id,
         edition_code=entry.edition.code,
         member_id=entry.member_id,
         member_name=entry.member.full_name,
-        member_email=entry.member.email,
+        member_email=entry.member.email if include_email else None,
         member_is_active=entry.member.is_active,
         task_id=entry.task_id,
         task_title=entry.task.title if entry.task else None,
@@ -214,6 +243,7 @@ def _to_hour_public(entry: ExtensionHourLog) -> ExtensionHourPublic:
 
 
 def _sanitize_csv_cell(value: str) -> str:
+    """Impede que o texto vire fórmula na planilha (o CSV todo sai entre aspas, à parte)."""
     if value.lstrip().startswith(("=", "+", "-", "@")) or value.startswith(("\t", "\r")):
         return "'" + value
     return value
@@ -237,6 +267,7 @@ async def list_staff_members(
 
 @tasks_router.get("", response_model=TeamTasksListResponse)
 async def list_tasks(
+    request: Request,
     db: DbSession,
     user: ReadStaffUser,
     edition_id: UUID | None = None,
@@ -279,15 +310,20 @@ async def list_tasks(
         )
     )
     totals = await _task_hours_totals(db, [item.id for item in tasks])
+    include_email = not _is_mcp_channel(request)
     return TeamTasksListResponse(
         total=len(tasks),
-        items=[_to_task_public(item, totals.get(item.id, 0.0)) for item in tasks],
+        items=[
+            _to_task_public(item, totals.get(item.id, 0.0), include_email=include_email)
+            for item in tasks
+        ],
     )
 
 
 @tasks_router.post("", response_model=TeamTaskPublic, status_code=status.HTTP_201_CREATED)
 async def create_task(
     payload: TeamTaskCreateRequest,
+    request: Request,
     db: DbSession,
     user: WriteStaffUser,
 ) -> TeamTaskPublic:
@@ -323,48 +359,58 @@ async def create_task(
     )
     await db.commit()
     loaded = await _load_task(db, task.id)
-    return _to_task_public(loaded, 0.0)
+    return _to_task_public(loaded, 0.0, include_email=not _is_mcp_channel(request))
 
 
 @tasks_router.patch("/{task_id}", response_model=TeamTaskPublic)
 async def update_task(
     task_id: UUID,
     payload: TeamTaskUpdateRequest,
+    request: Request,
     db: DbSession,
     user: WriteStaffUser,
 ) -> TeamTaskPublic:
     task = await _load_task(db, task_id)
     changes: list[str] = []
+    # Valor que o campo tinha antes da edição (textos truncados), para a trilha de auditoria.
+    previous: dict[str, str | list[str] | None] = {}
 
     if "title" in payload.model_fields_set and payload.title is not None:
         if task.title != payload.title:
+            previous["title"] = _audit_text(task.title)
             task.title = payload.title
             changes.append("title")
     if "description" in payload.model_fields_set and payload.description is not None:
         cleaned_desc = payload.description.strip()
         if task.description != cleaned_desc:
+            previous["description"] = _audit_text(task.description)
             task.description = cleaned_desc
             changes.append("description")
     if "category" in payload.model_fields_set and payload.category is not None:
         if task.category != payload.category:
+            previous["category"] = task.category.value
             task.category = payload.category
             changes.append("category")
     if "priority" in payload.model_fields_set and payload.priority is not None:
         if task.priority != payload.priority:
+            previous["priority"] = task.priority.value
             task.priority = payload.priority
             changes.append("priority")
     if "due_date" in payload.model_fields_set:
         if task.due_date != payload.due_date:
+            previous["due_date"] = task.due_date.isoformat() if task.due_date else None
             task.due_date = payload.due_date
             changes.append("due_date")
     if "external_url" in payload.model_fields_set:
         if task.external_url != payload.external_url:
+            previous["external_url"] = _audit_text(task.external_url)
             task.external_url = payload.external_url
             changes.append("external_url")
     if "status" in payload.model_fields_set and payload.status is not None:
         if task.status != payload.status:
             was_done = task.status == TaskStatus.CONCLUIDO
             now_done = payload.status == TaskStatus.CONCLUIDO
+            previous["status"] = task.status.value
             task.status = payload.status
             if not was_done and now_done:
                 task.completed_at = utc_now()
@@ -377,6 +423,7 @@ async def update_task(
             db, payload.assignee_ids, existing_ids=existing_ids
         )
         if {m.id for m in new_assignees} != existing_ids:
+            previous["assignees"] = sorted(str(member_id) for member_id in existing_ids)
             task.assignees = new_assignees
             changes.append("assignees")
 
@@ -386,13 +433,15 @@ async def update_task(
             actor_id=user.id,
             action="tarefas.atualizada",
             target=str(task.id),
-            metadata={"campos": changes},
+            metadata={"campos": changes, "anteriores": previous},
         )
         await db.commit()
 
     loaded = await _load_task(db, task.id)
     totals = await _task_hours_totals(db, [loaded.id])
-    return _to_task_public(loaded, totals.get(loaded.id, 0.0))
+    return _to_task_public(
+        loaded, totals.get(loaded.id, 0.0), include_email=not _is_mcp_channel(request)
+    )
 
 
 @tasks_router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -463,10 +512,16 @@ def _hours_query(
     return query.order_by(ExtensionHourLog.activity_date.desc(), ExtensionHourLog.created_at.desc())
 
 
+def _visible_member_id(user: User, requested: UUID | None) -> UUID | None:
+    """MEMBRO só enxerga as próprias horas, qualquer que seja o filtro pedido."""
+    return user.id if user.role == UserRole.MEMBRO else requested
+
+
 @hours_router.get("", response_model=ExtensionHoursListResponse)
 async def list_extension_hours(
+    request: Request,
     db: DbSession,
-    _staff: ReadStaffUser,
+    user: ReadStaffUser,
     edition_id: UUID | None = None,
     member_id: UUID | None = None,
     category: ExtensionActivityCategory | None = None,
@@ -476,7 +531,7 @@ async def list_extension_hours(
 ) -> ExtensionHoursListResponse:
     query = _hours_query(
         edition_id=edition_id,
-        member_id=member_id,
+        member_id=_visible_member_id(user, member_id),
         category=category,
         task_id=task_id,
         date_from=date_from,
@@ -484,16 +539,18 @@ async def list_extension_hours(
     )
     entries = list((await db.execute(query)).scalars().all())
     total_dec = sum((item.hours for item in entries), Decimal("0"))
+    include_email = not _is_mcp_channel(request)
     return ExtensionHoursListResponse(
         total=len(entries),
         total_hours=round(float(total_dec), 2),
-        items=[_to_hour_public(item) for item in entries],
+        items=[_to_hour_public(item, include_email=include_email) for item in entries],
     )
 
 
 @hours_router.post("", response_model=ExtensionHourPublic, status_code=status.HTTP_201_CREATED)
 async def create_extension_hour(
     payload: ExtensionHourCreateRequest,
+    request: Request,
     db: DbSession,
     user: WriteStaffUser,
     settings: AppSettings,
@@ -569,7 +626,9 @@ async def create_extension_hour(
         )
         .where(ExtensionHourLog.id == entry.id)
     )
-    created_public = _to_hour_public(result.scalar_one())
+    created_public = _to_hour_public(
+        result.scalar_one(), include_email=not _is_mcp_channel(request)
+    )
     refreshed_edition = await db.get(Edition, target_edition_id)
     if refreshed_edition is not None:
         await try_auto_sync_extension_hours(
@@ -629,8 +688,9 @@ async def _resolve_summary_edition(
 
 @hours_router.get("/summary", response_model=ExtensionHoursSummaryResponse)
 async def summarize_extension_hours(
+    request: Request,
     db: DbSession,
-    _staff: ReadStaffUser,
+    user: ReadStaffUser,
     edition_id: UUID | None = None,
     all_editions: bool = False,
 ) -> ExtensionHoursSummaryResponse:
@@ -648,7 +708,10 @@ async def summarize_extension_hours(
     entries = list(
         (
             await db.execute(
-                _hours_query(edition_id=edition.id if edition else None)
+                _hours_query(
+                    edition_id=edition.id if edition else None,
+                    member_id=_visible_member_id(user, None),
+                )
             )
         )
         .scalars()
@@ -675,11 +738,12 @@ async def summarize_extension_hours(
         cat_totals[entry.category] += entry.hours
         cat_counts[entry.category] += 1
 
+    include_email = not _is_mcp_channel(request)
     by_member = [
         MemberHoursSummary(
             member_id=uid,
             full_name=members_meta[uid].full_name,
-            email=members_meta[uid].email,
+            email=members_meta[uid].email if include_email else None,
             role=members_meta[uid].role,
             is_active=members_meta[uid].is_active,
             total_hours=round(float(member_totals[uid]), 2),
@@ -724,7 +788,7 @@ async def export_extension_hours_csv(
     all_editions: bool = False,
 ) -> Response:
     resolved_edition = await _resolve_summary_edition(db, edition_id, all_editions)
-    target_member_id = user.id if user.role == UserRole.MEMBRO else member_id
+    target_member_id = _visible_member_id(user, member_id)
 
     if not all_editions and resolved_edition is None:
         entries: list[ExtensionHourLog] = []
@@ -744,7 +808,9 @@ async def export_extension_hours_csv(
         )
 
     buffer = io.StringIO()
-    writer = csv.writer(buffer)
+    # Todas as células entre aspas: um `;` dentro de uma observação não parte a coluna no
+    # Excel em português.
+    writer = csv.writer(buffer, quoting=csv.QUOTE_ALL)
     writer.writerow(
         [
             "Edição",
