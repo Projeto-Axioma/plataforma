@@ -62,7 +62,8 @@ function frenteDoProfessor(
     [...COURSES_CATALOG]
       .sort((a, b) => b.title.length - a.title.length)
       .find((c) => texto.includes(semAcento(c.title))) ??
-    (texto.includes("calculo e probabilidade")
+    (texto.includes("calculo e probabilidade") ||
+      texto.includes("calculo com probabilidade")
       ? COURSES_CATALOG.find((c) => c.slug === "calculo-com-probabilidade")
       : undefined);
   if (!curso) return { group: "professores" };

@@ -21,6 +21,7 @@ import { EDITION_CONFIG } from "@/config/edition";
 import {
   AUTH_CHANGED_EVENT,
   getSessionStatus,
+  logoutAllSessions,
   logoutSession,
   type AuthUser,
 } from "@/lib/api";
@@ -217,6 +218,17 @@ export default function Navbar() {
     router.refresh();
   }
 
+  async function handleLogoutAll() {
+    fecharPopover(contaPopoverRef.current);
+    fecharPopover(menuPopoverRef.current);
+    setContaAbertaEm(null);
+    setMenuAbertoEm(null);
+    await logoutAllSessions().catch(() => undefined);
+    setSessionUser(null);
+    router.push("/entrar");
+    router.refresh();
+  }
+
   const activeLinks = sessionUser
     ? ROLE_NAV_LINKS[sessionUser.role]
     : PUBLIC_NAV_LINKS;
@@ -235,6 +247,13 @@ export default function Navbar() {
         className="mt-2 w-full px-1 py-2 text-left font-display text-base font-medium text-fisica underline-offset-4 hover:underline"
       >
         Sair da conta
+      </button>
+      <button
+        type="button"
+        onClick={handleLogoutAll}
+        className="w-full px-1 py-1.5 text-left text-sm font-medium text-secondary underline-offset-4 hover:text-fisica hover:underline"
+      >
+        Sair de todos os aparelhos
       </button>
     </>
   ) : null;
@@ -293,6 +312,13 @@ export default function Navbar() {
                 className="block w-full px-1 py-2 text-center font-display text-base font-medium text-fisica underline-offset-4 hover:underline"
               >
                 Sair da conta
+              </button>
+              <button
+                type="button"
+                onClick={handleLogoutAll}
+                className="block w-full px-1 py-1.5 text-center text-sm font-medium text-secondary underline-offset-4 hover:text-fisica hover:underline"
+              >
+                Sair de todos os aparelhos
               </button>
             </div>
           ) : (

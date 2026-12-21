@@ -619,7 +619,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                         </p>
                       ) : null}
                     </td>
-                    <td className="px-4 py-3 text-sm text-secondary">
+                    <td data-rotulo="Onde é usada" className="px-4 py-3 text-sm text-secondary">
                       <p className="tabular-nums">
                         {item.use_count} uso(s) · {item.origin_count} origem(ns)
                       </p>
@@ -672,7 +672,7 @@ export default function ApiKeysPanel({ currentUser }: { currentUser: AuthUser })
                     </td>
                   </tr>
                   {isExpanded ? (
-                    <tr className="bg-surface/40">
+                    <tr className="tabela-cartoes-detalhe bg-surface/40">
                       <td colSpan={columnCount} className="px-4 py-4 text-sm text-secondary">
                         {usageLoadingId === item.id || !usage ? (
                           <p>Carregando o uso da chave...</p>

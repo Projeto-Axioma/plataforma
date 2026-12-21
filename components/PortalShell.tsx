@@ -2,13 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   ApiError,
+  createAdminUser,
   getCurrentSession,
   listAdminUsers,
   listEditions,
+  logoutAllSessions,
   logoutSession,
+  syncTeamProfileAccounts,
   updateAdminUser,
   type AdminUserItem,
   type AuthUser,
@@ -131,6 +134,15 @@ export default function PortalShell() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
+  const [showCreateMember, setShowCreateMember] = useState(false);
+  const [newMemberEmail, setNewMemberEmail] = useState("");
+  const [newMemberName, setNewMemberName] = useState("");
+  const [newMemberRole, setNewMemberRole] = useState<
+    "ADM" | "SUPERVISOR" | "MEMBRO"
+  >("MEMBRO");
+  const [newMemberActive, setNewMemberActive] = useState(true);
+  const [creatingMember, setCreatingMember] = useState(false);
+  const [syncingProfiles, setSyncingProfiles] = useState(false);
 
   const loadPortal = useCallback(async () => {
     setLoading(true);
@@ -185,6 +197,67 @@ export default function PortalShell() {
     await logoutSession().catch(() => undefined);
     router.push("/entrar");
     router.refresh();
+  }
+
+  async function handleLogoutAll() {
+    await logoutAllSessions().catch(() => undefined);
+    router.push("/entrar");
+    router.refresh();
+  }
+
+  async function handleCreateMember(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFeedbackMessage(null);
+    setErrorMessage(null);
+    setCreatingMember(true);
+    try {
+      const created = await createAdminUser({
+        email: newMemberEmail.trim(),
+        full_name: newMemberName.trim() || null,
+        role: newMemberRole,
+        is_active: newMemberActive,
+      });
+      setAdminUsers((prev) => [created, ...prev]);
+      setNewMemberEmail("");
+      setNewMemberName("");
+      setNewMemberRole("MEMBRO");
+      setNewMemberActive(true);
+      setShowCreateMember(false);
+      setFeedbackMessage(
+        `Integrante ${created.email} pré-cadastrado(a) como ${ROLE_LABELS[created.role]} (${created.is_active ? "ativa" : "desativada"}).`,
+      );
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError
+          ? error.message
+          : "Não foi possível pré-cadastrar o integrante.",
+      );
+    } finally {
+      setCreatingMember(false);
+    }
+  }
+
+  async function handleSyncFromProfiles() {
+    setFeedbackMessage(null);
+    setErrorMessage(null);
+    setSyncingProfiles(true);
+    try {
+      const res = await syncTeamProfileAccounts();
+      const usersResp = await listAdminUsers();
+      setAdminUsers(usersResp.items);
+      setFeedbackMessage(
+        `Contas sincronizadas dos perfis publicados: ${res.created_active} ativa(s), ${res.created_inactive} inativa(s), ${res.already_exists} já existia(m)` +
+          (res.skipped > 0 ? `, ${res.skipped} ignorada(s).` : "."),
+      );
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError
+          ? error.message
+          : "Não foi possível sincronizar as contas a partir dos perfis.",
+      );
+    } finally {
+      setSyncingProfiles(false);
+    }
   }
 
   async function handleRoleChange(targetUser: AdminUserItem, nextRole: UserRole) {
@@ -365,17 +438,114 @@ export default function PortalShell() {
           aria-labelledby="titulo-contas"
           className="cartao mt-10 p-6 sm:p-8"
         >
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <h2
-              id="titulo-contas"
-              className="font-display text-2xl font-semibold text-text"
-            >
-              Contas e perfis de acesso
-            </h2>
-            <span className="text-base text-secondary">
-              {adminUsers.length} contas registradas
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2
+                id="titulo-contas"
+                className="font-display text-2xl font-semibold text-text"
+              >
+                Contas e perfis de acesso
+              </h2>
+              <span className="text-base text-secondary">
+                {adminUsers.length} contas registradas
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={syncingProfiles}
+                onClick={handleSyncFromProfiles}
+                className="botao-mini botao-contorno"
+              >
+                {syncingProfiles ? "Sincronizando..." : "Sincronizar dos perfis"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCreateMember((prev) => !prev)}
+                className="botao-mini botao-principal"
+              >
+                {showCreateMember ? "Cancelar" : "+ Adicionar integrante"}
+              </button>
+            </div>
           </div>
+
+          {showCreateMember && (
+            <form
+              onSubmit={handleCreateMember}
+              className="mt-5 grid gap-3 rounded-tr-[1.5rem] border border-secondary/20 bg-surface p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_auto_auto_auto] lg:items-end"
+            >
+              <label className="space-y-1">
+                <span className="block text-sm font-medium text-secondary">
+                  E-mail institucional *
+                </span>
+                <input
+                  type="email"
+                  required
+                  value={newMemberEmail}
+                  onChange={(event) => setNewMemberEmail(event.target.value)}
+                  placeholder="nome@impatech.edu.br"
+                  className="campo-compacto w-full"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="block text-sm font-medium text-secondary">
+                  Nome completo (opcional)
+                </span>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={newMemberName}
+                  onChange={(event) => setNewMemberName(event.target.value)}
+                  placeholder="Nome para exibição"
+                  className="campo-compacto w-full"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="block text-sm font-medium text-secondary">
+                  Perfil
+                </span>
+                <select
+                  value={newMemberRole}
+                  onChange={(event) =>
+                    setNewMemberRole(
+                      event.target.value as "ADM" | "SUPERVISOR" | "MEMBRO",
+                    )
+                  }
+                  className="campo-compacto w-full min-w-32"
+                >
+                  <option value="MEMBRO">{ROLE_LABELS.MEMBRO}</option>
+                  <option value="SUPERVISOR">{ROLE_LABELS.SUPERVISOR}</option>
+                  <option value="ADM">{ROLE_LABELS.ADM}</option>
+                </select>
+              </label>
+
+              <label className="space-y-1">
+                <span className="block text-sm font-medium text-secondary">
+                  Situação
+                </span>
+                <select
+                  value={newMemberActive ? "ativa" : "inativa"}
+                  onChange={(event) =>
+                    setNewMemberActive(event.target.value === "ativa")
+                  }
+                  className="campo-compacto w-full min-w-36"
+                >
+                  <option value="ativa">Ativa</option>
+                  <option value="inativa">Desativada (ex-membro)</option>
+                </select>
+              </label>
+
+              <button
+                type="submit"
+                disabled={creatingMember}
+                className="botao-mini botao-principal"
+              >
+                {creatingMember ? "Salvando..." : "Salvar"}
+              </button>
+            </form>
+          )}
 
           <div
             className="mt-6 overflow-x-auto"
@@ -475,7 +645,14 @@ export default function PortalShell() {
         </section>
       )}
 
-      <div className="mt-12 flex justify-end">
+      <div className="mt-12 flex flex-wrap justify-end gap-6">
+        <button
+          type="button"
+          onClick={handleLogoutAll}
+          className="link-texto text-base text-secondary hover:text-fisica"
+        >
+          Sair de todos os aparelhos
+        </button>
         <button
           type="button"
           onClick={handleLogout}

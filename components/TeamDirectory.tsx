@@ -497,12 +497,12 @@ export default function TeamDirectory({ groups, members }: TeamDirectoryProps) {
               className="mt-14 border-t-2 border-secondary pt-7"
             >
               <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
-                <h3
+                <h2
                   id={`grupo-${item.id}`}
                   className="font-display text-3xl font-semibold text-text sm:text-4xl"
                 >
                   {item.label}
-                </h3>
+                </h2>
                 {item.description ? (
                   <p className="max-w-md text-base leading-relaxed text-text">
                     {item.description}

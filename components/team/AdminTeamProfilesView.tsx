@@ -15,6 +15,7 @@ import {
   listAdminTeamProfiles,
   revalidatePublicPaths,
   setTeamProfileVisibility,
+  syncTeamProfileAccounts,
   updateAdminTeamProfile,
   uploadTeamProfilePhoto,
   type TeamImportResult,
@@ -312,6 +313,20 @@ export default function AdminTeamProfilesView() {
     );
   }
 
+  async function handleSyncAccounts() {
+    await run(
+      "sincronizar-contas",
+      async () => {
+        const res = await syncTeamProfileAccounts();
+        setFeedback(
+          `Contas sincronizadas: ${res.created_active} ativa(s), ${res.created_inactive} inativa(s), ${res.already_exists} já existia(m)` +
+            (res.skipped > 0 ? `, ${res.skipped} ignorada(s).` : "."),
+        );
+      },
+      "Não foi possível sincronizar as contas a partir dos perfis.",
+    );
+  }
+
   async function handleSave() {
     if (!detail || !isDirty) return;
     await run(
@@ -489,6 +504,16 @@ export default function AdminTeamProfilesView() {
             {busyKey === "importar"
               ? "Importando..."
               : "Importar respostas do formulário"}
+          </button>
+          <button
+            type="button"
+            onClick={handleSyncAccounts}
+            disabled={busyKey !== null}
+            className="rounded-tr-[0.95rem] border border-white/50 px-4 py-2 text-sm font-display font-medium text-white transition-colors hover:border-white disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {busyKey === "sincronizar-contas"
+              ? "Sincronizando..."
+              : "Sincronizar contas"}
           </button>
           <button
             type="button"
