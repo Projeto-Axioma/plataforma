@@ -78,14 +78,25 @@ const CARGO_FUNDACAO = "Fundação do projeto";
 
 /**
  * Papel de cada pessoa da equipe fundadora, mostrado no cartão no lugar das
- * funções. A chave é o primeiro nome, sem acento e em minúsculas. Quem marcou
- * "fundador(a)" no formulário e não está aqui aparece só como "Equipe fundadora".
+ * funções. A chave é o primeiro nome, sem acento e em minúsculas. Quem é da
+ * equipe fundadora e não está aqui aparece só como "Equipe fundadora".
  */
 const PAPEL_NA_FUNDACAO: Record<string, string> = {
   theo: "Cofundador",
-  arthur: "Cofundador",
-  anizio: "Pioneiro",
 };
+
+/**
+ * Perfis (pelo slug) que fazem parte da equipe fundadora mesmo sem ter marcado
+ * "fundador(a)" no formulário da equipe.
+ */
+const FUNDADORES_SEM_MARCACAO = new Set(["jose-duarte"]);
+
+function eDaFundacao(profile: TeamProfilePublic): boolean {
+  return (
+    profile.roles.includes(CARGO_FUNDACAO) ||
+    FUNDADORES_SEM_MARCACAO.has(profile.slug)
+  );
+}
 
 function periodoDoPerfil(periods: string[]): string {
   if (periods.length === 0) return "";
@@ -107,7 +118,7 @@ function cargoNaFundacao(profile: TeamProfilePublic): string {
 function grupoDoPerfil(
   profile: TeamProfilePublic,
 ): Pick<TeamMember, "group" | "course" | "duty"> {
-  if (profile.roles.includes(CARGO_FUNDACAO)) return { group: "fundadores" };
+  if (eDaFundacao(profile)) return { group: "fundadores" };
   if (profile.section === "professores") return frenteDoProfessor(profile);
   return { group: profile.section as TeamGroup };
 }
@@ -123,7 +134,7 @@ export function profileToMember(
   return {
     id: profile.slug,
     name: profile.display_name,
-    role: profile.roles.includes(CARGO_FUNDACAO)
+    role: eDaFundacao(profile)
       ? cargoNaFundacao(profile)
       : profile.headline,
     ...grupoDoPerfil(profile),
