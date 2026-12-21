@@ -124,6 +124,8 @@ def _photo_path(template: str, photo: TeamProfilePhoto | None) -> str | None:
 
 
 def _public_profile(profile: TeamProfile) -> TeamProfilePublic:
+    institutional = profile.photo(TeamPhotoKind.INSTITUCIONAL)
+    casual = profile.photo(TeamPhotoKind.LIVRE)
     return TeamProfilePublic(
         slug=profile.slug,
         display_name=profile.display_name,
@@ -134,10 +136,9 @@ def _public_profile(profile: TeamProfile) -> TeamProfilePublic:
         axioma_bio=profile.axioma_bio,
         current_bio=profile.current_bio,
         portfolio_url=profile.portfolio_url,
-        photo_institutional_path=_photo_path(
-            PUBLIC_PHOTO_PATH, profile.photo(TeamPhotoKind.INSTITUCIONAL)
-        ),
-        photo_casual_path=_photo_path(PUBLIC_PHOTO_PATH, profile.photo(TeamPhotoKind.LIVRE)),
+        # Com uma foto só (de qualquer tipo), ela vale para as duas posições do site.
+        photo_institutional_path=_photo_path(PUBLIC_PHOTO_PATH, institutional or casual),
+        photo_casual_path=_photo_path(PUBLIC_PHOTO_PATH, casual or institutional),
         updated_at=profile.updated_at,
     )
 
@@ -645,6 +646,83 @@ async def upload_photo(
     )
     await db.commit()
     return _admin_detail(await _load_profile(db, profile.id))
+
+
+@admin_router.post("/{profile_id}/fotos/formulario", response_model=TeamApplyResult)
+async def fetch_form_photos(
+    profile_id: UUID,
+    db: DbSession,
+    admin: AdmUser,
+    source: FormSource,
+) -> TeamApplyResult:
+    """Busca no formulário as fotos que faltam no perfil.
+
+    Serve para as fotos que não entraram na importação (por exemplo, as HDR do
+    iPhone, recusadas antes). Só preenche posições vazias, sempre com a foto do
+    envio aplicado mais recente; foto já presente no perfil não é trocada.
+    """
+    admin_id = admin.id
+    profile = await _load_profile(db, profile_id)
+    rows = await db.execute(
+        select(TeamProfileSubmission)
+        .where(
+            TeamProfileSubmission.profile_id == profile.id,
+            TeamProfileSubmission.applied_at.is_not(None),
+        )
+        .order_by(TeamProfileSubmission.submitted_at.desc())
+    )
+    submissions = list(rows.scalars().all())
+    targets: list[tuple[TeamPhotoKind, str]] = []
+    for kind, attribute in (
+        (TeamPhotoKind.INSTITUCIONAL, "photo_institutional_file_id"),
+        (TeamPhotoKind.LIVRE, "photo_casual_file_id"),
+    ):
+        if profile.photo(kind) is not None:
+            continue
+        file_id = next(
+            (getattr(item, attribute) for item in submissions if getattr(item, attribute)),
+            None,
+        )
+        if file_id:
+            targets.append((kind, file_id))
+
+    if not targets:
+        return TeamApplyResult(profile=_admin_detail(profile), changed_fields=[], photo_errors=[])
+
+    # Baixa fora da transação, como na importação, para não segurar a conexão.
+    if not (db.new or db.dirty or db.deleted):
+        await db.rollback()
+    downloaded, download_errors = await download_submission_photos(targets, source)
+    profile = await _load_profile(db, profile_id)
+
+    changed: list[str] = []
+    for kind, file_id, processed in downloaded:
+        if profile.photo(kind) is not None:
+            # Um ADM pôs uma foto nessa posição enquanto o download acontecia.
+            continue
+        set_photo(profile, kind, processed, source_file_id=file_id)
+        changed.append(f"foto_{kind.value}")
+    photo_errors = [f"{kind.value}: {message}" for kind, message in download_errors]
+
+    if changed:
+        _mark_reviewed(profile, admin_id)
+    await record_audit(
+        db,
+        actor_id=admin_id,
+        action="equipe.fotos_buscadas_no_formulario",
+        target=str(profile.id),
+        metadata={
+            "tipos": [field.removeprefix("foto_") for field in changed],
+            "erros_foto": len(photo_errors),
+        },
+    )
+    await db.commit()
+    reloaded = await _load_profile(db, profile.id)
+    return TeamApplyResult(
+        profile=_admin_detail(reloaded),
+        changed_fields=changed,
+        photo_errors=photo_errors,
+    )
 
 
 @admin_router.delete("/{profile_id}/fotos/{kind}", response_model=TeamProfileAdminDetail)

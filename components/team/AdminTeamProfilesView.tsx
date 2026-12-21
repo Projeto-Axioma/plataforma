@@ -9,6 +9,7 @@ import {
   createAdminTeamProfile,
   deleteAdminTeamProfile,
   deleteTeamProfilePhoto,
+  fetchTeamProfileFormPhotos,
   getAdminTeamProfile,
   getTeamPhotoUrl,
   importTeamFormResponses,
@@ -439,6 +440,34 @@ export default function AdminTeamProfilesView() {
     );
   }
 
+  async function handleFetchFormPhotos() {
+    if (!detail) return;
+    await run(
+      "buscar-fotos",
+      async () => {
+        const result = await fetchTeamProfileFormPhotos(detail.id);
+        showDetail(await getAdminTeamProfile(detail.id));
+        await loadList();
+        if (result.changed_fields.length > 0) {
+          await revalidatePublicPaths(["/equipe"]);
+        }
+        const added = result.changed_fields.map((field) => FIELD_LABELS[field] ?? field);
+        const errors =
+          result.photo_errors.length > 0
+            ? ` Não entraram: ${result.photo_errors.join("; ")}.`
+            : "";
+        setFeedback(
+          added.length > 0
+            ? `Fotos do formulário adicionadas: ${added.join(", ")}.${errors}`
+            : result.photo_errors.length > 0
+              ? `Nenhuma foto entrou.${errors}`
+              : "Não há foto do formulário para as posições vazias deste perfil.",
+        );
+      },
+      "Não foi possível buscar as fotos no formulário.",
+    );
+  }
+
   async function handleCreate() {
     const name = createName.trim();
     if (!name || !createConsent) return;
@@ -697,6 +726,7 @@ export default function AdminTeamProfilesView() {
               onDelete={handleDelete}
               onPhotoUpload={handlePhotoUpload}
               onPhotoDelete={handlePhotoDelete}
+              onFetchFormPhotos={handleFetchFormPhotos}
               onApply={handleApply}
             />
           )}
@@ -718,6 +748,7 @@ interface ProfileEditorProps {
   onDelete: () => void;
   onPhotoUpload: (kind: TeamPhotoKind, file: File | undefined) => void;
   onPhotoDelete: (kind: TeamPhotoKind) => void;
+  onFetchFormPhotos: () => void;
   onApply: (submission: TeamSubmissionAdmin) => void;
 }
 
@@ -733,12 +764,25 @@ function ProfileEditor({
   onDelete,
   onPhotoUpload,
   onPhotoDelete,
+  onFetchFormPhotos,
   onApply,
 }: ProfileEditorProps) {
   const meta = STATUS_META[detail.status];
   const busy = busyKey !== null;
   const pendingSubmissions = detail.submissions.filter((item) => !item.applied_at);
   const appliedSubmissions = detail.submissions.filter((item) => item.applied_at);
+  const hasPhoto = (kind: TeamPhotoKind) =>
+    detail.photos.some((photo) => photo.kind === kind);
+  // Fotos que vieram no formulário e não estão no perfil (por exemplo, recusadas na importação).
+  const missingFormPhotos = PHOTO_SLOTS.filter(
+    (slot) =>
+      !hasPhoto(slot.kind) &&
+      appliedSubmissions.some((submission) =>
+        slot.kind === "institucional"
+          ? submission.has_photo_institutional
+          : submission.has_photo_casual,
+      ),
+  );
 
   function update<K extends keyof ProfileDraft>(key: K, value: ProfileDraft[K]) {
     setDraft({ ...draft, [key]: value });
@@ -917,6 +961,24 @@ function ProfileEditor({
         )}
       </div>
 
+      {missingFormPhotos.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-secondary/15 pt-5">
+          <p className="max-w-md text-sm text-text/80">
+            {missingFormPhotos.length === 1
+              ? `A ${missingFormPhotos[0].label.toLowerCase()} enviada pelo formulário não está no perfil.`
+              : "As fotos enviadas pelo formulário não estão no perfil."}
+          </p>
+          <button
+            type="button"
+            onClick={onFetchFormPhotos}
+            disabled={busy}
+            className="font-display rounded-tr-[0.95rem] border border-secondary/25 bg-surface px-4 py-2 text-sm font-medium text-secondary transition-colors hover:border-secondary disabled:cursor-not-allowed disabled:opacity-55"
+          >
+            {busyKey === "buscar-fotos" ? "Buscando..." : "Buscar no formulário"}
+          </button>
+        </div>
+      )}
+
       <div className="grid gap-4 border-t border-secondary/15 pt-5 sm:grid-cols-2">
         {PHOTO_SLOTS.map((slot) => {
           const photo = detail.photos.find((item) => item.kind === slot.kind);
@@ -938,7 +1000,9 @@ function ProfileEditor({
                   />
                 ) : (
                   <span className="flex h-full items-center justify-center px-3 text-center text-sm text-text/70">
-                    Sem foto
+                    {detail.photos.length > 0
+                      ? "Sem foto aqui: o site usa a outra foto"
+                      : "Sem foto"}
                   </span>
                 )}
               </div>
