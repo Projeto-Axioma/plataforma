@@ -206,9 +206,6 @@ export function AttendanceEvolutionPanelView({
             <h3 className="font-display text-base font-semibold text-text">
               Sábado a sábado
             </h3>
-            <span className="text-sm font-medium text-secondary">
-              Linha tracejada = {formatNumber(attendance.threshold_pct, 0)}%
-            </span>
           </div>
 
           {attendance.by_session.length === 0 ? (
@@ -217,49 +214,36 @@ export function AttendanceEvolutionPanelView({
             </p>
           ) : (
             <div className="space-y-3">
-              {attendance.by_session.map((pt, idx) => {
-                const belowThreshold =
-                  pt.total_records > 0 && pt.attendance_pct < attendance.threshold_pct;
-                return (
-                  <div
-                    key={`${pt.course_id}-${pt.session_date}-${idx}`}
-                    className="space-y-1"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-sm">
-                      <span className="truncate font-medium text-text">
-                        <span className="font-semibold tabular-nums">
-                          {formatDateBr(pt.session_date)}
-                        </span>{" "}
-                        · {pt.course_name}
-                      </span>
-                      <span className="shrink-0 tabular-nums text-secondary">
-                        {pt.present_count + pt.justified_count}/{pt.total_records}{" "}
-                        ·{" "}
-                        <strong
-                          className={
-                            belowThreshold ? "text-fisica" : "text-secondary"
-                          }
-                        >
-                          {formatNumber(pt.attendance_pct, 1)}%
-                        </strong>
-                      </span>
-                    </div>
-                    <div className="relative h-3 w-full overflow-hidden bg-background">
-                      <div
-                        className={`h-full ${belowThreshold ? "bg-fisica" : "bg-primary"}`}
-                        style={{
-                          width: `${Math.min(Math.max(pt.attendance_pct, 0), 100)}%`,
-                        }}
-                      />
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-y-0 w-px border-l border-dashed border-text/60"
-                        style={{ left: `${attendance.threshold_pct}%` }}
-                      />
-                    </div>
+              {attendance.by_session.map((pt, idx) => (
+                <div
+                  key={`${pt.course_id}-${pt.session_date}-${idx}`}
+                  className="space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span className="truncate font-medium text-text">
+                      <span className="font-semibold tabular-nums">
+                        {formatDateBr(pt.session_date)}
+                      </span>{" "}
+                      · {pt.course_name}
+                    </span>
+                    <span className="shrink-0 tabular-nums text-secondary">
+                      {pt.present_count + pt.justified_count}/{pt.total_records}{" "}
+                      ·{" "}
+                      <strong className="text-secondary">
+                        {formatNumber(pt.attendance_pct, 1)}%
+                      </strong>
+                    </span>
                   </div>
-                );
-              })}
+                  <div className="relative h-3 w-full overflow-hidden bg-background">
+                    <div
+                      className="h-full bg-primary"
+                      style={{
+                        width: `${Math.min(Math.max(pt.attendance_pct, 0), 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -275,56 +259,43 @@ export function AttendanceEvolutionPanelView({
             </p>
           ) : (
             <div className="space-y-3">
-              {attendance.by_course.map((course) => {
-                const belowThreshold =
-                  course.sessions_held > 0 &&
-                  course.attendance_rate_pct < attendance.threshold_pct;
-                return (
-                  <div
-                    key={course.course_id}
-                    className="rounded-tr-[1rem] border border-secondary/15 bg-background p-3.5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="font-display text-sm font-semibold text-text">
-                          {course.course_name}
-                        </p>
-                        <p className="text-sm text-secondary">
-                          {course.modality === "extensivo"
-                            ? "Curso longo"
-                            : "Minicurso"}{" "}
-                          · {course.enrolled_count} matriculado(s) ·{" "}
-                          {course.sessions_held} encontro(s)
-                        </p>
-                      </div>
-                      <div className="text-right tabular-nums">
-                        <p
-                          className={`font-display text-base font-semibold ${belowThreshold ? "text-fisica" : "text-secondary"}`}
-                        >
-                          {formatNumber(course.attendance_rate_pct, 1)}%
-                        </p>
-                        <p className="text-sm text-secondary">
-                          {course.eligible_count} apto(s) ·{" "}
-                          {course.dropout_alert_count} alerta(s)
-                        </p>
-                      </div>
+              {attendance.by_course.map((course) => (
+                <div
+                  key={course.course_id}
+                  className="rounded-tr-[1rem] border border-secondary/15 bg-background p-3.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-display text-sm font-semibold text-text">
+                        {course.course_name}
+                      </p>
+                      <p className="text-sm text-secondary">
+                        {course.modality === "extensivo"
+                          ? "Curso longo"
+                          : "Minicurso"}{" "}
+                        · {course.enrolled_count} matriculado(s) ·{" "}
+                        {course.sessions_held} encontro(s)
+                      </p>
                     </div>
-                    <div className="relative mt-2.5 h-2 w-full overflow-hidden bg-surface">
-                      <div
-                        className={`h-full ${belowThreshold ? "bg-fisica" : "bg-computacao"}`}
-                        style={{
-                          width: `${Math.min(Math.max(course.attendance_rate_pct, 0), 100)}%`,
-                        }}
-                      />
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-y-0 w-px border-l border-dashed border-text/60"
-                        style={{ left: `${attendance.threshold_pct}%` }}
-                      />
+                    <div className="text-right tabular-nums">
+                      <p className="font-display text-base font-semibold text-secondary">
+                        {formatNumber(course.attendance_rate_pct, 1)}%
+                      </p>
+                      <p className="text-sm text-secondary">
+                        {course.dropout_alert_count} alerta(s) de evasão
+                      </p>
                     </div>
                   </div>
-                );
-              })}
+                  <div className="relative mt-2.5 h-2 w-full overflow-hidden bg-surface">
+                    <div
+                      className="h-full bg-computacao"
+                      style={{
+                        width: `${Math.min(Math.max(course.attendance_rate_pct, 0), 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

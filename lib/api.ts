@@ -780,6 +780,15 @@ export async function logoutSession(): Promise<{ message: string }> {
   return result;
 }
 
+export async function logoutAllSessions(): Promise<{ message: string }> {
+  const result = await apiRequest<{ message: string }>(
+    "/api/v1/auth/logout-all",
+    { method: "POST" },
+  );
+  notifyAuthChanged();
+  return result;
+}
+
 export function requestPasswordReset(
   email: string,
 ): Promise<PasswordResetRequestResponse> {
@@ -816,9 +825,25 @@ export async function devLoginAsRole(
   return result;
 }
 
+export interface AdminUserCreateRequest {
+  email: string;
+  full_name?: string | null;
+  role: "ADM" | "SUPERVISOR" | "MEMBRO";
+  is_active?: boolean;
+}
+
 export function listAdminUsers(): Promise<AdminUsersListResponse> {
   return apiRequest<AdminUsersListResponse>("/api/v1/admin/users", {
     cache: "no-store",
+  });
+}
+
+export function createAdminUser(
+  payload: AdminUserCreateRequest,
+): Promise<AdminUserItem> {
+  return apiRequest<AdminUserItem>("/api/v1/admin/users", {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }
 
@@ -1615,10 +1640,25 @@ export function fetchTeamProfileFormPhotos(profileId: string): Promise<TeamApply
   );
 }
 
+export interface TeamAccountsSyncResult {
+  profiles_checked: number;
+  created_active: number;
+  created_inactive: number;
+  already_exists: number;
+  skipped: number;
+}
+
 export function importTeamFormResponses(): Promise<TeamImportResult> {
   return apiRequest<TeamImportResult>("/api/v1/admin/equipe/importar", {
     method: "POST",
   });
+}
+
+export function syncTeamProfileAccounts(): Promise<TeamAccountsSyncResult> {
+  return apiRequest<TeamAccountsSyncResult>(
+    "/api/v1/admin/equipe/sincronizar-contas",
+    { method: "POST" },
+  );
 }
 
 // --- Bloco 3A: Tarefas da Equipe e Horas de Extensão -----------------------------

@@ -7,14 +7,14 @@ import {
   saveExamAnswer,
   startOrResumeExam,
   submitExamAttempt,
-  type EditionPublic,
   type ExamAttemptStateResponse,
+  type SelectionEditionPublic,
 } from "@/lib/api";
 import { attemptIsFinished, visibleExamScore } from "@/lib/exam-result";
 import { formatRemainingSeconds } from "@/lib/selection-labels";
 
 interface OnlineExamRunnerProps {
-  edition: EditionPublic;
+  edition: SelectionEditionPublic;
   publishedQuestionsCount: number;
   totalExamPoints: number;
   onAttemptSubmitted?: () => void;
@@ -58,6 +58,13 @@ export default function OnlineExamRunner({
   const [state, setState] = useState<ExamAttemptStateResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!edition.exam_starts_at && !edition.exam_ends_at) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => window.clearInterval(id);
+  }, [edition.exam_starts_at, edition.exam_ends_at]);
   const [honestyAccepted, setHonestyAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
@@ -306,24 +313,46 @@ export default function OnlineExamRunner({
         )}
 
         <div className="mt-6 flex flex-wrap items-center gap-4">
-          <button
-            type="button"
-            disabled={
-              starting ||
-              !honestyAccepted ||
-              !edition.exam_open ||
-              publishedQuestionsCount === 0
-            }
-            onClick={handleStartOrResume}
-            className="rounded-tl-[0.95rem] bg-secondary px-5 py-3 text-sm font-display font-medium text-white transition-colors hover:bg-text disabled:cursor-not-allowed disabled:opacity-55"
-          >
-            {starting ? "Preparando caderno..." : "Iniciar prova on-line agora"}
-          </button>
-          {!edition.exam_open && (
-            <span className="text-sm text-fisica">
-              A janela da prova está fechada no momento.
-            </span>
-          )}
+          {(() => {
+            const startsAtMs = edition.exam_starts_at
+              ? Date.parse(edition.exam_starts_at)
+              : null;
+            const endsAtMs = edition.exam_ends_at
+              ? Date.parse(edition.exam_ends_at)
+              : null;
+            const beforeWindow =
+              startsAtMs !== null && Number.isFinite(startsAtMs) && nowMs < startsAtMs;
+            const afterWindow =
+              endsAtMs !== null && Number.isFinite(endsAtMs) && nowMs > endsAtMs;
+            const windowBlocked = !edition.exam_open || beforeWindow || afterWindow;
+            const windowMessage = !edition.exam_open
+              ? "A janela da prova está fechada no momento."
+              : beforeWindow
+                ? "A janela da prova ainda não abriu."
+                : afterWindow
+                  ? "A janela da prova já foi encerrada."
+                  : null;
+            return (
+              <>
+                <button
+                  type="button"
+                  disabled={
+                    starting ||
+                    !honestyAccepted ||
+                    windowBlocked ||
+                    publishedQuestionsCount === 0
+                  }
+                  onClick={handleStartOrResume}
+                  className="rounded-tl-[0.95rem] bg-secondary px-5 py-3 text-sm font-display font-medium text-white transition-colors hover:bg-text disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  {starting ? "Preparando caderno..." : "Iniciar prova on-line agora"}
+                </button>
+                {windowMessage && (
+                  <span className="text-sm text-fisica">{windowMessage}</span>
+                )}
+              </>
+            );
+          })()}
         </div>
       </section>
     );

@@ -145,3 +145,11 @@ class TeamApplyResult(BaseModel):
     profile: TeamProfileAdmin
     changed_fields: list[str]
     photo_errors: list[str]
+
+
+class TeamAccountsSyncResult(BaseModel):
+    profiles_checked: int
+    created_active: int
+    created_inactive: int
+    already_exists: int
+    skipped: int

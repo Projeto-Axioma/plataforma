@@ -8,7 +8,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import AppSettings, DbSession, require_roles
 from app.core.config import Settings
 from app.models.user import AuthProvider, User, UserRole
-from app.schemas.admin import AdminUserItem, AdminUsersListResponse, AdminUserUpdateRequest
+from app.schemas.admin import (
+    AdminUserCreateRequest,
+    AdminUserItem,
+    AdminUsersListResponse,
+    AdminUserUpdateRequest,
+)
 from app.services.audit import record_audit
 from app.services.incident import invalidate_sessions, revoke_api_keys
 
@@ -125,6 +130,73 @@ async def list_users(
         total=len(users),
         items=[_to_admin_user_item(item, settings) for item in users],
     )
+
+
+@router.post("/users", response_model=AdminUserItem, status_code=status.HTTP_201_CREATED)
+async def create_user(
+    payload: AdminUserCreateRequest,
+    db: DbSession,
+    settings: AppSettings,
+    admin: AdmUser,
+) -> AdminUserItem:
+    if payload.role not in _GOOGLE_ONLY_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Só é possível pré-cadastrar perfis da equipe (ADM, SUPERVISOR ou MEMBRO). "
+                "Alunos criam conta pela tela de cadastro."
+            ),
+        )
+
+    email = str(payload.email).strip().lower()
+    domain = settings.institutional_email_domain.strip().lower()
+    if not domain or not email.endswith(f"@{domain}"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Use um e-mail institucional (@{domain}) para contas da equipe.",
+        )
+
+    existing = (
+        await db.execute(select(User).where(User.email == email))
+    ).scalar_one_or_none()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Já existe uma conta cadastrada com este e-mail. "
+                "Altere o perfil ou status diretamente na tabela."
+            ),
+        )
+
+    if settings.is_owner_email(email):
+        target_role = UserRole.ADM
+        target_active = True
+    else:
+        target_role = payload.role
+        target_active = payload.is_active
+
+    full_name = " ".join((payload.full_name or "").split())[:120] or email.split("@")[0]
+    user = User(
+        email=email,
+        full_name=full_name,
+        password_hash=None,
+        role=target_role,
+        auth_provider=AuthProvider.GOOGLE,
+        google_sub=None,
+        is_active=target_active,
+    )
+    db.add(user)
+    await db.flush()
+    await record_audit(
+        db,
+        actor_id=admin.id,
+        action="admin.user_created",
+        target=str(user.id),
+        metadata={"role": user.role.value, "is_active": user.is_active},
+    )
+    await db.commit()
+    await db.refresh(user)
+    return _to_admin_user_item(user, settings)
 
 
 @router.patch("/users/{user_id}", response_model=AdminUserItem)

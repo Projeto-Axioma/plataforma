@@ -150,7 +150,9 @@ export default function TeamTasksAndHoursView({
   const [selectedEditionId, setSelectedEditionId] = useState<string>("");
   const [staffMembers, setStaffMembers] = useState<StaffMemberSummary[]>([]);
   const [tasks, setTasks] = useState<TeamTaskPublic[]>([]);
+  const [tasksTotal, setTasksTotal] = useState(0);
   const [hoursList, setHoursList] = useState<ExtensionHourPublic[]>([]);
+  const [hoursTotal, setHoursTotal] = useState(0);
   const [summary, setSummary] = useState<ExtensionHoursSummaryResponse | null>(
     null,
   );
@@ -210,7 +212,9 @@ export default function TeamTasksAndHoursView({
         }),
       ]);
       setTasks(tasksRes.items);
+      setTasksTotal(tasksRes.total);
       setHoursList(hoursRes.items);
+      setHoursTotal(hoursRes.total);
       setSummary(summaryRes);
     },
     [selectedEditionId, filterCategory, filterAssigneeId, onlyMine],
@@ -244,7 +248,9 @@ export default function TeamTasksAndHoursView({
         ]);
         if (!active) return;
         setTasks(tasksRes.items);
+        setTasksTotal(tasksRes.total);
         setHoursList(hoursRes.items);
+        setHoursTotal(hoursRes.total);
         setSummary(summaryRes);
       } catch (error) {
         if (!active) return;
@@ -999,6 +1005,16 @@ export default function TeamTasksAndHoursView({
             </form>
           )}
 
+          {tasksTotal > tasks.length && (
+            <p
+              role="status"
+              className="rounded-tr-[1.25rem] border border-dados/45 bg-dados/12 px-4 py-2.5 text-sm text-secondary"
+            >
+              Exibindo {tasks.length} de {tasksTotal} tarefas. Use os filtros ou
+              selecione uma edição específica para ver menos itens.
+            </p>
+          )}
+
           {tasks.length === 0 ? (
             <p className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 text-sm text-text/75">
               Nenhuma tarefa encontrada para os filtros atuais.
@@ -1226,13 +1242,16 @@ export default function TeamTasksAndHoursView({
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-secondary/15 pb-4">
               <div>
                 <h3 className="font-display text-lg font-semibold text-text">
-                  Consolidado para secretaria do IMPA Tech
+                  {currentUser.role === "MEMBRO"
+                    ? "Suas horas de extensão"
+                    : "Consolidado para secretaria do IMPA Tech"}
                 </h3>
                 <p className="mt-0.5 text-sm text-text/75">
                   {summary?.edition_code
                     ? `Edição ${summary.edition_code}`
                     : "Todas as edições"}{" "}
-                  &middot; Total geral:{" "}
+                  &middot;{" "}
+                  {currentUser.role === "MEMBRO" ? "Seu total:" : "Total geral:"}{" "}
                   <strong className="text-secondary">
                     {formatHours(summary?.total_hours ?? 0)}
                   </strong>
@@ -1350,6 +1369,15 @@ export default function TeamTasksAndHoursView({
             <h3 className="font-display text-lg font-semibold text-text">
               Histórico de lançamentos ({hoursList.length})
             </h3>
+            {hoursTotal > hoursList.length && (
+              <p
+                role="status"
+                className="mt-3 rounded-tr-[1.25rem] border border-dados/45 bg-dados/12 px-4 py-2.5 text-sm text-secondary"
+              >
+                Exibindo {hoursList.length} de {hoursTotal} lançamentos. Use os
+                filtros ou selecione uma edição específica para ver menos itens.
+              </p>
+            )}
             {hoursList.length === 0 ? (
               <p className="mt-3 text-sm text-text/75">
                 Nenhum lançamento registrado neste período.

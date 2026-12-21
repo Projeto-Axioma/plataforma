@@ -40,6 +40,7 @@ from app.models.team import (
 )
 from app.models.user import User, UserRole
 from app.schemas.team import (
+    TeamAccountsSyncResult,
     TeamApplyResult,
     TeamImportResult,
     TeamPhotoAdmin,
@@ -52,6 +53,7 @@ from app.schemas.team import (
     TeamSubmissionAdmin,
 )
 from app.services.audit import record_audit
+from app.services.team_accounts import ensure_account_for_team_profile
 from app.services.team_form_import import (
     GoogleFormsSource,
     TeamFormError,
@@ -395,6 +397,63 @@ async def import_form(db: DbSession, admin: AdmUser, source: FormSource) -> Team
     return TeamImportResult(**asdict(summary))
 
 
+@admin_router.post("/sincronizar-contas", response_model=TeamAccountsSyncResult)
+async def sync_team_accounts(
+    db: DbSession,
+    settings: AppSettings,
+    admin: AdmUser,
+) -> TeamAccountsSyncResult:
+    profiles = list(
+        (
+            await db.execute(
+                select(TeamProfile).where(
+                    TeamProfile.status == TeamProfileStatus.PUBLICADO
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    created_active = 0
+    created_inactive = 0
+    already_exists = 0
+    skipped = 0
+    for profile in profiles:
+        outcome = await ensure_account_for_team_profile(
+            db, profile, settings, actor_id=admin.id
+        )
+        if outcome == "created_active":
+            created_active += 1
+        elif outcome == "created_inactive":
+            created_inactive += 1
+        elif outcome == "already_exists":
+            already_exists += 1
+        else:
+            skipped += 1
+
+    await record_audit(
+        db,
+        actor_id=admin.id,
+        action="equipe.contas_sincronizadas",
+        target="perfis_publicados",
+        metadata={
+            "profiles_checked": len(profiles),
+            "created_active": created_active,
+            "created_inactive": created_inactive,
+            "already_exists": already_exists,
+            "skipped": skipped,
+        },
+    )
+    await db.commit()
+    return TeamAccountsSyncResult(
+        profiles_checked=len(profiles),
+        created_active=created_active,
+        created_inactive=created_inactive,
+        already_exists=already_exists,
+        skipped=skipped,
+    )
+
+
 @admin_router.post("/envios/{submission_id}/aplicar", response_model=TeamApplyResult)
 async def apply_submission(
     submission_id: UUID,
@@ -556,7 +615,10 @@ async def update_profile(
 
 @admin_router.post("/{profile_id}/publicar", response_model=TeamProfileAdminDetail)
 async def publish_profile(
-    profile_id: UUID, db: DbSession, admin: AdmUser
+    profile_id: UUID,
+    db: DbSession,
+    settings: AppSettings,
+    admin: AdmUser,
 ) -> TeamProfileAdminDetail:
     profile = await _load_profile(db, profile_id)
     missing: list[str] = []
@@ -582,6 +644,7 @@ async def publish_profile(
         target=str(profile.id),
         metadata={"status_anterior": previous.value},
     )
+    await ensure_account_for_team_profile(db, profile, settings, actor_id=admin.id)
     await db.commit()
     return _admin_detail(await _load_profile(db, profile.id))
 
