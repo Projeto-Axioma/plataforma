@@ -1632,6 +1632,14 @@ export function applyTeamSubmission(submissionId: string): Promise<TeamApplyResu
   );
 }
 
+/** Busca no formulário as fotos que faltam no perfil (só preenche posições vazias). */
+export function fetchTeamProfileFormPhotos(profileId: string): Promise<TeamApplyResult> {
+  return apiRequest<TeamApplyResult>(
+    `/api/v1/admin/equipe/${profileId}/fotos/formulario`,
+    { method: "POST" },
+  );
+}
+
 export interface TeamAccountsSyncResult {
   profiles_checked: number;
   created_active: number;

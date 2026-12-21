@@ -7,7 +7,7 @@ from io import BytesIO
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
-from PIL import ExifTags, Image
+from PIL import ExifTags, Image, JpegImagePlugin
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -291,7 +291,8 @@ async def test_review_publish_hide_and_public_payload(
     assert "id" not in entry
     assert entry["display_name"] == "Ana Souza"
     assert entry["portfolio_url"] == "https://exemplo.org/ana"
-    assert entry["photo_casual_path"] is None
+    # Só veio a foto institucional: ela vale também para a posição da outra foto.
+    assert entry["photo_casual_path"] == entry["photo_institutional_path"]
 
     photo_path = entry["photo_institutional_path"]
     photo = await team_client.get(photo_path)
@@ -391,6 +392,51 @@ async def test_import_without_configuration_returns_503(client: AsyncClient) -> 
     resp = await client.post("/api/v1/admin/equipe/importar")
     assert resp.status_code == 503
     assert "TEAM_FORM_ID" in resp.json()["detail"]
+    fetch = await client.post(
+        "/api/v1/admin/equipe/00000000-0000-0000-0000-000000000000/fotos/formulario"
+    )
+    assert fetch.status_code == 503
+
+
+async def test_missing_form_photos_can_be_fetched_again(
+    team_client: AsyncClient,
+    fake_source: FakeFormSource,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    # A foto não entra na importação (como as fotos HDR, antes recusadas pela API).
+    fake_source.files = {"foto-1": b"ainda nao e uma imagem"}
+    fake_source.responses = [_response()]
+    await _login(team_client, UserRole.ADM)
+    imported = (await team_client.post("/api/v1/admin/equipe/importar")).json()
+    assert imported["created_profiles"] == 1
+    assert len(imported["photo_errors"]) == 1
+    profile_id = (await team_client.get("/api/v1/admin/equipe")).json()["items"][0]["id"]
+
+    # Importar de novo não tenta a foto outra vez: a resposta já foi importada.
+    again = (await team_client.post("/api/v1/admin/equipe/importar")).json()
+    assert again["skipped_duplicates"] == 1
+
+    fake_source.files = {"foto-1": _hdr_photo((800, 600))}
+    fetched = await team_client.post(f"/api/v1/admin/equipe/{profile_id}/fotos/formulario")
+    assert fetched.status_code == 200, fetched.text
+    body = fetched.json()
+    assert body["changed_fields"] == ["foto_institucional"]
+    assert body["photo_errors"] == []
+    assert [photo["kind"] for photo in body["profile"]["photos"]] == ["institucional"]
+
+    # Com a posição preenchida, não há o que buscar e nada é trocado.
+    repeat = (await team_client.post(f"/api/v1/admin/equipe/{profile_id}/fotos/formulario")).json()
+    assert repeat["changed_fields"] == []
+
+    await team_client.post(f"/api/v1/admin/equipe/{profile_id}/publicar")
+    entry = (await team_client.get("/api/v1/equipe")).json()[0]
+    assert entry["photo_casual_path"] == entry["photo_institutional_path"]
+    assert (await team_client.get(entry["photo_casual_path"])).status_code == 200
+
+    audit = await _audit_actions(db_session_factory)
+    fetches = [item for item in audit if item.action == "equipe.fotos_buscadas_no_formulario"]
+    assert len(fetches) == 1
+    assert fetches[0].metadata_json == {"tipos": ["institucional"], "erros_foto": 0}
 
 
 async def test_manual_profile_photo_upload_and_removal_request(
@@ -445,7 +491,7 @@ async def test_manual_profile_photo_upload_and_removal_request(
 def test_process_photo_enforces_size_pixel_bomb_limits_resize_and_icc_profile(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    with pytest.raises(PhotoError, match="5 MB"):
+    with pytest.raises(PhotoError, match="10 MB"):
         process_photo(b"0" * (MAX_INPUT_BYTES + 1))
 
     large_rgb = BytesIO()
@@ -465,12 +511,86 @@ def test_process_photo_enforces_size_pixel_bomb_limits_resize_and_icc_profile(
         assert img.info.get("icc_profile") is None
 
     monkeypatch.setattr(team_photos, "MAX_PIXELS", 500)
-    with pytest.raises(PhotoError, match="16 megapixels"):
+    with pytest.raises(PhotoError, match="resolução grande demais"):
         process_photo(_png_bytes())
 
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 200)
-    with pytest.raises(PhotoError, match="16 megapixels"):
+    with pytest.raises(PhotoError, match="resolução grande demais"):
         process_photo(_png_bytes())
+
+
+def _hdr_photo(size: tuple[int, int], *, orientation: int = 1) -> bytes:
+    """Foto HDR como as do iPhone: o Pillow abre como MPO (foto principal + mapa de ganho)."""
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = orientation
+    buffer = BytesIO()
+    Image.new("RGB", size, (30, 120, 60)).save(
+        buffer,
+        format="MPO",
+        save_all=True,
+        append_images=[Image.new("L", (size[0] // 4, size[1] // 4), 128)],
+        exif=exif,
+        icc_profile=b"display-p3",
+    )
+    return buffer.getvalue()
+
+
+def test_process_photo_accepts_hdr_photos_as_a_single_jpeg() -> None:
+    raw = _hdr_photo((400, 300), orientation=6)
+    with Image.open(BytesIO(raw)) as source:
+        assert source.format == "MPO"
+        assert getattr(source, "n_frames", 1) == 2
+
+    processed = process_photo(raw)
+
+    assert (processed.width, processed.height) == (300, 400)
+    with Image.open(BytesIO(processed.data)) as img:
+        assert img.format == "JPEG"
+        assert getattr(img, "n_frames", 1) == 1
+        assert img.info.get("icc_profile") == b"display-p3"
+        assert not img.getexif()
+
+
+def test_process_photo_decodes_large_jpegs_already_reduced(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    drafts: list[tuple[int, int]] = []
+    real_draft = JpegImagePlugin.JpegImageFile.draft
+
+    def recording_draft(self, mode, size):  # type: ignore[no-untyped-def]
+        if size:
+            drafts.append(size)
+        return real_draft(self, mode, size)
+
+    monkeypatch.setattr(JpegImagePlugin.JpegImageFile, "draft", recording_draft)
+
+    # Mais pixels que o limite de PNG/WEBP: JPEG passa porque não é decodificado inteiro.
+    monkeypatch.setattr(team_photos, "MAX_PIXELS", 1_000_000)
+    big_jpeg = BytesIO()
+    Image.new("RGB", (4000, 3000), (90, 90, 160)).save(big_jpeg, format="JPEG")
+    processed = process_photo(big_jpeg.getvalue())
+    assert (processed.width, processed.height) == (960, 720)
+    assert drafts == [(1920, 1440)]
+
+    big_png = BytesIO()
+    Image.new("RGB", (2000, 1000), (90, 90, 160)).save(big_png, format="PNG")
+    with pytest.raises(PhotoError, match="mais de 1 megapixels"):
+        process_photo(big_png.getvalue())
+
+    monkeypatch.setattr(team_photos, "MAX_JPEG_PIXELS", 2_000_000)
+    with pytest.raises(PhotoError, match="mais de 2 megapixels"):
+        process_photo(big_jpeg.getvalue())
+
+
+def test_process_photo_names_heic_and_avif_files() -> None:
+    heic = b"\x00\x00\x00\x18ftypheic" + b"\x00" * 64
+    with pytest.raises(PhotoError, match="HEIC"):
+        process_photo(heic)
+    avif = b"\x00\x00\x00\x18ftypavif" + b"\x00" * 64
+    with pytest.raises(PhotoError, match="AVIF"):
+        process_photo(avif)
+    with pytest.raises(PhotoError, match="não é uma imagem"):
+        process_photo(b"texto qualquer")
 
 
 async def test_negative_consent_is_rejected(
