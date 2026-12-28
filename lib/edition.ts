@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { EDITION_CONFIG } from "@/config/edition";
 import type { EditionPublic } from "@/lib/api";
 import { buildRegistrationBadge, openingBadge } from "@/lib/edition-badge";
@@ -41,18 +42,31 @@ export function getFallbackPublicEdition(): PublicEditionView {
   };
 }
 
+/**
+ * Edições segundo a API. Se a atualização falha, o `unstable_cache` devolve a última
+ * resposta boa, e o selo continua em "abertas" ou "encerradas". O `fetch` com `revalidate`
+ * não faz isso: na falha, a página iria para o texto padrão. Sem resposta guardada (site
+ * recém-publicado ou página refeita pelo painel), o erro chega a quem chamou.
+ */
+const fetchEditions = unstable_cache(
+  async (apiOrigin: string): Promise<unknown> => {
+    const response = await fetch(`${apiOrigin}/api/v1/editions`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) throw new Error(`Edições: a API respondeu ${response.status}`);
+    return response.json();
+  },
+  ["edicoes-publicas"],
+  { revalidate: PUBLIC_EDITION_REVALIDATE_SECONDS },
+);
+
 export async function getActivePublicEdition(): Promise<PublicEditionView> {
   const apiOrigin = getServerApiOrigin();
   if (!apiOrigin) return getFallbackPublicEdition();
 
   try {
-    const response = await fetch(`${apiOrigin}/api/v1/editions`, {
-      next: { revalidate: PUBLIC_EDITION_REVALIDATE_SECONDS },
-      signal: AbortSignal.timeout(8_000),
-    });
-    if (!response.ok) return getFallbackPublicEdition();
-
-    const payload: unknown = await response.json();
+    const payload = await fetchEditions(apiOrigin);
     if (!Array.isArray(payload) || payload.length === 0) {
       return getFallbackPublicEdition();
     }
