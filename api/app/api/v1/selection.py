@@ -369,8 +369,10 @@ async def update_edition_settings(
         edition.registration_open = payload.registration_open
         if payload.registration_open:
             # Inscrições reabertas: a decisão sobre a prova volta a ficar pendente.
+            edition.registration_closed_at = None
             clear_exam_requirement(edition)
         else:
+            edition.registration_closed_at = utc_now()
             # Encerrar as inscrições decide, por modalidade, se haverá prova (3.3).
             changes["exam_required"] = await record_exam_requirement(db, edition)
     if payload.exam_open is not None and payload.exam_open != edition.exam_open:

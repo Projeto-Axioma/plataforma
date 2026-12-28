@@ -3,7 +3,8 @@ import type { EditionConfig } from "@/types";
 export const EDITION_CONFIG: EditionConfig = {
   editionLabel: "Ciclo 2027.1",
   registrationStatus: "em_breve",
-  registrationBadge: "Inscrições 2027.1 em breve",
+  // A data do selo de inscrições sai daqui. Ao mudar, mude também public/llms.txt.
+  registrationOpensOn: "2027-01-05",
   scheduleSummary:
     "Horário previsto para 2027.1 aos sábados, das 8h30 às 12h30.",
   vacanciesDetail:
@@ -14,7 +15,7 @@ export const EDITION_CONFIG: EditionConfig = {
     institution: "IMPA Tech",
     campus: "Porto Maravalley",
     street: "Av. Prof. Pereira Reis, 76",
-    neighborhood: "Santo Cristo — Porto Maravalley",
+    neighborhood: "Santo Cristo",
     cityState: "Rio de Janeiro, RJ",
     mapsUrl:
       "https://www.google.com/maps/search/?api=1&query=Av.+Prof.+Pereira+Reis,+76,+Santo+Cristo,+Rio+de+Janeiro",

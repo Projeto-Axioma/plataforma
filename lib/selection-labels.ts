@@ -130,5 +130,5 @@ export const MIN_APPLICANT_AGE = 12;
 /** Texto curto sobre a prova de uma modalidade (Regulamento, seção 3.3). */
 export function examRequirementLabel(decided: boolean | null): string {
   if (decided === null) return "A definir ao fim das inscrições";
-  return decided ? "Com prova on-line" : "Sem prova: convocação direta";
+  return decided ? "Com prova online" : "Sem prova: convocação direta";
 }

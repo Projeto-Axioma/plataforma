@@ -97,7 +97,7 @@ export default function SelectionWorkspace() {
     <PainelPagina>
       <CabecalhoPainel
         papel={user.role}
-        titulo="Processo Seletivo e Prova On-line"
+        titulo="Processo Seletivo e Prova Online"
         descricao={selection.edition.title}
         friso={1}
       />

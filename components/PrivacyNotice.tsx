@@ -18,7 +18,7 @@ const DADOS_COLETADOS: Array<{ momento: string; dados: string }> = [
   {
     momento: "Inscrição no processo seletivo",
     dados:
-      "dados escolares (nome da escola, tipo de escola e ano em que você estuda), data de nascimento, cursos escolhidos e, para quem é menor de idade, nome e e-mail do responsável. Também ficam guardadas as respostas e a nota da prova on-line.",
+      "dados escolares (nome da escola, tipo de escola e ano em que você estuda), data de nascimento, cursos escolhidos e, para quem é menor de idade, nome e e-mail do responsável. Também ficam guardadas as respostas e a nota da prova online.",
   },
   {
     momento: "Matrícula",
@@ -49,7 +49,7 @@ const FINALIDADES = [
       "Registrar frequência e notas para que a equipe acompanhe o seu progresso nas aulas.",
   },
   {
-    titulo: "Certificado",
+    titulo: "Certificado de participação",
     texto:
       "Conferir sua participação nas aulas para emitir o certificado e incluir a nota média se você pedir.",
   },

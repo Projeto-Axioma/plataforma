@@ -96,7 +96,7 @@ export const TEAM_GROUPS: TeamGroupMeta[] = [
     number: "06",
     label: "Organização",
     description:
-      "Frente estudantil que coordena calendário, comunicação, registros e operação do projeto.",
+      "Estudantes que coordenam o calendário, a comunicação, os registros e a operação do projeto.",
   },
   {
     id: "fundadores",
@@ -158,7 +158,7 @@ export const TEAM_PAGE_GROUPS: TeamGroupMeta[] = [
     number: "06",
     label: "Organização",
     description:
-      "Frente estudantil que coordena calendário, comunicação, registros e operação do projeto.",
+      "Estudantes que coordenam o calendário, a comunicação, os registros e a operação do projeto.",
   },
   {
     id: "ex_membros",
@@ -176,7 +176,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     name: "Profª Cilene Rodrigues",
     role: "Orientação acadêmica · IMPA Tech e PUC-Rio",
     group: "coordenacao",
-    bio: "Orienta o desenvolvimento pedagógico e a integração institucional do Projeto Axioma junto ao bacharelado.",
+    bio: "Professora do IMPA Tech e da PUC-Rio. Orienta o Projeto Axioma.",
     photoSrc: "/images/equipe/cilene-rodrigues.jpg",
     photoAlt: "Retrato de Profª Cilene Rodrigues, orientação acadêmica do Projeto Axioma.",
     initials: "CR",
@@ -187,7 +187,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     name: "Prof. Vinicius Ramos",
     role: "Consultoria científica e pedagógica · IMPA e IMPA Tech",
     group: "coordenacao",
-    bio: "Pesquisador do IMPA e professor do IMPA Tech que acompanha a estrutura matemática das trilhas e a formação docente dos graduandos.",
+    bio: "Pesquisador do IMPA e professor do IMPA Tech. É consultor científico e pedagógico do Projeto Axioma.",
     photoSrc: "/images/equipe/vinicius-ramos.jpg",
     photoAlt: "Retrato de Prof. Vinicius Ramos, consultor científico do Projeto Axioma.",
     initials: "VR",

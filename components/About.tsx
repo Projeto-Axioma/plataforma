@@ -23,7 +23,7 @@ export default function About() {
 
           <p className="mt-4 text-lg leading-relaxed text-text">
             As aulas são ministradas por graduandos do curso de Bacharelado em
-            Matemática para Tecnologia e Inovação do IMPA Tech, sob orientação
+            Matemática da Tecnologia e Inovação do IMPA Tech, sob orientação
             da{" "}
             <strong className="font-semibold">
               {EDITION_CONFIG.coordination.orientation}
@@ -38,11 +38,10 @@ export default function About() {
 
           <blockquote className="mt-10 border-t-2 border-secondary pt-6">
             <p className="font-display text-2xl font-medium leading-snug text-text">
-              “Um axioma é uma proposição cuja verdade é tão evidente que nenhum
-              raciocínio pode torná-la mais clara: a base de um sistema dedutivo
-              formal. Com os alunos do projeto, consolidamos conhecimentos para
-              que se tornem cada vez mais interessados nessa bela e importante
-              ciência.”
+              Um axioma é uma proposição aceita sem demonstração: a base de um
+              sistema dedutivo formal. Com os alunos do projeto, consolidamos
+              conhecimentos para que se tornem cada vez mais interessados nessa
+              bela e importante ciência.
             </p>
             <footer className="mt-4 text-base text-text">
               Equipe Axioma, IMPA Tech

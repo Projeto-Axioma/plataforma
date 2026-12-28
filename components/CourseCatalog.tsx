@@ -2,7 +2,6 @@ import CourseCalendar from "@/components/CourseCalendar";
 import CourseFigure from "@/components/CourseFigure";
 import CourseIndex from "@/components/CourseIndex";
 import Friso from "@/components/Friso";
-import IndicadorAbstracao from "@/components/IndicadorAbstracao";
 import FormatosDeAula from "@/components/FormatosDeAula";
 import { MINICOURSE_PERIODS } from "@/data/schedule";
 import {
@@ -112,16 +111,7 @@ function Ficha({
           )}
         </div>
       </div>
-      <p className="mb-2 mt-4 text-[1.0625rem] leading-normal">
-        {curso.summary}
-      </p>
-      <div className="mt-auto">
-        <IndicadorAbstracao
-          curso={curso.title}
-          nota={curso.abstraction}
-          explicacao={curso.abstractionNote}
-        />
-      </div>
+      <p className="mt-4 text-[1.0625rem] leading-normal">{curso.summary}</p>
     </article>
   );
 }
@@ -168,11 +158,6 @@ export default function CourseCatalog({ catalog }: CourseCatalogProps) {
           Previstos para o Ciclo 2027.1. Os cursos longos do Ciclo 2027.2 ainda
           não estão definidos.
         </p>
-        <p className="mt-3 max-w-[70ch] text-base leading-normal text-secondary">
-          A escala de abstração compara os cursos entre si. Quanto maior o
-          número, mais teórico o enfoque. Selecione a nota de cada curso para
-          ler a explicação.
-        </p>
         <div className="mt-7 grid gap-7 md:grid-cols-3 md:gap-6 lg:gap-9">
           {extensivos.map((curso) => (
             <Ficha key={curso.slug} curso={curso} />
@@ -187,8 +172,10 @@ export default function CourseCatalog({ catalog }: CourseCatalogProps) {
           Minicursos
         </h2>
         <p className="mt-4 max-w-[66ch] text-lg leading-normal">
-          Cada ciclo tem sua sequência de temas. Você pode fazer os dois ciclos
-          ou apenas um. O Ciclo 2027.2 continua o 2027.1, mas não depende dele.
+          Os minicursos são recomendados a quem está no começo ou ainda não tem
+          uma base sólida em matemática. Cada ciclo tem sua sequência de temas.
+          Você pode fazer os dois ciclos ou apenas um. O Ciclo 2027.2 continua o
+          2027.1, mas não depende dele.
         </p>
 
         {ciclos.map(({ period, courses }) => (

@@ -70,6 +70,7 @@ export default function Footer() {
           </p>
           <p className="max-w-[60ch]">
             {EDITION_CONFIG.location.street},{" "}
+            {EDITION_CONFIG.location.campus},{" "}
             {EDITION_CONFIG.location.neighborhood},{" "}
             {EDITION_CONFIG.location.cityState}
           </p>

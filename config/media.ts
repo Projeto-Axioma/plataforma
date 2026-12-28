@@ -75,7 +75,7 @@ export const MEDIA_SLOTS: MediaSlot[] = [
   {
     id: "gallery-2",
     slotCode: "GALERIA_02",
-    title: "Construção formal no curso de Análise",
+    title: "Aula de Análise sobre propriedades da integral",
     caption: "Desenvolvimento passo a passo de demonstrações em sala.",
     alt: "Docente escrevendo demonstrações de Análise no quadro branco.",
     src: "/images/galeria/galeria-02-analise.jpg",
@@ -86,7 +86,7 @@ export const MEDIA_SLOTS: MediaSlot[] = [
   {
     id: "gallery-3",
     slotCode: "GALERIA_03",
-    title: "Encontro de Análise e acompanhamento próximo",
+    title: "Aula de Análise sobre partições e somas de Riemann",
     caption: "Diálogo constante entre turma e monitores.",
     alt: "Registro panorâmico de aula presencial de Análise no Projeto Axioma.",
     src: "/images/galeria/galeria-03-aula-analise.jpg",

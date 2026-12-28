@@ -72,7 +72,7 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
     phaseLabel: "Bloco 2B · Ativo",
     allowedRoles: ["PUBLICO", "ALUNO", "ADM", "SUPERVISOR"],
     summary:
-      "Inscrição no Ciclo 2027.1 (incluindo 1ª e 2ª opção nos cursos longos), solicitação de reingresso por egressos e realização da prova objetiva on-line de 3 horas.",
+      "Inscrição no Ciclo 2027.1 (incluindo 1ª e 2ª opção nos cursos longos), solicitação de reingresso por egressos e realização da prova objetiva online de 3 horas.",
     plannedFeatures: [
       "Formulário de inscrição na Chamada 2027.1 (25 vagas em minicursos e 10 por curso longo).",
       "Banco de questões objetivas e ambiente cronometrado com salvamento contínuo.",
@@ -98,7 +98,7 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
     phaseLabel: "Fase 3 · Planejado",
     allowedRoles: ["PUBLICO", "ALUNO", "ADM"],
     summary:
-      "Consulta e recuperação segura de certificados e comprovantes de participação já emitidos pelo IMPA Tech.",
+      "Consulta e recuperação segura de certificados de participação já emitidos pelo IMPA Tech.",
     plannedFeatures: [
       "Fluxo dedicado de verificação de identidade para ex-alunos do projeto.",
       "Disponibilização dos documentos oficiais emitidos pela CIE (IMPA Tech).",
@@ -126,7 +126,7 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
     plannedFeatures: [
       "Minicursos (testes por questão + apresentações) e cursos longos (listas + provas).",
       "Pré-visualização de diff ao importar/sincronizar com planilhas-espelho no Drive.",
-      "Opção do aluno para incluir ou omitir a nota média no certificado final.",
+      "Opção do aluno para incluir ou omitir a nota média no certificado de participação.",
     ],
   },
   materiais: {

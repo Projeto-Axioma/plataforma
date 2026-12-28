@@ -100,7 +100,7 @@ const ROLE_DESCRIPTION: Record<
       "Acompanhamento individual de frequência, boletim detalhado e materiais da turma.",
     nextModules: [
       "Bloco 2C ativo: check-in por QR aos sábados, notas detalhadas e materiais liberados.",
-      "Escolha opcional para exibir ou omitir sua nota média no certificado final.",
+      "Escolha opcional para exibir ou omitir sua nota média no certificado de participação.",
     ],
     actions: [
       { label: "Check-in QR & Frequência", href: "/painel/presenca" },
@@ -112,13 +112,13 @@ const ROLE_DESCRIPTION: Record<
   PUBLICO: {
     title: "Conta de Candidato / Visitante",
     summary:
-      "Pronta para inscrição no processo seletivo 2027.1, prova on-line e envio de matrícula.",
+      "Pronta para inscrição no processo seletivo 2027.1, prova online e envio de matrícula.",
     nextModules: [
       "Bloco 2B ativo: inscrição na Chamada 2027.1 (incluindo 1ª/2ª opção nos cursos longos) e prova de 3h.",
       "Conversão automática para o perfil ALUNO após convocação e aprovação dos 3 documentos.",
     ],
     actions: [
-      { label: "Inscrição e Prova On-line", href: "/painel/selecao" },
+      { label: "Inscrição e Prova Online", href: "/painel/selecao" },
       { label: "Acompanhar Matrícula", href: "/painel/matricula" },
     ],
   },

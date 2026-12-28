@@ -13,7 +13,9 @@ const INFORMACOES = [
     titulo: "No IMPA Tech",
     descricao: (
       <>
-        <span className="block">{location.neighborhood}</span>
+        <span className="block">
+          {location.campus}, {location.neighborhood}
+        </span>
         <a href={location.mapsUrl} className="link-texto">
           {location.street}
         </a>
@@ -27,7 +29,7 @@ const INFORMACOES = [
     marca: <Peca forma="circulo" className="size-6 text-fisica" />,
   },
   {
-    titulo: "Com mentoria",
+    titulo: "Com monitoria",
     descricao:
       "Monitores da graduação ajudam você a resolver problemas e construir demonstrações.",
     marca: <Peca forma="folha" className="size-7 text-primary" />,

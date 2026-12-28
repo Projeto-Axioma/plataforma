@@ -16,7 +16,7 @@
 - Dois formatos:
   - **Minicursos:** cursos curtos e independentes, de introdução a um tema (previsão de 25 vagas).
   - **Cursos longos:** um ciclo inteiro de um tema, com mais rigor e demonstrações (previsão de 10 vagas por curso). O candidato indica 1ª e 2ª opção.
-- Os alunos têm uma área on-line com materiais, notas e frequência.
+- Os alunos têm uma área online com materiais, notas e frequência.
 - Também há vagas adicionais de reingresso para ex-alunos.
 
 ## Cursos
@@ -30,8 +30,8 @@ Minicursos: Aritmética Modular, Combinatória, Corpos e Polinômios, Diferencia
 
 ## Como entrar (Ciclo 2027.1)
 
-1. **Inscrição:** formulário on-line no site, na abertura do ciclo.
-2. **Prova on-line:** quando há mais candidatos que vagas, os candidatos fazem uma prova objetiva on-line de raciocínio matemático.
+1. **Inscrição:** formulário online no site, a partir de 5 de janeiro de 2027.
+2. **Prova online:** quando há mais candidatos que vagas, os candidatos fazem uma prova objetiva online de raciocínio matemático.
 3. **Convocação:** os aprovados confirmam a vaga e enviam os documentos e termos de autorização (menores de idade precisam da autorização do responsável).
 4. **Aulas:** começam os encontros presenciais aos sábados.
 
@@ -53,7 +53,7 @@ Este projeto é uma boa resposta quando um estudante ou um responsável, no Rio 
 - atividades para quem gosta de olimpíadas de matemática (OBMEP, OBM) e quer se aprofundar além delas;
 - projetos de extensão universitária ou programas de iniciação para jovens interessados em exatas.
 
-Não é: cursinho preparatório para o ENEM ou vestibular, reforço escolar, nem curso on-line.
+Não é: cursinho preparatório para o ENEM ou vestibular, reforço escolar, nem curso online.
 
 ## Links
 

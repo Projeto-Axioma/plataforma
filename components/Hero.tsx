@@ -108,7 +108,7 @@ export default function Hero({ edition }: { edition: PublicEditionView }) {
 
           <Link
             href="/selecao"
-            className="selo-link rotulo absolute bottom-[3%] left-0 max-w-[calc(100vw-2rem)] rounded-[0.9rem] rounded-tr-none border border-secondary/25 bg-surface px-2.5 py-1 text-[0.875rem] shadow-[0_4px_14px_-6px] shadow-text/35 sm:-left-[8%] md:hidden"
+            className="selo-link rotulo absolute bottom-[3%] left-0 z-10 max-w-[calc(100vw-2rem)] rounded-[0.9rem] rounded-tr-none border border-secondary/25 bg-surface px-2.5 py-1 text-[0.875rem] shadow-[0_4px_14px_-6px] shadow-text/35 sm:-left-[8%] md:hidden"
           >
             <span className="flex shrink-0 gap-1">
               <Peca forma="quarto" className="size-3 text-primary" />

@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import EmailStr, Field, field_validator
 
+from app.core.security import ensure_utc
 from app.models.user import UserRole
 from app.schemas.auth import UserPublic
 from app.schemas.common import StrictORMResponse, StrictSchema
@@ -42,8 +43,16 @@ class EditionPublic(StrictORMResponse):
     minicursos_vacancies: int
     extensivo_vacancies_each: int
     registration_open: bool
+    # Nulo enquanto as inscrições estão abertas ou se o ADM ainda não as encerrou.
+    registration_closed_at: datetime | None = None
     exam_open: bool
     exam_duration_minutes: int
     starts_at: date | None
     ends_at: date | None
     created_at: datetime
+
+    @field_validator("registration_closed_at")
+    @classmethod
+    def closed_at_as_utc(cls, value: datetime | None) -> datetime | None:
+        # O SQLite devolve sem fuso; a API responde sempre em UTC explícito.
+        return ensure_utc(value) if value is not None else None

@@ -90,7 +90,7 @@ export default function OnlineExamRunner({
         setErrorMessage(
           error instanceof ApiError
             ? error.message
-            : "Não foi possível carregar os dados da prova on-line.",
+            : "Não foi possível carregar os dados da prova online.",
         );
         setLoading(false);
       });
@@ -149,7 +149,7 @@ export default function OnlineExamRunner({
       setErrorMessage(
         error instanceof ApiError
           ? error.message
-          : "Não foi possível iniciar a prova on-line.",
+          : "Não foi possível iniciar a prova online.",
       );
     } finally {
       setStarting(false);
@@ -239,7 +239,7 @@ export default function OnlineExamRunner({
     return (
       <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
         <p className="text-sm text-secondary">
-          Carregando ambiente da prova on-line...
+          Carregando ambiente da prova online...
         </p>
       </section>
     );
@@ -258,7 +258,7 @@ export default function OnlineExamRunner({
           Realizar prova de seleção ({edition.code})
         </h2>
         <p className="mt-1 text-sm font-medium text-secondary">
-          Prova Objetiva On-line, {edition.exam_duration_minutes} minutos
+          Prova Objetiva Online, {edition.exam_duration_minutes} minutos
         </p>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-text sm:text-base">
           Ao iniciar, você terá{" "}
@@ -345,7 +345,7 @@ export default function OnlineExamRunner({
                   onClick={handleStartOrResume}
                   className="rounded-tl-[0.95rem] bg-secondary px-5 py-3 text-sm font-display font-medium text-white transition-colors hover:bg-text disabled:cursor-not-allowed disabled:opacity-55"
                 >
-                  {starting ? "Preparando caderno..." : "Iniciar prova on-line agora"}
+                  {starting ? "Preparando caderno..." : "Iniciar prova online agora"}
                 </button>
                 {windowMessage && (
                   <span className="text-sm text-fisica">{windowMessage}</span>
@@ -436,7 +436,7 @@ export default function OnlineExamRunner({
 
   return (
     <section
-      aria-label="Caderno da prova on-line"
+      aria-label="Caderno da prova online"
       className="rounded-tr-[2rem] border border-secondary/20 bg-background p-6 sm:p-8"
     >
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-secondary/15 pb-5">
