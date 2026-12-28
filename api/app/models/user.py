@@ -80,6 +80,8 @@ class PasswordResetToken(UUIDPrimaryKeyMixin, Base):
         String(64), unique=True, nullable=False, index=True
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Nulo enquanto há só o pedido, à espera de um ADM gerar o link.
+    issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now

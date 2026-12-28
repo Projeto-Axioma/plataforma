@@ -35,6 +35,31 @@ class AdminUsersListResponse(StrictSchema):
     items: list[AdminUserItem] = Field(default_factory=list)
 
 
+class WaitingPasswordReset(StrictSchema):
+    """Pedido de senha nova à espera de um ADM."""
+
+    email: str
+    full_name: str
+    requested_at: datetime
+
+
+class PasswordResetLinkRequest(StrictSchema):
+    email: EmailStr
+
+    @field_validator("email", mode="after")
+    @classmethod
+    def normalize_email(cls, value: EmailStr) -> str:
+        return str(value).strip().lower()
+
+
+class PasswordResetLinkResponse(StrictSchema):
+    email: str
+    full_name: str
+    # Vai no link enviado ao dono da conta. Não é guardado nem mostrado de novo.
+    code: str
+    expires_at: datetime
+
+
 class EditionPublic(StrictORMResponse):
     id: UUID
     code: str

@@ -102,16 +102,20 @@ async def test_login_me_logout_and_password_reset_flow(client: AsyncClient) -> N
         json={"email": "nao.existe@exemplo.org"},
     )
     assert unknown_reset.status_code == 200
-    assert unknown_reset.json()["dev_reset_token"] is None
 
-    # Valid password reset request in dev mode returns token
+    # A known account gets the same answer; the code only reaches the ADM
     reset_req = await client.post(
         "/api/v1/auth/password-reset/request",
         json={"email": "aluno.futuro@exemplo.org"},
     )
     assert reset_req.status_code == 200
-    reset_token = reset_req.json()["dev_reset_token"]
-    assert reset_token
+    assert reset_req.json() == unknown_reset.json()
+    await client.post("/api/v1/auth/dev-login", json={"role": "ADM"})
+    issued = await client.post(
+        "/api/v1/admin/password-resets", json={"email": "aluno.futuro@exemplo.org"}
+    )
+    assert issued.status_code == 200
+    reset_token = issued.json()["code"]
 
     confirm = await client.post(
         "/api/v1/auth/password-reset/confirm",

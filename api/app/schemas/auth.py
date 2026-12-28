@@ -69,11 +69,6 @@ class PasswordResetRequest(StrictSchema):
         return value.strip().lower() if isinstance(value, str) else value
 
 
-class PasswordResetRequestResponse(StrictSchema):
-    message: str
-    dev_reset_token: str | None = None
-
-
 class PasswordResetConfirmRequest(StrictSchema):
     token: str = Field(min_length=16, max_length=256)
     new_password: str = Field(min_length=8, max_length=128)

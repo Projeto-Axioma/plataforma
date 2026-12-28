@@ -1,5 +1,4 @@
 import logging
-from datetime import timedelta
 from urllib.parse import urlencode
 
 import httpx
@@ -32,7 +31,6 @@ from app.core.security import (
     decode_oauth_exchange_ticket,
     ensure_utc,
     generate_oauth_browser_binding,
-    generate_reset_token,
     hash_password,
     hash_reset_token,
     oauth_browser_binding_matches,
@@ -50,13 +48,13 @@ from app.schemas.auth import (
     MessageResponse,
     PasswordResetConfirmRequest,
     PasswordResetRequest,
-    PasswordResetRequestResponse,
     RegisterRequest,
     SessionStatusResponse,
     UserPublic,
 )
 from app.services.audit import record_audit
 from app.services.incident import get_session_epoch
+from app.services.password_reset import has_local_password, register_request
 from app.services.seed import DEV_SEED_ACCOUNTS, seed_dev_users
 
 logger = logging.getLogger("axioma.auth")
@@ -444,13 +442,14 @@ async def session_status(
     )
 
 
-@router.post("/password-reset/request", response_model=PasswordResetRequestResponse)
+@router.post("/password-reset/request", response_model=MessageResponse)
 async def request_password_reset(
     payload: PasswordResetRequest,
     request: Request,
     db: DbSession,
     settings: AppSettings,
-) -> PasswordResetRequestResponse:
+) -> MessageResponse:
+    """Registra o pedido para um ADM. A resposta é a mesma, exista ou não a conta."""
     if _is_institutional_email(payload.email, settings):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -468,44 +467,23 @@ async def request_password_reset(
     if not reset_state.allowed:
         raise _too_many_attempts(reset_state.retry_after_seconds)
 
-    result = await db.execute(select(User).where(User.email == payload.email))
-    user = result.scalar_one_or_none()
-
-    dev_token: str | None = None
-    now = utc_now()
-
-    if user is not None and user.is_active and user.auth_provider == AuthProvider.LOCAL:
-        await db.execute(
-            update(PasswordResetToken)
-            .where(
-                PasswordResetToken.user_id == user.id,
-                PasswordResetToken.used_at.is_(None),
-            )
-            .values(used_at=now)
-        )
-        raw_token, token_digest = generate_reset_token()
-        db.add(
-            PasswordResetToken(
-                user_id=user.id,
-                token_hash=token_digest,
-                expires_at=now + timedelta(minutes=30),
-            )
-        )
+    user = await db.scalar(select(User).where(User.email == payload.email))
+    if (
+        user is not None
+        and user.is_active
+        and has_local_password(user)
+        and await register_request(db, user)
+    ):
         await record_audit(
-            db,
-            actor_id=user.id,
-            action="auth.password_reset_request",
-            target=str(user.id),
+            db, actor_id=user.id, action="auth.password_reset_request", target=str(user.id)
         )
         await db.commit()
 
-        if settings.dev_bypass_enabled:
-            dev_token = raw_token
-            logger.info("Token de recuperação (dev) gerado para usuário %s.", user.id)
-
-    return PasswordResetRequestResponse(
-        message="Se o e-mail estiver cadastrado, enviaremos instruções para redefinir a senha.",
-        dev_reset_token=dev_token,
+    return MessageResponse(
+        message=(
+            "Pedido recebido. Se houver uma conta com este e-mail, a equipe do Axioma vai "
+            "mandar para ele um link para criar uma senha nova."
+        )
     )
 
 
@@ -528,7 +506,7 @@ async def confirm_password_reset(
     ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Token de recuperação inválido ou expirado.",
+            detail="Este link não vale mais. Peça um novo.",
         )
 
     user_result = await db.execute(select(User).where(User.id == reset_entry.user_id))
@@ -542,7 +520,12 @@ async def confirm_password_reset(
     user.password_hash = hash_password(payload.new_password)
     # Trocar a senha encerra as sessões já abertas (por exemplo, a de quem a roubou).
     user.session_version = user.session_version + 1
-    reset_entry.used_at = now
+    # A senha mudou: os outros pedidos e links desta conta também deixam de valer.
+    await db.execute(
+        update(PasswordResetToken)
+        .where(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None))
+        .values(used_at=now)
+    )
     await record_audit(
         db,
         actor_id=user.id,

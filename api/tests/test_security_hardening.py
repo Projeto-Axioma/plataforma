@@ -33,6 +33,7 @@ from app.services.incident import (
     revoke_api_keys,
     set_maintenance_mode,
 )
+from app.services.password_reset import issue_code
 from app.services.seed import ensure_initial_data
 
 JWT_SECRET = "test-secret-key-with-at-least-32-characters-long"
@@ -501,11 +502,12 @@ async def test_password_reset_ends_existing_sessions(
         ).status_code == 201
         assert (await stolen_session.get("/api/v1/auth/me")).status_code == 200
 
-        token = (
-            await owner.post(
-                "/api/v1/auth/password-reset/request", json={"email": credentials["email"]}
-            )
-        ).json()["dev_reset_token"]
+        async with db_session_factory() as session:
+            user = (
+                await session.execute(select(User).where(User.email == credentials["email"]))
+            ).scalar_one()
+            token, _ = await issue_code(session, user)
+            await session.commit()
         assert (
             await owner.post(
                 "/api/v1/auth/password-reset/confirm",
