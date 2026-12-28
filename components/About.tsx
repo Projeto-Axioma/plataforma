@@ -23,7 +23,7 @@ export default function About() {
 
           <p className="mt-4 text-lg leading-relaxed text-text">
             As aulas são ministradas por graduandos do curso de Bacharelado em
-            Matemática para Tecnologia e Inovação do IMPA Tech, sob orientação
+            Matemática da Tecnologia e Inovação do IMPA Tech, sob orientação
             da{" "}
             <strong className="font-semibold">
               {EDITION_CONFIG.coordination.orientation}

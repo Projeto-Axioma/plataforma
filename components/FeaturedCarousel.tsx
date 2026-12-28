@@ -87,7 +87,7 @@ const DESTAQUES = [
   {
     titulo: "Quem acompanha as turmas",
     texto:
-      "Estudantes do Bacharelado em Matemática para Tecnologia e Inovação do IMPA Tech dão as aulas e ajudam nas listas de exercícios, nos testes e nas apresentações.",
+      "Estudantes do Bacharelado em Matemática da Tecnologia e Inovação do IMPA Tech dão as aulas e ajudam nas listas de exercícios, nos testes e nas apresentações.",
     imagem: <Orientacao />,
     link: "Entender a seleção",
     href: "/selecao",
