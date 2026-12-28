@@ -1,5 +1,6 @@
 import { EDITION_CONFIG } from "@/config/edition";
 import type { EditionPublic } from "@/lib/api";
+import { buildRegistrationBadge, openingBadge } from "@/lib/edition-badge";
 
 export const PUBLIC_EDITION_REVALIDATE_SECONDS = 60;
 
@@ -32,24 +33,12 @@ export function getFallbackPublicEdition(): PublicEditionView {
     status: EDITION_CONFIG.registrationStatus,
     registrationOpen: EDITION_CONFIG.registrationStatus === "aberto",
     examOpen: false,
-    registrationBadge: EDITION_CONFIG.registrationBadge,
+    registrationBadge: openingBadge(code, EDITION_CONFIG.registrationOpensOn),
     vacanciesDetail: EDITION_CONFIG.vacanciesDetail,
     scheduleSummary: EDITION_CONFIG.scheduleSummary,
     examDurationMinutes: 180,
     fromApi: false,
   };
-}
-
-function buildRegistrationBadge(ed: EditionPublic): string {
-  if (ed.registration_open) return `Inscrições ${ed.code} abertas`;
-  if (ed.exam_open) return `Prova seletiva ${ed.code} aberta`;
-  if (ed.status === "em_andamento") return `Ciclo ${ed.code} em andamento`;
-  if (ed.status === "encerrada") return `Ciclo ${ed.code} encerrado`;
-  // A API não guarda a data de abertura das inscrições: ela fica em config/edition.ts.
-  if (`Ciclo ${ed.code}` === EDITION_CONFIG.editionLabel) {
-    return EDITION_CONFIG.registrationBadge;
-  }
-  return `Inscrições ${ed.code} em breve`;
 }
 
 export async function getActivePublicEdition(): Promise<PublicEditionView> {
@@ -79,7 +68,7 @@ export async function getActivePublicEdition(): Promise<PublicEditionView> {
       status: ed.status,
       registrationOpen: Boolean(ed.registration_open),
       examOpen: Boolean(ed.exam_open),
-      registrationBadge: buildRegistrationBadge(ed),
+      registrationBadge: buildRegistrationBadge(ed, EDITION_CONFIG),
       vacanciesDetail: `São ${ed.minicursos_vacancies} vagas nos minicursos e ${ed.extensivo_vacancies_each} em cada curso longo. Há vagas adicionais para quem já participou do Axioma.`,
       scheduleSummary: "Encontros aos sábados, das 8h30 às 12h30.",
       examDurationMinutes: ed.exam_duration_minutes ?? 180,

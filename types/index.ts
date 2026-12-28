@@ -10,7 +10,8 @@ export type RegistrationStatus = "aberto" | "em_breve" | "encerrado";
 export interface EditionConfig {
   editionLabel: string;
   registrationStatus: RegistrationStatus;
-  registrationBadge: string;
+  /** Dia em que as inscrições abrem (AAAA-MM-DD, horário de Brasília). */
+  registrationOpensOn: string;
   scheduleSummary: string;
   vacanciesDetail: string;
   email: string;
