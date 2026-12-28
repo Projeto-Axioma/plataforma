@@ -95,7 +95,7 @@ def _set_session_cookie(response: Response, token: str, settings: Settings) -> N
     )
 
 
-async def _issue_session(
+async def issue_session(
     response: Response,
     user: User,
     db: AsyncSession,
@@ -302,7 +302,7 @@ async def register(
         raise email_taken() from None
     await db.refresh(user)
 
-    await _issue_session(response, user, db, settings)
+    await issue_session(response, user, db, settings)
     return AuthSessionResponse(user=UserPublic.model_validate(user))
 
 
@@ -376,7 +376,7 @@ async def login(
     )
     await db.commit()
 
-    await _issue_session(response, user, db, settings)
+    await issue_session(response, user, db, settings)
     return AuthSessionResponse(user=UserPublic.model_validate(user))
 
 
@@ -568,7 +568,7 @@ async def dev_login(
     )
     await db.commit()
 
-    await _issue_session(response, user, db, settings)
+    await issue_session(response, user, db, settings)
     return AuthSessionResponse(user=UserPublic.model_validate(user))
 
 
@@ -781,6 +781,6 @@ async def google_oauth_exchange(
         status_code=status.HTTP_302_FOUND,
         headers={"Cache-Control": "no-store"},
     )
-    await _issue_session(redirect, user, db, settings)
+    await issue_session(redirect, user, db, settings)
     _clear_oauth_binding_cookie(redirect, settings)
     return redirect

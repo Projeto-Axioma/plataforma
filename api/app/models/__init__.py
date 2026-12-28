@@ -10,6 +10,15 @@ from app.models.academic import (
     MaterialCategory,
     SessionStatus,
 )
+from app.models.activity import (
+    Activity,
+    ActivityAnswer,
+    ActivityAttempt,
+    ActivityGrading,
+    ActivityQuestion,
+    FeedbackMoment,
+    QuestionKind,
+)
 from app.models.api_key import ApiKey, ApiKeyScope, ApiKeyUsage
 from app.models.audit import AuditLog
 from app.models.base import Base
@@ -52,6 +61,11 @@ from app.models.team import (
 from app.models.user import AuthProvider, PasswordResetToken, User, UserRole
 
 __all__ = [
+    "Activity",
+    "ActivityAnswer",
+    "ActivityAttempt",
+    "ActivityGrading",
+    "ActivityQuestion",
     "ApiKey",
     "ApiKeyScope",
     "ApiKeyUsage",
@@ -80,11 +94,13 @@ __all__ = [
     "ExamQuestion",
     "ExtensionActivityCategory",
     "ExtensionHourLog",
+    "FeedbackMoment",
     "ForumPost",
     "Grade",
     "GradeLevel",
     "MaterialCategory",
     "PasswordResetToken",
+    "QuestionKind",
     "SchoolType",
     "SecurityState",
     "SessionStatus",

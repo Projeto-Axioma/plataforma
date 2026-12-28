@@ -23,6 +23,7 @@ from app.models.base import utc_now
 from app.models.selection import Application, Course
 from app.models.user import User
 from app.schemas.academic import is_valid_spreadsheet_id
+from app.services.activities import settle_activities
 from app.services.attendance import compute_student_attendance_summary
 from app.services.classes import enrolled_in
 from app.services.grades import compute_weighted_average
@@ -169,6 +170,7 @@ async def build_course_table(
     db: AsyncSession,
     course: Course,
 ) -> tuple[list[list[str]], list[Assessment]]:
+    await settle_activities(db, [course.id])
     roster_rows = (
         await db.execute(
             select(Application, User)
@@ -631,6 +633,9 @@ async def apply_grades_import_diff(
                 )
             )
         else:
+            if rounded != old_score:
+                # Ajustada na planilha do Google: a atividade online não a troca mais.
+                existing.from_activity = False
             existing.score = rounded
             existing.updated_by_id = actor_id
         audit_changes.append(

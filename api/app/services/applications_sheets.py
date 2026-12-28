@@ -12,7 +12,7 @@ import asyncio
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.security import ensure_utc
-from app.models.base import utc_now
+from app.models.base import BRASILIA, utc_now
 from app.models.edition import Edition
 from app.models.selection import (
     Application,
@@ -45,9 +45,6 @@ logger = logging.getLogger(__name__)
 
 APPLICATIONS_TAB_NAME = "Inscrições"
 _NEW_TAB_ROWS = 1000
-
-# Brasília, sem horário de verão desde 2019.
-_BRASILIA = timezone(timedelta(hours=-3))
 
 _MODALITY_LABELS = {
     CourseModality.MINICURSO: "Minicursos",
@@ -100,11 +97,11 @@ def _day(value: date) -> str:
 def _moment(value: datetime | None) -> str:
     if value is None:
         return ""
-    return ensure_utc(value).astimezone(_BRASILIA).strftime("%d/%m/%Y %H:%M")
+    return ensure_utc(value).astimezone(BRASILIA).strftime("%d/%m/%Y %H:%M")
 
 
 def _age_when_applied(app: Application) -> int:
-    applied = ensure_utc(app.created_at).astimezone(_BRASILIA).date()
+    applied = ensure_utc(app.created_at).astimezone(BRASILIA).date()
     born = app.birth_date
     return applied.year - born.year - ((applied.month, applied.day) < (born.month, born.day))
 

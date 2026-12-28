@@ -1,8 +1,11 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime, Uuid, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+# O Brasil não tem horário de verão desde 2019.
+BRASILIA = timezone(timedelta(hours=-3))
 
 
 def utc_now() -> datetime:

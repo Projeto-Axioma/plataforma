@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     academic,
+    activities,
     admin,
     analytics,
     api_keys,
@@ -18,6 +19,7 @@ from app.api.v1 import (
     selection,
     selection_sheets,
     sheets,
+    student_activities,
     student_origins,
     team,
 )
@@ -35,6 +37,8 @@ api_router.include_router(enrollments.router)
 api_router.include_router(enrollment_drive.router)
 api_router.include_router(student_origins.router)
 api_router.include_router(academic.router)
+api_router.include_router(activities.router)
+api_router.include_router(student_activities.router)
 api_router.include_router(forum.router)
 api_router.include_router(sheets.router)
 api_router.include_router(team.public_router)

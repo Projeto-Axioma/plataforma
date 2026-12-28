@@ -19,6 +19,7 @@ from app.models.academic import (
     MaterialCategory,
     SessionStatus,
 )
+from app.models.activity import Activity
 from app.models.base import utc_now
 from app.models.selection import Application, ApplicationStatus, Course
 from app.models.user import User, UserRole
@@ -54,6 +55,7 @@ from app.schemas.academic import (
     StudentGradesMeResponse,
     StudentQRCheckinRequest,
 )
+from app.services.activities import feedback_visible, settle_activities
 from app.services.attendance import (
     QR_CHECKIN_FAILURE_WINDOW_SECONDS,
     QR_CHECKIN_MAX_FAILURES,
@@ -970,6 +972,7 @@ async def get_course_gradebook(
     _reader: AcademicReaders,
 ) -> CourseGradebookResponse:
     course = await _get_course_or_404(db, course_id)
+    await settle_activities(db, [course.id])
     summary = await _build_course_summary(db, course)
     roster = await _load_enrolled_roster(db, course.id)
 
@@ -1070,6 +1073,17 @@ async def update_assessment(
     actor: TeamStaff,
 ) -> AssessmentPublic:
     assessment = await _get_assessment_or_404(db, assessment_id)
+    if assessment.activity_id is not None and payload.model_fields_set - {
+        "answer_key_url",
+        "answer_key_released",
+    }:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Esta coluna é de uma atividade online. Mude o título, o peso, a nota máxima "
+                "e o prazo na própria atividade."
+            ),
+        )
     for field_name in (
         "title",
         "weight",
@@ -1155,6 +1169,9 @@ async def upsert_assessment_grades(
                 )
             )
         else:
+            if computed != existing.score:
+                # Ajustada à mão: a atividade online não a troca mais.
+                existing.from_activity = False
             existing.score = computed
             existing.question_scores_json = item.question_scores_json
             if "feedback" in item.model_fields_set:
@@ -1189,6 +1206,24 @@ async def get_my_grades(
             .order_by(Course.name.asc())
         )
     ).all()
+
+    course_ids = [course.id for _app, course in app_course_rows]
+    await settle_activities(db, course_ids)
+    now = utc_now()
+    activities = {
+        activity.id: activity
+        for activity in await db.scalars(
+            select(Activity).where(
+                Activity.course_id.in_(course_ids), Activity.published_at.is_not(None)
+            )
+        )
+    }
+    # Atividade cuja nota o professor ainda não deixou o aluno ver.
+    withheld = {
+        activity_id
+        for activity_id, activity in activities.items()
+        if not feedback_visible(activity, now)
+    }
 
     # O padrão vem do registro da matrícula; sem matrícula não há pedido de CR no certificado.
     include_cr = (
@@ -1249,6 +1284,9 @@ async def get_my_grades(
                 .scalars()
                 .all()
             }
+        for assessment in assessments:
+            if assessment.activity_id in withheld:
+                grades_by_assessment.pop(assessment.id, None)
         avg = compute_weighted_average(assessments, grades_by_assessment)
 
         items = []
@@ -1272,6 +1310,10 @@ async def get_my_grades(
                     score=g.score if g else None,
                     question_scores_json=dict(g.question_scores_json or {}) if g else {},
                     feedback=g.feedback if g else None,
+                    activity_id=(
+                        assessment.activity_id if assessment.activity_id in activities else None
+                    ),
+                    score_withheld=assessment.activity_id in withheld,
                 )
             )
 

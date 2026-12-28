@@ -259,6 +259,8 @@ class AssessmentPublic(StrictORMResponse):
     due_date: date | None
     answer_key_url: str | None
     answer_key_released: bool
+    # Atividade online que preenche a coluna.
+    activity_id: UUID | None
     created_at: datetime
 
 
@@ -372,6 +374,9 @@ class StudentAssessmentGradeItem(StrictSchema):
     score: float | None
     question_scores_json: dict[str, float]
     feedback: str | None
+    # Atividade online publicada, e se a nota dela ainda não foi liberada para o aluno.
+    activity_id: UUID | None
+    score_withheld: bool
 
 
 class StudentCourseGradesResponse(StrictSchema):

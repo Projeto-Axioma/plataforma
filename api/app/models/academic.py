@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     Uuid,
+    false,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -150,6 +151,10 @@ class Assessment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     answer_key_released: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
     )
+    # Atividade online que preenche esta coluna; nulo quando as notas são lançadas à mão.
+    activity_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("activities.id", ondelete="SET NULL"), nullable=True, unique=True
+    )
 
     grades: Mapped[list["Grade"]] = relationship(
         back_populates="assessment",
@@ -184,6 +189,10 @@ class Grade(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         default=dict,
     )
     feedback: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    # A nota acompanha a atividade online. Vira falso quando alguém a lança ou ajusta à mão.
+    from_activity: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
     updated_by_id: Mapped[UUID | None] = mapped_column(
         Uuid,
         ForeignKey("users.id", ondelete="SET NULL"),
