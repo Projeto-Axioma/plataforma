@@ -24,7 +24,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "extensivo",
     area: "Álgebra e Números",
     summary:
-      "Estuda teoria de grupos, em sua maioria finitos: subgrupos, morfismos, teorema de Lagrange, quocientes, ações de grupo, teoremas de Sylow e a classificação dos grupos de ordem 60.",
+      "Teoria de grupos, em sua maioria finitos. Subgrupos, morfismos, teorema de Lagrange, quocientes e ações de grupo. Teoremas de Sylow e classificação dos grupos de ordem 60.",
     accent: "primary",
     abstraction: 10,
     abstractionNote:
@@ -37,7 +37,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "extensivo",
     area: "Análise e Cálculo",
     summary:
-      "Estuda os fundamentos da análise real: construção dos números reais, supremo e completude, sequências, séries, limites e continuidade, com ênfase em ler e elaborar demonstrações rigorosas.",
+      "Fundamentos da análise real: construção dos números reais, supremo e completude, sequências, séries, limites e continuidade. A ênfase está em ler e elaborar demonstrações. É provavelmente o primeiro contato do aluno com rigor matemático em nível de graduação.",
     accent: "secondary",
     abstraction: 9,
     abstractionNote:
@@ -50,7 +50,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "extensivo",
     area: "Combinatória e Probabilidade",
     summary:
-      "Estuda probabilidade e combinatória de forma introdutória e formal, até o Teorema Central do Limite, com conceitos de cálculo apresentados conforme o estudo exige.",
+      "Introdução formal à probabilidade e à combinatória, até o Teorema Central do Limite. Os conceitos de cálculo são apresentados conforme o estudo exige.",
     accent: "computacao",
     abstraction: 6,
     abstractionNote:
@@ -65,7 +65,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Álgebra e Números",
     summary:
-      "Estuda a linguagem das congruências aplicada a problemas de divisibilidade, restos e equações em inteiros, com os teoremas de Fermat, Euler, Wilson e o Teorema Chinês dos Restos.",
+      "Congruências aplicadas a problemas de divisibilidade, restos e equações em inteiros. Teoremas de Fermat, Euler e Wilson e Teorema Chinês dos Restos.",
     accent: "primary",
     abstraction: 7,
     abstractionNote:
@@ -78,7 +78,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Combinatória e Probabilidade",
     summary:
-      "Estuda técnicas de contagem, bijeções, invariantes e argumentos combinatórios, aplicados à resolução de problemas sobre estruturas discretas, em uma abordagem introdutória ao tema.",
+      "Técnicas de contagem, bijeções, invariantes e argumentos combinatórios, aplicados a problemas sobre estruturas discretas.",
     accent: "dados",
     abstraction: 5,
     abstractionNote:
@@ -91,7 +91,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Álgebra e Números",
     summary:
-      "Estuda propriedades algébricas de polinômios, irredutibilidade e extensões de corpos, em uma abordagem introdutória que conecta a teoria de corpos ao estudo dos polinômios.",
+      "Introdução às propriedades algébricas dos polinômios, à irredutibilidade e às extensões de corpos.",
     accent: "primary",
     abstraction: 9,
     abstractionNote:
@@ -104,7 +104,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Análise e Cálculo",
     summary:
-      "Estuda a derivada de funções reais como taxa de variação, formalizada com épsilon e delta, e suas propriedades: regras do produto e da cadeia, Teorema do Valor Médio.",
+      "A derivada como taxa de variação e sua definição com épsilon e delta. Regras do produto e da cadeia. Teorema do Valor Médio.",
     accent: "secondary",
     abstraction: 7,
     abstractionNote:
@@ -117,7 +117,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Combinatória e Probabilidade",
     summary:
-      "Estuda o Teorema Central do Limite e as leis dos grandes números, com seu significado e importância, além de probabilidade contínua e suas aplicações em Estatística.",
+      "Leis dos grandes números e Teorema Central do Limite, com seu significado e sua importância. Probabilidade contínua e aplicações em Estatística.",
     accent: "dados",
     abstraction: 3,
     abstractionNote:
@@ -130,7 +130,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Geometria",
     summary:
-      "Estuda vetores, retas, cônicas e transformações no plano e no espaço, conectando geometria e álgebra linear em uma abordagem introdutória ao tema.",
+      "Vetores, retas, cônicas e transformações no plano e no espaço, e a ligação desses temas com a álgebra linear.",
     accent: "computacao",
     abstraction: 4,
     abstractionNote:
@@ -143,7 +143,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Geometria",
     summary:
-      "Estuda a geometria por uma abordagem axiomática e histórica, a partir dos 5 postulados de Euclides, de retas paralelas, congruência de triângulos e construções geométricas.",
+      "Introdução ao método axiomático: os 5 postulados de Euclides e sua história. Retas paralelas, congruência de triângulos e construções geométricas.",
     accent: "computacao",
     abstraction: 7,
     abstractionNote:
@@ -156,7 +156,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Geometria",
     summary:
-      "Estuda a geometria não euclidiana de forma histórica, com ênfase na hiperbólica: tentativas de provar o 5º postulado, paralelas, disco de Poincaré e soma dos ângulos de triângulos.",
+      "Geometria não euclidiana em ordem histórica, das tentativas de provar o 5º postulado à geometria hiperbólica. Retas paralelas, disco de Poincaré e soma dos ângulos de um triângulo.",
     accent: "fisica",
     abstraction: 9,
     abstractionNote:
@@ -169,7 +169,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Álgebra e Números",
     summary:
-      "Estuda a linguagem matemática das simetrias geométricas e introduz as propriedades fundamentais da teoria de grupos, em uma abordagem introdutória ao tema.",
+      "Simetrias de figuras geométricas e introdução às propriedades fundamentais dos grupos.",
     accent: "primary",
     abstraction: 8,
     abstractionNote:
@@ -182,7 +182,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Análise e Cálculo",
     summary:
-      "Estuda a integral como processo inverso da derivação e como área sob a curva, com linearidade, integração por partes, substituição de variáveis e o Teorema Fundamental do Cálculo.",
+      "A integral como área sob a curva e como processo inverso da derivação. Linearidade, integração por partes e substituição de variáveis. Teorema Fundamental do Cálculo.",
     accent: "secondary",
     abstraction: 5,
     abstractionNote:
@@ -195,7 +195,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Fundamentos",
     summary:
-      "Estuda a lógica das demonstrações a partir da matemática do ensino básico: provas direta, por contradição, contrapositiva, por indução, contraexemplo, construção, existência e unicidade.",
+      "A lógica das demonstrações, a partir da matemática do ensino básico. Prova direta, por contradição, por contrapositiva e por indução. Contraexemplo, construção, existência e unicidade.",
     accent: "computacao",
     abstraction: 8,
     abstractionNote:
@@ -208,7 +208,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Análise e Cálculo",
     summary:
-      "Estuda o conceito de limite de funções, suas propriedades e exemplos, como base para os cursos seguintes de diferenciabilidade, integrais e demais tópicos relacionados ao cálculo.",
+      "O conceito de limite de funções, com propriedades e exemplos. É a base dos minicursos seguintes, de Diferenciabilidade e de Integral, e dos demais tópicos de cálculo.",
     accent: "secondary",
     abstraction: 7,
     abstractionNote:
@@ -221,7 +221,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Álgebra e Números",
     summary:
-      "Estuda a construção algébrica e geométrica dos números complexos: forma trigonométrica, potenciação, radiciação e raízes da unidade, com interpretações geométricas e problemas de nível olímpico.",
+      "Construção algébrica e geométrica dos números complexos. Forma trigonométrica, potenciação, radiciação e raízes da unidade, com interpretação geométrica. Problemas de nível olímpico.",
     accent: "primary",
     abstraction: 5,
     abstractionNote:
@@ -234,7 +234,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Geometria",
     summary:
-      "Estuda planos projetivos finitos, dos problemas de Euler e Kirkman às provas assistidas por computador, e conexões com teoria dos números, álgebra, combinatória e códigos corretores de erros.",
+      "Planos projetivos finitos, dos problemas de Euler e Kirkman às provas assistidas por computador. Conexões com teoria dos números, álgebra, combinatória e códigos corretores de erros.",
     accent: "fisica",
     abstraction: 9,
     abstractionNote:
@@ -247,7 +247,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Combinatória e Probabilidade",
     summary:
-      "Estuda probabilidade em nível de graduação, começando pelo caso discreto, com contato crescente com provas matemáticas e uma introdução à probabilidade contínua na última aula.",
+      "Probabilidade em nível de graduação, a partir do caso discreto. O contato com provas matemáticas aumenta ao longo do curso, e a última aula é uma introdução à probabilidade contínua.",
     accent: "dados",
     abstraction: 5,
     abstractionNote:
@@ -260,7 +260,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Combinatória e Probabilidade",
     summary:
-      "Estuda processos estocásticos discretos, esperança condicional e as noções iniciais de jogos justos e martingais, em uma abordagem introdutória a esse ramo da probabilidade.",
+      "Processos estocásticos discretos, esperança condicional e noções iniciais de jogos justos e martingais.",
     accent: "dados",
     abstraction: 7,
     abstractionNote:
@@ -273,7 +273,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Análise e Cálculo",
     summary:
-      "Estuda sequências de números reais e a definição rigorosa de convergência, propriedades de sequências convergentes, séries convergentes e divergentes e testes de convergência de séries.",
+      "Sequências de números reais e definição rigorosa de convergência. Propriedades das sequências convergentes. Séries convergentes e divergentes e testes de convergência.",
     accent: "secondary",
     abstraction: 8,
     abstractionNote:
@@ -286,7 +286,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Álgebra e Números",
     summary:
-      "Estuda os números inteiros pela linguagem das congruências: ordem multiplicativa, resíduos quadráticos e equações diofantinas, com análise de restos, fatoração e paridade em problemas olímpicos.",
+      "Os números inteiros pela linguagem das congruências. Ordem multiplicativa, resíduos quadráticos e equações diofantinas. Análise de restos, fatoração e paridade em problemas olímpicos.",
     accent: "primary",
     abstraction: 8,
     abstractionNote:
@@ -299,7 +299,7 @@ export const COURSES_CATALOG: CourseItem[] = [
     modality: "minicurso",
     area: "Geometria",
     summary:
-      "Estuda trigonometria no triângulo, círculo trigonométrico, identidades e fórmulas, equações trigonométricas e polinômios, com aplicações a problemas não rotineiros de olimpíadas de matemática.",
+      "Trigonometria no triângulo e no círculo trigonométrico. Identidades, fórmulas, equações trigonométricas e polinômios. Aplicações a problemas não rotineiros de olimpíadas de matemática.",
     accent: "computacao",
     abstraction: 4,
     abstractionNote:
