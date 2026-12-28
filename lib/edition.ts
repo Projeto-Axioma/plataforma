@@ -45,6 +45,10 @@ function buildRegistrationBadge(ed: EditionPublic): string {
   if (ed.exam_open) return `Prova seletiva ${ed.code} aberta`;
   if (ed.status === "em_andamento") return `Ciclo ${ed.code} em andamento`;
   if (ed.status === "encerrada") return `Ciclo ${ed.code} encerrado`;
+  // A API não guarda a data de abertura das inscrições: ela fica em config/edition.ts.
+  if (`Ciclo ${ed.code}` === EDITION_CONFIG.editionLabel) {
+    return EDITION_CONFIG.registrationBadge;
+  }
   return `Inscrições ${ed.code} em breve`;
 }
 
