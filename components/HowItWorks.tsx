@@ -32,7 +32,7 @@ const INFORMACOES = [
   {
     titulo: "Com monitoria",
     descricao:
-      "Monitores da graduação ajudam você a resolver problemas e construir demonstrações.",
+      "Monitores da graduação do IMPA Tech ajudam os alunos do projeto a resolverem problemas e construírem demonstrações.",
     marca: <Peca forma="folha" className="size-7 text-primary" />,
   },
 ];
