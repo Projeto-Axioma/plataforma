@@ -468,6 +468,19 @@ async def test_tempo_de_prova(
     assert (await api.start(bia, activity))["attempt"]["remaining_seconds"] == 10 * 60
 
 
+async def test_quem_fechou_a_pagina_tambem_aparece_para_corrigir(
+    api: Api, teacher: Person, ana: Person, clock: Clock
+) -> None:
+    activity = await api.create(teacher, OPEN, time_limit_minutes=60)
+    await api.start(ana, activity)
+    await api.save(ana, activity, 0, "Troque dois elementos de lugar.")
+    notices = f"{API}/notices"
+    assert (await api.call(teacher, "GET", notices))["reviews"] == []
+    clock.now += timedelta(hours=2)
+    [review] = (await api.call(teacher, "GET", notices))["reviews"]
+    assert (review["activity_id"], review["waiting"]) == (activity["id"], 1)
+
+
 async def test_ainda_nao_abriu(api: Api, teacher: Person, ana: Person, clock: Clock) -> None:
     activity = await api.create(teacher, CHOICE, opens_at=TOMORROW.isoformat())
     [item] = await api.call(ana, "GET", f"{API}/student-activities")

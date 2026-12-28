@@ -14,6 +14,7 @@ from app.api.v1 import (
     forum,
     health,
     mcp_read,
+    notices,
     operations,
     password_resets,
     selection,
@@ -40,6 +41,7 @@ api_router.include_router(academic.router)
 api_router.include_router(activities.router)
 api_router.include_router(student_activities.router)
 api_router.include_router(forum.router)
+api_router.include_router(notices.router)
 api_router.include_router(sheets.router)
 api_router.include_router(team.public_router)
 api_router.include_router(team.admin_router)
