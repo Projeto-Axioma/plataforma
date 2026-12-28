@@ -14,7 +14,7 @@ export const EDITION_CONFIG: EditionConfig = {
     institution: "IMPA Tech",
     campus: "Porto Maravalley",
     street: "Av. Prof. Pereira Reis, 76",
-    neighborhood: "Santo Cristo — Porto Maravalley",
+    neighborhood: "Santo Cristo",
     cityState: "Rio de Janeiro, RJ",
     mapsUrl:
       "https://www.google.com/maps/search/?api=1&query=Av.+Prof.+Pereira+Reis,+76,+Santo+Cristo,+Rio+de+Janeiro",

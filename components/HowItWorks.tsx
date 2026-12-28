@@ -13,7 +13,9 @@ const INFORMACOES = [
     titulo: "No IMPA Tech",
     descricao: (
       <>
-        <span className="block">{location.neighborhood}</span>
+        <span className="block">
+          {location.campus}, {location.neighborhood}
+        </span>
         <a href={location.mapsUrl} className="link-texto">
           {location.street}
         </a>
