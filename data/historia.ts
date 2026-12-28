@@ -20,7 +20,7 @@ import type { HistoriaMarco, HistoriaNumero } from "@/types";
 export const HISTORIA_TITULO = "Nossa história";
 
 export const HISTORIA_INTRODUCAO =
-  "O Axioma nasceu da vontade de mostrar a quem ainda está na escola que a matemática vai muito além do currículo, e que ela pode ser bonita, desafiadora e abrir muitas portas. Em poucos meses, a ideia saiu do papel e virou aulas, materiais e uma equipe.";
+  "O Projeto Axioma começou a ser pensado no início de 2025, por graduandos do IMPA Tech. A primeira turma teve cerca de 25 estudantes. Até o fim de 2026, o projeto completou três ciclos de aulas.";
 
 export const HISTORIA_MARCOS: HistoriaMarco[] = [
   {
