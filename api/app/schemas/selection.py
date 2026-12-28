@@ -361,11 +361,19 @@ class AdminApplicationUpdateRequest(StrictSchema):
     # Segundo curso longo (dupla matrícula). Para retirar, envie o campo com `null`.
     assigned_second_course_id: UUID | None = None
     admin_notes: str | None = Field(default=None, max_length=500)
+    # Correção de onde o aluno mora, quando o que ele escreveu não aparece no mapa.
+    city: str | None = Field(default=None, min_length=2, max_length=80)
+    neighborhood: str | None = Field(default=None, min_length=2, max_length=120)
 
     @field_validator("admin_notes", mode="before")
     @classmethod
     def clean_admin_notes(cls, value: object) -> object:
         return _clean_optional_str(value)
+
+    @field_validator("city", "neighborhood", mode="before")
+    @classmethod
+    def collapse_place_spaces(cls, value: object) -> object:
+        return " ".join(value.split()) if isinstance(value, str) else value
 
 
 class ApplicationsSheetsLinkRequest(StrictSchema):

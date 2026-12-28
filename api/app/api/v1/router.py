@@ -16,6 +16,7 @@ from app.api.v1 import (
     selection,
     selection_sheets,
     sheets,
+    student_origins,
     team,
 )
 
@@ -29,6 +30,7 @@ api_router.include_router(selection_sheets.router)
 api_router.include_router(exams.router)
 api_router.include_router(enrollments.router)
 api_router.include_router(enrollment_drive.router)
+api_router.include_router(student_origins.router)
 api_router.include_router(academic.router)
 api_router.include_router(sheets.router)
 api_router.include_router(team.public_router)

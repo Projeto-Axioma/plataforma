@@ -666,12 +666,19 @@ async def update_admin_application(
     if "admin_notes" in payload.model_fields_set:
         application.admin_notes = payload.admin_notes
 
+    if payload.city is not None:
+        application.city = payload.city
+    if payload.neighborhood is not None:
+        application.neighborhood = payload.neighborhood
+
     await record_audit(
         db,
         actor_id=admin.id,
         action="selection.application_updated",
         target=str(application.id),
         metadata={
+            # Só que houve a correção: o lugar é dado pessoal e fica fora da auditoria.
+            "origin_corrected": bool(payload.city or payload.neighborhood),
             "status": application.status.value,
             "assigned_course_id": (
                 str(application.assigned_course_id)
