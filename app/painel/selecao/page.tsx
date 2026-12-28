@@ -5,7 +5,7 @@ import SelectionWorkspace from "@/components/SelectionWorkspace";
 export const metadata: Metadata = {
   title: "Processo Seletivo e Provas — Projeto Axioma",
   description:
-    "Inscrição na Chamada 2027.1, fluxo de reingresso e prova objetiva on-line do Projeto Axioma.",
+    "Inscrição na Chamada 2027.1, fluxo de reingresso e prova objetiva online do Projeto Axioma.",
 };
 
 export default function PainelSelecaoPage() {

@@ -350,7 +350,7 @@ export default function CandidateSelectionView({
                   </strong>
                   <span className="text-sm text-text">
                     Para quem já esteve matriculado em qualquer edição anterior
-                    (inclusive o ciclo piloto): não faz a prova on-line, ocupa
+                    (inclusive o ciclo piloto): não faz a prova online, ocupa
                     vaga à parte e pode escolher qualquer curso, inclusive dois
                     cursos longos, se houver compatibilidade de horários.
                   </span>
@@ -701,7 +701,7 @@ export default function CandidateSelectionView({
 
       {!application.is_returning_student && (
         <p className="aviso aviso-atencao">
-          Prova on-line de {MODALITY_LABELS[application.modality]}:{" "}
+          Prova online de {MODALITY_LABELS[application.modality]}:{" "}
           {examRequirementLabel(modalityExamRequired)}.
         </p>
       )}
@@ -710,7 +710,7 @@ export default function CandidateSelectionView({
         (examStartsAt || examEndsAt) &&
         !finishedAttempt && (
           <p className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface px-4 py-3 text-sm text-secondary">
-            Janela da prova on-line:{" "}
+            Janela da prova online:{" "}
             {examStartsAt
               ? `a partir de ${formatExamWindowDate(examStartsAt)}`
               : "já disponível"}
@@ -723,7 +723,7 @@ export default function CandidateSelectionView({
       {!application.is_returning_student && modalityExamRequired === false ? (
         <section className="cartao p-6">
           <p className="text-sm font-medium text-computacao">
-            Sem prova on-line
+            Sem prova online
           </p>
           <p className="mt-2 text-sm leading-relaxed text-text">
             Ao fim das inscrições, os inscritos de{" "}
@@ -765,7 +765,7 @@ export default function CandidateSelectionView({
       ) : !application.is_returning_student && !examStateReady ? (
         <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">
           <p className="text-sm text-secondary">
-            Carregando ambiente da prova on-line...
+            Carregando ambiente da prova online...
           </p>
         </section>
       ) : !application.is_returning_student ? (

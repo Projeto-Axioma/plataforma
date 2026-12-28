@@ -67,7 +67,7 @@ export const HISTORIA_MARCOS: HistoriaMarco[] = [
     quando: "Ciclo 2026.2",
     titulo: "Quase trinta estudantes em sala",
     texto:
-      "No terceiro ciclo, 28 estudantes frequentam as aulas de sábado no IMPA Tech, no Porto Maravalley, acompanhados de perto pelos monitores da graduação. A seleção passa a ter uma prova, os minicursos ganham testes ao longo do ciclo, e o encerramento reúne apresentações finais, uma cerimônia e a entrega de certificados.",
+      "No terceiro ciclo, 28 estudantes frequentam as aulas de sábado no IMPA Tech, no Porto Maravalley, acompanhados de perto pelos monitores da graduação. A seleção passa a ter uma prova, os minicursos ganham testes ao longo do ciclo, e o encerramento reúne apresentações finais, uma cerimônia e a entrega de certificados de participação.",
     accent: "secondary",
     imagem: {
       src: null,
@@ -143,7 +143,7 @@ export const HISTORIA_NUMEROS: HistoriaNumero[] = [
 export const HISTORIA_CONQUISTAS: string[] = [
   "Aulas presenciais aos sábados no IMPA Tech, sem custo para os estudantes, com temas que vão da geometria à probabilidade.",
   "Materiais autorais, como notas de aula e listas de exercícios, escritos pela equipe.",
-  "Apresentações finais dos alunos dos minicursos e entrega de certificados ao fim de cada ciclo.",
+  "Apresentações finais dos alunos dos minicursos e entrega de certificados de participação ao fim de cada ciclo.",
   "Uma plataforma própria, em implantação, para inscrição, matrícula, presença e acompanhamento das turmas.",
 ];
 
