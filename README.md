@@ -23,9 +23,9 @@ Plataforma web do **Projeto Axioma**, projeto de extensão do [IMPA Tech](https:
 - `public/`: imagens e logos (`brand/`, `images/`) e `llms.txt`.
 - `api/`: API FastAPI (`app/`), migrações (`alembic/`) e testes (`tests/`).
 - `mcp/`: servidor MCP e seus testes.
-- `scripts/`: sincronização de fotos do Drive, kill switch, varredura de segredos e gerador dos PDFs de tutorial.
+- `scripts/`: sincronização de fotos do Drive, kill switch, varredura de segredos e geradores dos PDFs de tutorial e do mapa dos alunos.
 - `tests/site/`: testes do site (proxy, CSP, robots e prova on-line).
-- `docs/`: guias de deploy, integração com o Drive e segurança (`docs/seguranca/`).
+- `docs/`: guias de deploy, integração com o Drive, [mapa dos alunos](docs/mapa-dos-alunos.md) e segurança (`docs/seguranca/`).
 
 ## Como rodar localmente
 

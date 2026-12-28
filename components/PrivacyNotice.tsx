@@ -41,7 +41,7 @@ const FINALIDADES = [
   {
     titulo: "Alcance do projeto",
     texto:
-      "Contar quantos alunos vêm de cada município e bairro, sem citar nomes, para decidir onde divulgar o projeto e mostrar até onde ele chega.",
+      "Contar quantos alunos vêm de cada município e bairro, para decidir onde divulgar o projeto. Depois que as aulas começam, a página inicial mostra esse resultado em um mapa, sem nomes nem endereços.",
   },
   {
     titulo: "Matrícula",

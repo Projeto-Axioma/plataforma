@@ -837,3 +837,257 @@ li {
     transform: translateX(3px);
   }
 }
+
+/*
+ * Mapa de onde vêm os alunos (components/mapa). Posições e tamanhos em `cqw`, centésimos da
+ * largura do quadro: o desenho é o mesmo em qualquer tela. O chão e os círculos se movem
+ * juntos porque usam a mesma duração e a mesma curva.
+ */
+.mapa-coluna {
+  container-type: inline-size;
+}
+
+.mapa-lista,
+.mapa-nota {
+  margin-top: 0.75rem;
+}
+
+@media (min-width: 64rem) {
+  .mapa-figura {
+    display: grid;
+    grid-template: "mapa lista" auto "nota lista" 1fr / 2fr 1fr;
+    column-gap: 3rem;
+  }
+
+  .mapa-coluna {
+    grid-area: mapa;
+  }
+
+  .mapa-lista {
+    grid-area: lista;
+    margin-top: 0;
+  }
+
+  .mapa-nota {
+    grid-area: nota;
+    margin-top: 0;
+  }
+}
+
+/*
+ * Com a tela em pé, o mapa fica à vista enquanto a lista passa por baixo dele. Com o celular
+ * deitado, ele ocuparia a tela inteira.
+ */
+@media (max-aspect-ratio: 3/4) and (width < 64rem) {
+  .mapa-coluna {
+    position: sticky;
+    top: 4.75rem;
+    z-index: 10;
+    background: var(--color-surface);
+  }
+
+  /* Sem isto, o item em foco poderia ficar escondido atrás do mapa. */
+  .mapa-lista button {
+    scroll-margin-top: calc(75vw + 3rem);
+  }
+}
+
+.mapa {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-top-right-radius: 3.5rem;
+  background: var(--color-matematica);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* Fio na borda: aproximado, o mapa é quase todo da cor da página. */
+.mapa::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid color-mix(in oklab, var(--color-secondary) 25%, transparent);
+  border-top-right-radius: inherit;
+  pointer-events: none;
+}
+
+/* Deslocar antes de escalar mantém o movimento em linha reta, como o dos círculos. */
+.mapa-chao {
+  transform: translate(var(--mapa-x), var(--mapa-y)) scale(var(--mapa-escala));
+}
+
+/* O contorno da mesma cor cobre as frestas entre mapas simplificados em medidas diferentes. */
+.mapa-vizinhos,
+.mapa-estado,
+.mapa-regiao {
+  fill: var(--cor);
+  stroke: var(--cor);
+  stroke-width: 12;
+}
+
+.mapa-vizinhos {
+  --cor: color-mix(in oklab, var(--color-secondary) 14%, var(--color-background));
+  stroke-width: 120;
+}
+
+.mapa-estado {
+  --cor: var(--color-background);
+}
+
+.mapa-regiao {
+  --cor: color-mix(in oklab, var(--color-dados) 32%, var(--color-surface));
+}
+
+/* Depois da cidade só vêm as zonas dela, que já encaixam. */
+.fill-surface ~ .mapa-regiao {
+  stroke: none;
+}
+
+.mapa-divisa {
+  fill: none;
+  stroke: var(--color-secondary);
+  stroke-opacity: 0.2;
+  stroke-width: 1px;
+}
+
+.mapa-aluno,
+.mapa-alfinete {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.mapa-aluno,
+.mapa-legenda {
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  background: var(--color-secondary);
+}
+
+.mapa-aluno {
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 0.25cqw var(--color-surface);
+}
+
+.mapa-aluno[data-fundo] {
+  opacity: 0.18;
+  scale: 0.6;
+}
+
+.mapa-aluno[data-fundo="oculto"] {
+  opacity: 0;
+}
+
+.mapa-aluno[data-apontado] {
+  z-index: 1;
+  opacity: 1;
+  background: var(--color-dados);
+  box-shadow: 0 0 0 0.35cqw var(--color-text);
+}
+
+/* A ponta da gota, girada para baixo, encosta no lugar do IMPA Tech. */
+.mapa-alfinete {
+  width: 4.4cqw;
+  aspect-ratio: 1;
+  transform: translate(-50%, -120.7%);
+}
+
+.mapa-campus {
+  position: absolute;
+  left: 104%;
+  top: -34%;
+  font-family: var(--font-display);
+  font-size: 2.1cqw;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mapa-campus[data-lado="esquerda"] {
+  right: 104%;
+  left: auto;
+}
+
+/* No celular o nome não cabe ao lado do alfinete: fica só na legenda. */
+@container (width < 36rem) {
+  .mapa-campus {
+    display: none;
+  }
+}
+
+.mapa-dica {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  max-width: 60cqw;
+  padding: 0.5rem 0.75rem;
+  transform: translate(var(--recuo), calc(-100% - 3.6cqw));
+  border: 1px solid color-mix(in oklab, var(--color-secondary) 35%, transparent);
+  border-top-right-radius: 0.9rem;
+  background: var(--color-surface);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.mapa-dica[data-abaixo] {
+  transform: translate(var(--recuo), 3.6cqw);
+}
+
+/* Lista de regiões: a barra se apoia na linha que separa uma da outra. */
+.mapa-trilho {
+  display: block;
+  margin-top: 0.5rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-secondary) 35%, transparent);
+}
+
+.mapa-barra {
+  display: block;
+  height: 0.4375rem;
+  border-top-right-radius: 0.4375rem;
+  background: var(--color-primary);
+}
+
+.mapa-barra[data-aberta] {
+  background: var(--color-dados);
+}
+
+.mapa-lugares {
+  display: none;
+  padding: 0.5rem 0 0.375rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.mapa-lugares[data-aberta] {
+  display: grid;
+}
+
+@media (scripting: none) {
+  .mapa-lugares {
+    display: grid;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mapa-chao {
+    transition: transform 0.9s var(--ease-assenta);
+  }
+
+  .mapa-aluno,
+  .mapa-alfinete {
+    transition:
+      translate 0.9s var(--ease-assenta),
+      scale 0.3s,
+      opacity 0.3s;
+  }
+
+  .mapa-regiao {
+    transition: opacity 0.4s;
+  }
+
+  .mapa-marca {
+    transition: rotate 0.35s var(--ease-assenta);
+  }
+}

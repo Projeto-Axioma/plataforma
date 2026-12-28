@@ -961,6 +961,9 @@ export function updateAdminApplication(
     /** Segundo curso longo; `null` retira. */
     assigned_second_course_id?: string | null;
     admin_notes?: string | null;
+    /** Correção de onde o aluno mora. */
+    city?: string;
+    neighborhood?: string;
   },
 ): Promise<AdminApplicationItem> {
   return apiRequest<AdminApplicationItem>(
@@ -1053,6 +1056,63 @@ export function linkDocumentsFolder(
 export function pushWaitingDocuments(): Promise<DocumentsDriveResponse> {
   return apiRequest<DocumentsDriveResponse>(`${DOCUMENTS_FOLDER_PATH}/push`, {
     method: "POST",
+  });
+}
+
+export type OriginRegion =
+  | "centro"
+  | "zona-sul"
+  | "zona-norte"
+  | "zona-sudoeste"
+  | "zona-oeste"
+  | "baixada"
+  | "leste"
+  | "interior";
+
+/** Quantos alunos vêm de um lugar, em faixas. A API não publica o número exato. */
+export type OriginRange = "1-2" | "3-5" | "6+";
+
+export interface OriginPlace {
+  /** Bairro do Rio ou outro município. */
+  name: string;
+  region: OriginRegion;
+  /** Quilômetros a partir do IMPA Tech: x para leste, y para o sul. */
+  x: number;
+  y: number;
+  students: OriginRange;
+}
+
+/** De onde vêm os alunos matriculados, na versão que o site publica. */
+export interface StudentOrigins {
+  edition_code: string;
+  rio_neighborhoods: number;
+  other_municipalities: number;
+  /** Média, em linha reta, até o IMPA Tech. */
+  average_km: number;
+  /** Da região com mais alunos para a que tem menos; `null` quando são um ou dois. */
+  regions: Array<{ region: OriginRegion; students: number | null }>;
+  places: OriginPlace[];
+}
+
+export interface AdminStudentOrigins {
+  edition_id: string;
+  edition_code: string;
+  classes_started: boolean;
+  enrolled: number;
+  /** Matriculados cujo lugar não foi reconhecido. */
+  unplaced: Array<{
+    application_id: string;
+    name: string;
+    city: string | null;
+    neighborhood: string | null;
+  }>;
+  /** O que o site mostra (ou vai mostrar); `null` com alunos de menos no mapa. */
+  preview: StudentOrigins | null;
+}
+
+export function getAdminStudentOrigins(): Promise<AdminStudentOrigins> {
+  return apiRequest<AdminStudentOrigins>("/api/v1/admin/student-origins", {
+    cache: "no-store",
   });
 }
 
