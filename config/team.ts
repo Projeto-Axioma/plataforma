@@ -96,7 +96,7 @@ export const TEAM_GROUPS: TeamGroupMeta[] = [
     number: "06",
     label: "Organização",
     description:
-      "Frente estudantil que coordena calendário, comunicação, registros e operação do projeto.",
+      "Estudantes que coordenam o calendário, a comunicação, os registros e a operação do projeto.",
   },
   {
     id: "fundadores",
@@ -158,7 +158,7 @@ export const TEAM_PAGE_GROUPS: TeamGroupMeta[] = [
     number: "06",
     label: "Organização",
     description:
-      "Frente estudantil que coordena calendário, comunicação, registros e operação do projeto.",
+      "Estudantes que coordenam o calendário, a comunicação, os registros e a operação do projeto.",
   },
   {
     id: "ex_membros",
