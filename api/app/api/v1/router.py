@@ -10,6 +10,7 @@ from app.api.v1 import (
     enrollment_drive,
     enrollments,
     exams,
+    forum,
     health,
     mcp_read,
     operations,
@@ -34,6 +35,7 @@ api_router.include_router(enrollments.router)
 api_router.include_router(enrollment_drive.router)
 api_router.include_router(student_origins.router)
 api_router.include_router(academic.router)
+api_router.include_router(forum.router)
 api_router.include_router(sheets.router)
 api_router.include_router(team.public_router)
 api_router.include_router(team.admin_router)

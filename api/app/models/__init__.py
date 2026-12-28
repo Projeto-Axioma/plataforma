@@ -14,6 +14,7 @@ from app.models.api_key import ApiKey, ApiKeyScope, ApiKeyUsage
 from app.models.audit import AuditLog
 from app.models.base import Base
 from app.models.edition import Edition
+from app.models.forum import ForumPost
 from app.models.operations import (
     ExtensionActivityCategory,
     ExtensionHourLog,
@@ -79,6 +80,7 @@ __all__ = [
     "ExamQuestion",
     "ExtensionActivityCategory",
     "ExtensionHourLog",
+    "ForumPost",
     "Grade",
     "GradeLevel",
     "MaterialCategory",
