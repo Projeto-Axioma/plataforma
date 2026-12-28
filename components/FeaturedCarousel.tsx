@@ -61,9 +61,9 @@ function Orientacao() {
 
 const DESTAQUES = [
   {
-    titulo: "Por que a solução funciona?",
+    titulo: "Como são as aulas",
     texto:
-      "Nas aulas, você aprende um conceito, testa ideias em grupo e explica cada passo da solução de um problema. Assim começa uma demonstração matemática.",
+      "O professor apresenta definições, exemplos e demonstrações no quadro. Nos exercícios, alguns deles em grupo, você explica cada passo da solução.",
     imagem: foto("carousel-1"),
     link: "Conhecer o projeto",
     href: "/sobre",
