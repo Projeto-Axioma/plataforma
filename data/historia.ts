@@ -28,7 +28,7 @@ export const HISTORIA_MARCOS: HistoriaMarco[] = [
     quando: "Julho de 2025",
     titulo: "A ideia vira projeto",
     texto:
-      "Graduandos do IMPA Tech idealizam e estruturam o Projeto Axioma, com o acompanhamento de professores do IMPA e do IMPA Tech. A proposta é simples e ambiciosa: abrir as portas da faculdade aos sábados para que estudantes da escola conheçam a matemática que se estuda na universidade, de graça e em sala de aula.",
+      "Graduandos do IMPA Tech idealizam e estruturam o Projeto Axioma, com o acompanhamento de professores do IMPA e do IMPA Tech. A proposta é abrir as portas da faculdade aos sábados para que estudantes da escola conheçam a matemática que se estuda na universidade, de graça e em sala de aula.",
     accent: "fisica",
     imagem: {
       src: null,
@@ -41,7 +41,7 @@ export const HISTORIA_MARCOS: HistoriaMarco[] = [
     quando: "2025.2 a 2025.3",
     titulo: "O primeiro ciclo, o piloto",
     texto:
-      "Cerca de 25 estudantes, do 8º ano do ensino fundamental ao 3º ano do ensino médio, participam da primeira turma. O piloto testa o formato de minicursos aos sábados, as listas de exercícios e a avaliação, e termina com apresentações dos alunos e entrega de certificados. Foi aqui que a equipe aprendeu o que funcionava e o que precisava mudar.",
+      "Cerca de 25 estudantes, do 8º ano do ensino fundamental ao 3º ano do ensino médio, participam da primeira turma. O piloto testa o formato de minicursos aos sábados, as listas de exercícios e a avaliação, e termina com apresentações dos alunos e entrega de certificados de participação.",
     accent: "dados",
     imagem: {
       src: null,
@@ -54,7 +54,7 @@ export const HISTORIA_MARCOS: HistoriaMarco[] = [
     quando: "Ciclo 2026.1",
     titulo: "Chegam os cursos longos",
     texto:
-      "O segundo ciclo reúne cerca de 27 estudantes e traz a novidade mais importante do projeto até então: os cursos longos. Além dos minicursos, um grupo passa um ano inteiro estudando um único tema com mais profundidade e rigor, com duas opções de tema, entre elas Álgebra Linear. O ciclo também ganha cronograma e regulamento próprios.",
+      "O segundo ciclo reúne cerca de 27 estudantes e tem, pela primeira vez, cursos longos. Além dos minicursos, um grupo passa um ano inteiro estudando um único tema com mais profundidade e rigor, com duas opções de tema, entre elas Álgebra Linear. O ciclo também ganha cronograma e regulamento próprios.",
     accent: "computacao",
     imagem: {
       src: null,
@@ -80,7 +80,7 @@ export const HISTORIA_MARCOS: HistoriaMarco[] = [
     quando: "Dezembro de 2026",
     titulo: "O site entra em uso",
     texto:
-      "O site do Axioma já existia, mas é agora que ele está sendo implantado de verdade, como a plataforma do projeto. Ele reúne inscrição e prova on-line, matrícula, presença por QR Code e uma área do aluno com notas e materiais, já para a seleção e as turmas do próximo ciclo.",
+      "O site do Axioma já existia e está sendo implantado como a plataforma do projeto. Ele reúne inscrição e prova online, matrícula, presença por QR Code e uma área do aluno com notas e materiais, já para a seleção e as turmas do próximo ciclo.",
     accent: "fisica",
     imagem: {
       src: null,
@@ -107,7 +107,7 @@ export const HISTORIA_MARCOS: HistoriaMarco[] = [
 export const HISTORIA_FAZER_TITULO = "O que já fizemos";
 
 export const HISTORIA_FAZER_INTRODUCAO =
-  "Em três ciclos, o Axioma levou matemática de nível universitário a muitos jovens, sempre de graça e com aulas presenciais.";
+  "Em três ciclos, cerca de 70 estudantes tiveram aulas de matemática de nível universitário no Axioma, sempre gratuitas e presenciais.";
 
 export const HISTORIA_NUMEROS: HistoriaNumero[] = [
   {
@@ -148,4 +148,4 @@ export const HISTORIA_CONQUISTAS: string[] = [
 ];
 
 export const HISTORIA_FECHAMENTO =
-  "Cada ciclo ensina algo novo à equipe, e o próximo já está sendo preparado.";
+  "O Ciclo 2027.1 começa em 13 de março de 2027.";
