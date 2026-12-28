@@ -25,7 +25,8 @@ const INFORMACOES = [
   },
   {
     titulo: "Aulas gratuitas",
-    descricao: "Cada estudante cuida do seu transporte até o campus.",
+    descricao:
+      "O transporte até o campus do IMPA Tech é de responsabilidade dos alunos.",
     marca: <Peca forma="circulo" className="size-6 text-fisica" />,
   },
   {
