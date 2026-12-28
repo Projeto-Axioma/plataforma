@@ -26,6 +26,7 @@ from app.models.audit import AuditLog
 from app.models.selection import Application, ApplicationStatus
 from app.models.user import UserRole
 from app.services.storage import find_unsafe_pdf_feature
+from tests.application_payload import HOME_AND_SATURDAYS
 from tests.sql_locks import capture_selects, locked_selects
 
 PASSWORD = "senha-candidato-123"
@@ -124,6 +125,7 @@ async def _convocar(
         "modality": "minicurso",
         "is_returning_student": False,
         "school_name": "Colégio Exemplo Reservado",
+        **HOME_AND_SATURDAYS,
         "school_type": "publica",
         "grade_level": "2_em",
         "birth_date": "2012-03-15" if minor else "2006-07-07",

@@ -91,6 +91,13 @@ class ApplicationCreateRequest(StrictSchema):
     school_type: SchoolType
     grade_level: GradeLevel
     birth_date: date
+    # Onde o candidato mora.
+    city: str = Field(min_length=2, max_length=80)
+    neighborhood: str = Field(min_length=2, max_length=120)
+    # Pode ir às aulas aos sábados? A resposta "não" é aceita e fica para a equipe ver.
+    available_saturdays: bool
+    partner_institution: str | None = Field(default=None, max_length=180)
+    achievements: str | None = Field(default=None, max_length=2000)
     guardian_name: str | None = Field(default=None, max_length=180)
     guardian_email: EmailStr | None = None
     previous_edition_note: str | None = Field(default=None, max_length=240)
@@ -104,7 +111,18 @@ class ApplicationCreateRequest(StrictSchema):
     def strip_school_name(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
 
-    @field_validator("guardian_name", "previous_edition_note", mode="before")
+    @field_validator("city", "neighborhood", mode="before")
+    @classmethod
+    def collapse_place_spaces(cls, value: object) -> object:
+        return " ".join(value.split()) if isinstance(value, str) else value
+
+    @field_validator(
+        "guardian_name",
+        "previous_edition_note",
+        "partner_institution",
+        "achievements",
+        mode="before",
+    )
     @classmethod
     def clean_optional_texts(cls, value: object) -> object:
         return _clean_optional_str(value)
@@ -204,6 +222,12 @@ class ApplicationResponse(StrictORMResponse):
     school_type: SchoolType
     grade_level: GradeLevel
     birth_date: date
+    # Nulos nas inscrições anteriores à migração 0013.
+    city: str | None = None
+    neighborhood: str | None = None
+    available_saturdays: bool | None = None
+    partner_institution: str | None = None
+    achievements: str | None = None
     guardian_name: str | None
     guardian_email: EmailStr | None
     previous_edition_note: str | None
@@ -240,8 +264,9 @@ class AdminApplicationsListResponse(StrictSchema):
 class SupervisorApplicationItemResponse(StrictSchema):
     """Inscrição vista por quem não é ADM (Regulamento, seção 10).
 
-    Sem dados pessoais (data de nascimento, escola, responsável, e-mail), sem anotações
-    internas e sem informação de documentos: isso fica só com a coordenação (ADM).
+    Sem dados pessoais (data de nascimento, endereço, escola, conquistas, responsável,
+    e-mail), sem anotações internas e sem informação de documentos: isso fica só com a
+    coordenação (ADM).
     """
 
     id: UUID

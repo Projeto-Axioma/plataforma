@@ -21,6 +21,7 @@ from app.models.selection import (
     SchoolType,
 )
 from app.models.user import UserRole
+from tests.application_payload import HOME_AND_SATURDAYS
 
 VALID_PDF = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"
 
@@ -94,6 +95,7 @@ async def test_application_validation_choices_minor_guardian_and_reingresso(
             "first_choice_course_id": extensivos[0]["id"],
             "second_choice_course_id": extensivos[0]["id"],
             "school_name": "CEFET-RJ",
+            **HOME_AND_SATURDAYS,
             "school_type": "publica",
             "grade_level": "2_em",
             "birth_date": "2006-05-10",
@@ -112,6 +114,7 @@ async def test_application_validation_choices_minor_guardian_and_reingresso(
             "first_choice_course_id": extensivos[0]["id"],
             "second_choice_course_id": extensivos[1]["id"],
             "school_name": "Colégio Pedro II",
+            **HOME_AND_SATURDAYS,
             "school_type": "publica",
             "grade_level": "1_em",
             "birth_date": "2012-03-15",
@@ -130,6 +133,7 @@ async def test_application_validation_choices_minor_guardian_and_reingresso(
             "first_choice_course_id": extensivos[2]["id"],
             "second_choice_course_id": extensivos[0]["id"],
             "school_name": "Colégio Pedro II",
+            **HOME_AND_SATURDAYS,
             "school_type": "publica",
             "grade_level": "1_em",
             "birth_date": "2012-03-15",
@@ -167,6 +171,7 @@ async def test_exam_flow_no_answer_leak_resume_save_submit_and_annulment_regrade
             "first_choice_course_id": extensivos[0]["id"],
             "second_choice_course_id": extensivos[1]["id"],
             "school_name": "CIEP Teste",
+            **HOME_AND_SATURDAYS,
             "school_type": "publica",
             "grade_level": "3_em",
             "birth_date": "2005-08-20",
@@ -269,6 +274,7 @@ async def test_exam_auto_submit_when_timer_expires(
             "modality": "minicurso",
             "is_returning_student": False,
             "school_name": "Escola Estadual",
+            **HOME_AND_SATURDAYS,
             "school_type": "publica",
             "grade_level": "2_em",
             "birth_date": "2006-01-12",
@@ -429,6 +435,7 @@ async def test_enrollment_uploads_security_review_and_publico_to_aluno_promotion
             "modality": "minicurso",
             "is_returning_student": False,
             "school_name": "IFRJ",
+            **HOME_AND_SATURDAYS,
             "school_type": "publica",
             "grade_level": "2_em",
             "birth_date": "2006-07-07",

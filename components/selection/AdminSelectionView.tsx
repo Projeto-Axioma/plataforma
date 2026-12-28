@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+} from "react";
+import ApplicationAnswers from "@/components/selection/ApplicationAnswers";
 import { EDITION_CONFIG } from "@/config/edition";
 import {
   ApiError,
@@ -93,6 +100,7 @@ export default function AdminSelectionView({
   const [rowStatuses, setRowStatuses] = useState<
     Record<string, ApplicationStatus>
   >({});
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const [qOrder, setQOrder] = useState(6);
   const [qPoints, setQPoints] = useState(2);
@@ -789,162 +797,186 @@ export default function AdminSelectionView({
                     const matchingCourses = selection.courses.filter(
                       (c) => c.modality === item.modality,
                     );
+                    const isExpanded = expandedId === item.id;
                     return (
-                      <tr key={item.id}>
-                        <td data-rotulo="Candidato" className="py-3 pr-3">
-                          <p className="font-semibold text-secondary">
-                            {item.user_name}
-                          </p>
-                          {"user_email" in item && (
-                            <p className="text-sm text-text">
-                              {item.user_email}
+                      <Fragment key={item.id}>
+                        <tr>
+                          <td data-rotulo="Candidato" className="py-3 pr-3">
+                            <p className="font-semibold text-secondary">
+                              {item.user_name}
                             </p>
-                          )}
-                        </td>
-                        <td data-rotulo="Modalidade / Opções" className="py-3 pr-3">
-                          <span className="font-semibold text-secondary">
-                            {MODALITY_LABELS[item.modality]}
-                          </span>
-                          {item.is_returning_student && (
-                            <span className="ml-2 rounded-tl-[0.6rem] border border-dados/50 bg-dados/20 px-2 py-0.5 text-sm font-medium text-secondary">
-                              Reingresso
+                            {"user_email" in item && (
+                              <>
+                                <p className="text-sm text-text">
+                                  {item.user_email}
+                                </p>
+                                <button
+                                  type="button"
+                                  aria-expanded={isExpanded}
+                                  onClick={() =>
+                                    setExpandedId(isExpanded ? null : item.id)
+                                  }
+                                  className="link-texto min-h-9 text-sm"
+                                >
+                                  {isExpanded
+                                    ? "Ocultar respostas"
+                                    : "Ver respostas"}
+                                </button>
+                              </>
+                            )}
+                          </td>
+                          <td data-rotulo="Modalidade / Opções" className="py-3 pr-3">
+                            <span className="font-semibold text-secondary">
+                              {MODALITY_LABELS[item.modality]}
                             </span>
-                          )}
-                          {item.is_returning_student &&
-                            item.returning_verified === false && (
-                              <span
-                                title="Não há matrícula desta conta em edição anterior. Confira o histórico antes de convocar."
-                                className="ml-2 rounded-full border border-fisica/35 bg-fisica/10 px-2 py-0.5 text-sm font-semibold text-fisica"
-                              >
-                                Não verificado
+                            {item.is_returning_student && (
+                              <span className="ml-2 rounded-tl-[0.6rem] border border-dados/50 bg-dados/20 px-2 py-0.5 text-sm font-medium text-secondary">
+                                Reingresso
                               </span>
                             )}
-                          {item.wants_both_courses && (
-                            <span className="etiqueta ml-2 border-computacao/40 bg-computacao/12 text-secondary">
-                              Quer cursar as duas
-                            </span>
-                          )}
-                          <p className="text-sm text-text">
-                            1ª: {item.first_choice_name ?? "Minicursos"}
-                            {item.second_choice_name
-                              ? ` · 2ª: ${item.second_choice_name}`
-                              : ""}
-                          </p>
-                        </td>
-                        <td
-                          data-rotulo="Nota"
-                          className="py-3 pr-3 font-semibold text-secondary"
-                        >
-                          {item.is_returning_student
-                            ? "Dispensado"
-                            : item.exam_score !== null
-                              ? `${item.exam_score.toFixed(1)} (${item.ranking_position ?? "—"}º)`
-                              : (item.modality === "minicurso"
-                                    ? selection.edition.minicurso_exam_required
-                                    : selection.edition.extensivo_exam_required) ===
-                                  false
-                                ? "Sem prova"
-                                : "Pendente"}
-                        </td>
-                        <td data-rotulo="Turma atribuída" className="py-3 pr-3">
-                          {isAdm ? (
-                            <div className="flex flex-col gap-1.5">
-                            <select
-                              aria-label={`Turma para ${item.user_name}`}
-                              value={rowCourses[item.id] ?? ""}
-                              onChange={(event) =>
-                                setRowCourses((prev) => ({
-                                  ...prev,
-                                  [item.id]: event.target.value,
-                                }))
-                              }
-                              className="rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-2 py-1 text-sm text-secondary focus:border-secondary"
-                            >
-                              <option value="">Sem turma</option>
-                              {matchingCourses.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.name}
-                                </option>
-                              ))}
-                            </select>
-                            {item.modality === "extensivo" && (
+                            {item.is_returning_student &&
+                              item.returning_verified === false && (
+                                <span
+                                  title="Não há matrícula desta conta em edição anterior. Confira o histórico antes de convocar."
+                                  className="ml-2 rounded-full border border-fisica/35 bg-fisica/10 px-2 py-0.5 text-sm font-semibold text-fisica"
+                                >
+                                  Não verificado
+                                </span>
+                              )}
+                            {item.wants_both_courses && (
+                              <span className="etiqueta ml-2 border-computacao/40 bg-computacao/12 text-secondary">
+                                Quer cursar as duas
+                              </span>
+                            )}
+                            <p className="text-sm text-text">
+                              1ª: {item.first_choice_name ?? "Minicursos"}
+                              {item.second_choice_name
+                                ? ` · 2ª: ${item.second_choice_name}`
+                                : ""}
+                            </p>
+                          </td>
+                          <td
+                            data-rotulo="Nota"
+                            className="py-3 pr-3 font-semibold text-secondary"
+                          >
+                            {item.is_returning_student
+                              ? "Dispensado"
+                              : item.exam_score !== null
+                                ? `${item.exam_score.toFixed(1)} (${item.ranking_position ?? "—"}º)`
+                                : (item.modality === "minicurso"
+                                      ? selection.edition.minicurso_exam_required
+                                      : selection.edition.extensivo_exam_required) ===
+                                    false
+                                  ? "Sem prova"
+                                  : "Pendente"}
+                          </td>
+                          <td data-rotulo="Turma atribuída" className="py-3 pr-3">
+                            {isAdm ? (
+                              <div className="flex flex-col gap-1.5">
                               <select
-                                aria-label={`Segundo curso longo para ${item.user_name}`}
-                                value={rowSecondCourses[item.id] ?? ""}
+                                aria-label={`Turma para ${item.user_name}`}
+                                value={rowCourses[item.id] ?? ""}
                                 onChange={(event) =>
-                                  setRowSecondCourses((prev) => ({
+                                  setRowCourses((prev) => ({
                                     ...prev,
                                     [item.id]: event.target.value,
                                   }))
                                 }
                                 className="rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-2 py-1 text-sm text-secondary focus:border-secondary"
                               >
-                                <option value="">Sem segundo curso</option>
-                                {matchingCourses
-                                  .filter((c) => c.id !== rowCourses[item.id])
-                                  .map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                      2º curso: {c.name}
-                                    </option>
-                                  ))}
+                                <option value="">Sem turma</option>
+                                {matchingCourses.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.name}
+                                  </option>
+                                ))}
                               </select>
+                              {item.modality === "extensivo" && (
+                                <select
+                                  aria-label={`Segundo curso longo para ${item.user_name}`}
+                                  value={rowSecondCourses[item.id] ?? ""}
+                                  onChange={(event) =>
+                                    setRowSecondCourses((prev) => ({
+                                      ...prev,
+                                      [item.id]: event.target.value,
+                                    }))
+                                  }
+                                  className="rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-2 py-1 text-sm text-secondary focus:border-secondary"
+                                >
+                                  <option value="">Sem segundo curso</option>
+                                  {matchingCourses
+                                    .filter((c) => c.id !== rowCourses[item.id])
+                                    .map((c) => (
+                                      <option key={c.id} value={c.id}>
+                                        2º curso: {c.name}
+                                      </option>
+                                    ))}
+                                </select>
+                              )}
+                              </div>
+                            ) : (
+                              <span>
+                                {item.assigned_course_name ?? "—"}
+                                {item.assigned_second_course_name
+                                  ? ` + ${item.assigned_second_course_name}`
+                                  : ""}
+                              </span>
                             )}
-                            </div>
-                          ) : (
-                            <span>
-                              {item.assigned_course_name ?? "—"}
-                              {item.assigned_second_course_name
-                                ? ` + ${item.assigned_second_course_name}`
-                                : ""}
-                            </span>
-                          )}
-                        </td>
-                        <td data-rotulo="Status" className="py-3 pr-3">
-                          <span
-                            className={`inline-flex rounded-tl-[0.6rem] border px-2.5 py-0.5 text-sm font-medium ${statusMeta.badgeClass}`}
-                          >
-                            {statusMeta.label}
-                          </span>
-                        </td>
-                        {isAdm && (
-                          <td
-                            data-rotulo="Ações"
-                            className="tabela-cartoes-acoes py-3 text-right"
-                          >
-                            <div className="inline-flex items-center gap-1.5">
-                              <select
-                                aria-label={`Status de ${item.user_name}`}
-                                value={rowStatuses[item.id] ?? item.status}
-                                onChange={(event) =>
-                                  setRowStatuses((prev) => ({
-                                    ...prev,
-                                    [item.id]: event.target
-                                      .value as ApplicationStatus,
-                                  }))
-                                }
-                                className="rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-2 py-1 text-sm text-secondary focus:border-secondary"
-                              >
-                                {Object.entries(APPLICATION_STATUS_META).map(
-                                  ([key, meta]) => (
-                                    <option key={key} value={key}>
-                                      {meta.label}
-                                    </option>
-                                  ),
-                                )}
-                              </select>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleSaveApplicationRow(item.id)
-                                }
-                                className="rounded-tl-[0.95rem] bg-secondary px-2.5 py-1 text-sm font-display font-medium text-white hover:bg-text transition-colors"
-                              >
-                                Salvar
-                              </button>
-                            </div>
                           </td>
+                          <td data-rotulo="Status" className="py-3 pr-3">
+                            <span
+                              className={`inline-flex rounded-tl-[0.6rem] border px-2.5 py-0.5 text-sm font-medium ${statusMeta.badgeClass}`}
+                            >
+                              {statusMeta.label}
+                            </span>
+                          </td>
+                          {isAdm && (
+                            <td
+                              data-rotulo="Ações"
+                              className="tabela-cartoes-acoes py-3 text-right"
+                            >
+                              <div className="inline-flex items-center gap-1.5">
+                                <select
+                                  aria-label={`Status de ${item.user_name}`}
+                                  value={rowStatuses[item.id] ?? item.status}
+                                  onChange={(event) =>
+                                    setRowStatuses((prev) => ({
+                                      ...prev,
+                                      [item.id]: event.target
+                                        .value as ApplicationStatus,
+                                    }))
+                                  }
+                                  className="rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-2 py-1 text-sm text-secondary focus:border-secondary"
+                                >
+                                  {Object.entries(APPLICATION_STATUS_META).map(
+                                    ([key, meta]) => (
+                                      <option key={key} value={key}>
+                                        {meta.label}
+                                      </option>
+                                    ),
+                                  )}
+                                </select>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleSaveApplicationRow(item.id)
+                                  }
+                                  className="rounded-tl-[0.95rem] bg-secondary px-2.5 py-1 text-sm font-display font-medium text-white hover:bg-text transition-colors"
+                                >
+                                  Salvar
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                        {isExpanded && "user_email" in item && (
+                          <tr className="tabela-cartoes-detalhe bg-surface/70">
+                            <td colSpan={6} className="p-4">
+                              <ApplicationAnswers application={item} />
+                            </td>
+                          </tr>
                         )}
-                      </tr>
+                      </Fragment>
                     );
                   })}
                 </tbody>

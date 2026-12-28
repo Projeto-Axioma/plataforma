@@ -28,6 +28,7 @@ from app.models.selection import (
 )
 from app.models.user import UserRole
 from app.services.seed import seed_initial_edition
+from tests.application_payload import HOME_AND_SATURDAYS
 from tests.sql_locks import capture_selects, locked_selects
 
 PASSWORD = "senha-candidato-123"
@@ -67,6 +68,7 @@ async def _apply_minicurso(
             "modality": "minicurso",
             "is_returning_student": returning,
             "school_name": "Escola Estadual",
+            **HOME_AND_SATURDAYS,
             "school_type": "publica",
             "grade_level": "2_em",
             "birth_date": "2006-01-12",
@@ -787,6 +789,7 @@ async def test_concurrent_application_returns_409(
             "modality": "minicurso",
             "is_returning_student": False,
             "school_name": "Escola Estadual",
+            **HOME_AND_SATURDAYS,
             "school_type": "publica",
             "grade_level": "2_em",
             "birth_date": "2006-01-12",
@@ -820,6 +823,7 @@ async def test_application_create_is_rate_limited(client: AsyncClient) -> None:
                 "modality": "minicurso",
                 "is_returning_student": False,
                 "school_name": "Escola Estadual",
+                **HOME_AND_SATURDAYS,
                 "school_type": "publica",
                 "grade_level": "2_em",
                 "birth_date": "2006-01-12",

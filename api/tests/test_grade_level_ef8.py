@@ -4,6 +4,7 @@ import pytest
 from httpx import AsyncClient
 
 from app.api.v1 import selection as selection_module
+from tests.application_payload import HOME_AND_SATURDAYS
 
 PASSWORD = "senha-candidato-123"
 
@@ -27,6 +28,7 @@ async def test_application_accepts_grade(client: AsyncClient, grade: str) -> Non
             "modality": "minicurso",
             "is_returning_student": False,
             "school_name": "Escola Municipal",
+            **HOME_AND_SATURDAYS,
             "school_type": "publica",
             "grade_level": grade,
             "birth_date": "2012-05-10",
@@ -51,6 +53,7 @@ async def test_application_rejects_unknown_grade(client: AsyncClient) -> None:
             "modality": "minicurso",
             "is_returning_student": False,
             "school_name": "Escola Municipal",
+            **HOME_AND_SATURDAYS,
             "school_type": "publica",
             "grade_level": "7_ef",
             "birth_date": "2013-05-10",

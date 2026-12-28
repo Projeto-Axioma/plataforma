@@ -18,7 +18,7 @@ const DADOS_COLETADOS: Array<{ momento: string; dados: string }> = [
   {
     momento: "Inscrição no processo seletivo",
     dados:
-      "dados escolares (nome da escola, tipo de escola e ano em que você estuda), data de nascimento, cursos escolhidos e, para quem é menor de idade, nome e e-mail do responsável. Também ficam guardadas as respostas e a nota da prova online.",
+      "município e bairro onde você mora, se pode vir aos sábados, dados escolares (nome da escola, tipo de escola e ano em que você estuda), data de nascimento, cursos escolhidos e, para quem é menor de idade, nome e e-mail do responsável. Se você quiser informar, também conquistas acadêmicas e instituição parceira. Ficam guardadas ainda as respostas e a nota da prova online.",
   },
   {
     momento: "Matrícula",
@@ -37,6 +37,11 @@ const FINALIDADES = [
     titulo: "Seleção",
     texto:
       "Conferir quem pode se inscrever, aplicar e corrigir a prova e montar as turmas.",
+  },
+  {
+    titulo: "Alcance do projeto",
+    texto:
+      "Contar quantos alunos vêm de cada município e bairro, sem citar nomes, para decidir onde divulgar o projeto e mostrar até onde ele chega.",
   },
   {
     titulo: "Matrícula",

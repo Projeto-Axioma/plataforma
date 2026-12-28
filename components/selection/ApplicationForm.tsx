@@ -5,6 +5,11 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { EDITION_CONFIG } from "@/config/edition";
 import { COURSES_CATALOG } from "@/data/courses";
 import {
+  BAIRROS_DO_RIO,
+  MUNICIPIOS_METROPOLITANOS,
+  bairroPadronizado,
+} from "@/data/localidades";
+import {
   ApiError,
   createApplication,
   type ApplicationPublic,
@@ -24,6 +29,9 @@ import {
   SCHOOL_TYPE_LABELS,
   isMinorFromBirthDate,
 } from "@/lib/selection-labels";
+
+const RIO = "Rio de Janeiro";
+const OUTRO_MUNICIPIO = "outro";
 
 /** Primeira frase da ementa do catálogo, que basta para lembrar do que trata o curso. */
 function courseLine(name: string): string | undefined {
@@ -168,6 +176,8 @@ export default function ApplicationForm({
   const [secondChoice, setSecondChoice] = useState<string | null>(null);
   const [wantsBoth, setWantsBoth] = useState(false);
   const [isReturning, setIsReturning] = useState(false);
+  const [city, setCity] = useState("");
+  const [saturdays, setSaturdays] = useState<boolean | null>(null);
   const [birthDate, setBirthDate] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -184,6 +194,7 @@ export default function ApplicationForm({
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const text = (name: string) => String(data.get(name) ?? "").trim();
+    const municipio = city === OUTRO_MUNICIPIO ? text("other_city") : city;
 
     setErrorMessage(null);
     setSubmitting(true);
@@ -198,6 +209,11 @@ export default function ApplicationForm({
         school_type: text("school_type") as SchoolType,
         grade_level: text("grade_level") as GradeLevel,
         birth_date: birthDate,
+        city: municipio,
+        neighborhood: bairroPadronizado(municipio, text("neighborhood")),
+        available_saturdays: saturdays,
+        partner_institution: text("partner_institution") || null,
+        achievements: text("achievements") || null,
         guardian_name: text("guardian_name") || null,
         guardian_email: text("guardian_email") || null,
         previous_edition_note: text("previous_edition_note") || null,
@@ -376,6 +392,93 @@ export default function ApplicationForm({
           </div>
         </Section>
 
+        <Section title="Onde você mora">
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field id="city" label="Município">
+              <select
+                id="city"
+                required
+                value={city}
+                onChange={(event) => setCity(event.target.value)}
+                autoComplete="address-level2"
+                className="campo"
+              >
+                <option value="">Selecione</option>
+                {MUNICIPIOS_METROPOLITANOS.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+                <option value={OUTRO_MUNICIPIO}>Outro município</option>
+              </select>
+            </Field>
+            {city === OUTRO_MUNICIPIO && (
+              <Field id="other-city" label="Qual município?">
+                <input
+                  id="other-city"
+                  name="other_city"
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={80}
+                  className="campo"
+                />
+              </Field>
+            )}
+            <Field id="neighborhood" label="Bairro">
+              <input
+                id="neighborhood"
+                name="neighborhood"
+                type="text"
+                required
+                minLength={2}
+                maxLength={120}
+                list={city === RIO ? "bairros-do-rio" : undefined}
+                autoComplete="address-level3"
+                className="campo"
+              />
+              <datalist id="bairros-do-rio">
+                {BAIRROS_DO_RIO.map((name) => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
+            </Field>
+          </div>
+          <p className="text-sm text-text">
+            Com o município e o bairro, sabemos de onde vêm os alunos e onde
+            divulgar mais o projeto.
+          </p>
+
+          <fieldset>
+            <legend className="rotulo-campo mb-1">
+              Você pode vir às aulas aos sábados de manhã?
+            </legend>
+            <p className="mb-2 text-sm text-text">
+              Elas são presenciais, no IMPA Tech (
+              {EDITION_CONFIG.location.neighborhood}, Rio de Janeiro).{" "}
+              {EDITION_CONFIG.scheduleSummary}
+            </p>
+            <div className="grid grid-cols-2 gap-3 sm:max-w-xs">
+              <Choice
+                name="saturdays"
+                title="Sim"
+                checked={saturdays === true}
+                onSelect={() => setSaturdays(true)}
+              />
+              <Choice
+                name="saturdays"
+                title="Não"
+                checked={saturdays === false}
+                onSelect={() => setSaturdays(false)}
+              />
+            </div>
+            {saturdays === false && (
+              <p role="status" className="aviso aviso-atencao mt-3">
+                Você pode se inscrever mesmo assim, mas todas as aulas são aos
+                sábados e não há turma em outro dia.
+              </p>
+            )}
+          </fieldset>
+        </Section>
+
         <Section title="Escola e idade">
           <div className="grid gap-5 sm:grid-cols-2">
             <Field
@@ -474,6 +577,36 @@ export default function ApplicationForm({
               </Field>
             </div>
           )}
+        </Section>
+
+        <Section title="Conquistas e instituição parceira">
+          <Field
+            id="achievements"
+            label="Conquistas acadêmicas e em olimpíadas (opcional)"
+            hint="Se for preciso, vamos pedir comprovantes. Não é necessário ter medalha para participar."
+          >
+            <textarea
+              id="achievements"
+              name="achievements"
+              rows={4}
+              maxLength={2000}
+              placeholder="Ex.: medalhas e menções na OBMEP ou na OBM, boletim, prêmios, cursos"
+              aria-describedby="achievements-hint"
+              className="campo"
+            />
+          </Field>
+          <Field
+            id="partner-institution"
+            label="Instituição parceira do Axioma que indicou você (opcional)"
+          >
+            <input
+              id="partner-institution"
+              name="partner_institution"
+              type="text"
+              maxLength={180}
+              className="campo"
+            />
+          </Field>
         </Section>
 
         <Section title="Declarações">

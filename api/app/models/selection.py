@@ -176,6 +176,14 @@ class Application(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
     )
     birth_date: Mapped[date] = mapped_column(Date, nullable=False)
+    # Onde o candidato mora, para saber de onde vêm os alunos (só em totais), e as
+    # perguntas que vieram do formulário de 2026: disponibilidade, indicação de parceiro
+    # e conquistas. Inscrições anteriores à migração 0013 ficam com nulo.
+    city: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    neighborhood: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    available_saturdays: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    partner_institution: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    achievements: Mapped[str | None] = mapped_column(String(2000), nullable=True)
     guardian_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
     guardian_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     previous_edition_note: Mapped[str | None] = mapped_column(String(240), nullable=True)

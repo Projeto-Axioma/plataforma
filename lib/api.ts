@@ -153,6 +153,12 @@ export interface ApplicationCreateInput {
   school_type: SchoolType;
   grade_level: GradeLevel;
   birth_date: string;
+  /** Município e bairro onde o candidato mora. */
+  city: string;
+  neighborhood: string;
+  available_saturdays: boolean;
+  partner_institution?: string | null;
+  achievements?: string | null;
   guardian_name?: string | null;
   guardian_email?: string | null;
   previous_edition_note?: string | null;
@@ -182,6 +188,12 @@ export interface ApplicationPublic {
   school_type: SchoolType;
   grade_level: GradeLevel;
   birth_date: string;
+  /** Nulos nas inscrições anteriores a essas perguntas. */
+  city: string | null;
+  neighborhood: string | null;
+  available_saturdays: boolean | null;
+  partner_institution: string | null;
+  achievements: string | null;
   guardian_name: string | null;
   guardian_email: string | null;
   previous_edition_note: string | null;
