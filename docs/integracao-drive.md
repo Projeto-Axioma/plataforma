@@ -30,7 +30,7 @@ O repositório guarda uma cópia de reserva de cada foto em `public/images/galer
 
 ### Google Cloud
 
-1. Num projeto do Google Cloud da instituição, ativar a Google Drive API.
+1. Num projeto do Google Cloud da instituição, ativar a Google Drive API e a IAM Service Account Credentials API. Sem a segunda, a autenticação do GitHub falha e o deploy pula a sincronização.
 2. Criar a conta de serviço da plataforma (por exemplo, `axioma-site-fotos@<PROJECT_ID>.iam.gserviceaccount.com`), sem papéis de IAM no projeto e sem chave JSON.
 3. Exportar `PROJECT_ID` (ID do projeto no Google Cloud) e `SA_EMAIL` (e-mail da conta de serviço), criar o pool e o provedor de Workload Identity Federation para o GitHub e liberar a conta de serviço só para este repositório:
 
