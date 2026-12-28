@@ -647,7 +647,11 @@ function extractErrorMessage(payload: unknown, fallback: string): string {
   if (Array.isArray(detail) && detail.length > 0) {
     const first = detail[0];
     if (first && typeof first === "object" && "msg" in first) {
-      return String((first as Record<string, unknown>).msg);
+      // O Pydantic põe "Value error, " antes das mensagens escritas na API.
+      return String((first as Record<string, unknown>).msg).replace(
+        /^Value error, /,
+        "",
+      );
     }
   }
   return fallback;
@@ -978,6 +982,45 @@ export function runEditionRanking(
       method: "POST",
       body: JSON.stringify({}),
     },
+  );
+}
+
+/** Planilha do Drive que recebe as inscrições da edição atual (só ADM). */
+export interface ApplicationsSheetsResponse {
+  edition_code: string;
+  configured: boolean;
+  service_account_email: string | null;
+  spreadsheet_url: string | null;
+  tab_name: string;
+  last_synced_at: string | null;
+  /** Preenchidos só na resposta de um envio. */
+  applications_count: number | null;
+  /** false: o Google não deixou conferir quem tem acesso à planilha. */
+  sharing_checked: boolean | null;
+}
+
+const APPLICATIONS_SHEET_PATH = "/api/v1/admin/selection/sheets";
+
+export function getApplicationsSheet(): Promise<ApplicationsSheetsResponse> {
+  return apiRequest<ApplicationsSheetsResponse>(APPLICATIONS_SHEET_PATH, {
+    cache: "no-store",
+  });
+}
+
+/** Vincula a planilha e já envia as inscrições; `null` desfaz o vínculo. */
+export function linkApplicationsSheet(
+  spreadsheet: string | null,
+): Promise<ApplicationsSheetsResponse> {
+  return apiRequest<ApplicationsSheetsResponse>(APPLICATIONS_SHEET_PATH, {
+    method: "PATCH",
+    body: JSON.stringify({ spreadsheet_id: spreadsheet }),
+  });
+}
+
+export function pushApplicationsSheet(): Promise<ApplicationsSheetsResponse> {
+  return apiRequest<ApplicationsSheetsResponse>(
+    `${APPLICATIONS_SHEET_PATH}/push`,
+    { method: "POST" },
   );
 }
 

@@ -195,7 +195,7 @@ Confira também nesta aba: `APP_ENV=production`, `DEV_AUTH_BYPASS=false`, `COOKI
 | Segredo do cliente OAuth (login institucional) | **APIs e serviços > Credenciais**, abra o cliente Web, adicione um segredo novo, atualize o Render e apague o antigo |
 | Chave da conta de serviço (Sheets, Forms, Drive) | **IAM e administrador > Contas de serviço > Chaves**: crie uma chave JSON nova, atualize o Render e **apague a chave antiga** |
 | Acesso ao Drive pelo GitHub Actions | Não há chave de longa duração (usa Workload Identity). Revise a condição do provedor: só o repositório `Projeto-Axioma/plataforma` e, de preferência, só a branch `main` |
-| Compartilhamento | Confira com quem cada planilha de notas e de horas está compartilhada. Nenhuma deve estar como "qualquer pessoa com o link". Veja o histórico de versões das planilhas |
+| Compartilhamento | Confira com quem cada planilha de notas, de horas e de inscrições está compartilhada. A de inscrições tem dados de menores e fica restrita à coordenação e à conta de serviço. Nenhuma deve estar como "qualquer pessoa com o link". Veja o histórico de versões das planilhas |
 | Contas institucionais | Se uma conta `@impatech.edu.br` foi comprometida, peça ao administrador do Workspace para encerrar as sessões e redefinir a senha |
 
 ### 5.5 GitHub (organização `Projeto-Axioma`)

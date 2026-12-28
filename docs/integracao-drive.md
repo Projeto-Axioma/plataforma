@@ -1,6 +1,6 @@
 # Integração com o Google Drive
 
-O Drive do projeto segue a estrutura de [orientacoes-drive-nicholas.md](orientacoes-drive-nicholas.md). Este guia cobre especificamente a sincronização das **fotos públicas do site** a partir das pastas `Fotos_Site` via `npm run sync:fotos`. Além disso, a API da plataforma também já implementa o envio de documentos de matrícula, a sincronização de notas com o Google Sheets (documentada em `docs/deploy-nuvem.md`) e a importação dos perfis da equipe via Google Forms/Drive (`docs/perfis-equipe.md`). A conta de serviço usada aqui para as fotos públicas recebe acesso **somente leitura** apenas às pastas `Fotos_Site`, mantendo isolamento total de `01_Administrativo`.
+O Drive do projeto segue a estrutura de [orientacoes-drive-nicholas.md](orientacoes-drive-nicholas.md). Este guia cobre especificamente a sincronização das **fotos públicas do site** a partir das pastas `Fotos_Site` via `npm run sync:fotos`. Além disso, a API da plataforma também já implementa o envio de documentos de matrícula, a sincronização de notas com o Google Sheets (documentada em `docs/deploy-nuvem.md`) a [planilha das inscrições](#planilha-das-inscrições) e a importação dos perfis da equipe via Google Forms/Drive (`docs/perfis-equipe.md`). A conta de serviço usada aqui para as fotos públicas recebe acesso **somente leitura** apenas às pastas `Fotos_Site`, mantendo isolamento total de `01_Administrativo`.
 
 ## Fotos do site
 
@@ -90,3 +90,20 @@ npm run sync:fotos -- --dry-run
 ```
 
 As demais variáveis do script estão no comentário do início de `scripts/sync-drive-photos.ts`.
+
+## Planilha das inscrições
+
+A API copia as inscrições do processo seletivo para uma planilha do Drive (`api/app/services/applications_sheets.py`). O site é a fonte: a aba `Inscrições` é reescrita a cada inscrição, mudança de situação, classificação, publicação de resultado e matrícula confirmada. Anotações da equipe vão em outra aba.
+
+A planilha tem dados pessoais de menores. Por isso:
+
+- é um arquivo só para as inscrições, em `04_Turmas/<edição>/01_Administrativo/`. A API recusa a planilha de horas e as de notas;
+- o acesso geral fica em **Restrito**. A API confere isso a cada envio e recusa a planilha aberta ao domínio ou a qualquer pessoa com o link;
+- a conta de serviço da API (`GOOGLE_SERVICE_ACCOUNT_JSON_B64`) recebe acesso de Editor **só a esse arquivo**, nunca à pasta `01_Administrativo`. Não é a mesma conta das fotos;
+- só ADM vê, vincula e envia. O vínculo e os envios ficam na auditoria, sem dados de candidatos.
+
+Para vincular, em **Painel > Seleção**, um ADM copia o e-mail da conta que aparece em "Planilha das inscrições no Drive", compartilha o arquivo com ela, cola o endereço e clica em "Vincular e enviar". Se o primeiro envio falhar, o vínculo não é gravado.
+
+A conferência do compartilhamento usa a API do Google Drive. Se ela estiver desligada no projeto do Google Cloud, o envio acontece e a tela pede para conferir à mão.
+
+Ao apagar dados a pedido do titular ou no fim do prazo de guarda, a linha some da aba no envio seguinte, mas continua no histórico de versões. Apague também a planilha e, se ela ainda for necessária, vincule uma nova.

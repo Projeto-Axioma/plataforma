@@ -8,6 +8,7 @@ import {
   type FormEvent,
 } from "react";
 import ApplicationAnswers from "@/components/selection/ApplicationAnswers";
+import ApplicationsSheetsPanel from "@/components/selection/ApplicationsSheetsPanel";
 import { EDITION_CONFIG } from "@/config/edition";
 import {
   ApiError,
@@ -721,6 +722,8 @@ export default function AdminSelectionView({
           </button>
         </div>
       )}
+
+      {isAdm && activeTab === "candidatos" && <ApplicationsSheetsPanel />}
 
       {activeTab === "candidatos" && (
         <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6">

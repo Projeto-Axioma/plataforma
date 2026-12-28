@@ -2,7 +2,7 @@ from collections import defaultdict
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select
@@ -15,6 +15,7 @@ from app.api.deps import AppSettings, CurrentUser, DbSession, require_roles
 from app.core.config import Settings
 from app.core.rate_limit import document_upload_limiter
 from app.models.base import utc_now
+from app.models.edition import Edition
 from app.models.selection import (
     Application,
     ApplicationStatus,
@@ -31,6 +32,7 @@ from app.schemas.selection import (
     EnrollmentMeResponse,
     ReviewDocumentRequest,
 )
+from app.services.applications_sheets import schedule_applications_sync
 from app.services.audit import record_audit
 from app.services.selection_helpers import (
     REQUIRED_ENROLLMENT_DOC_TYPES,
@@ -551,6 +553,8 @@ async def confirm_enrollment(
     application_id: UUID,
     db: DbSession,
     reviewer: EnrollmentReviewers,
+    settings: AppSettings,
+    background_tasks: BackgroundTasks,
 ) -> AdminEnrollmentItemResponse:
     # Trava a inscrição: um envio de documento em andamento termina antes da conferência.
     res = await db.execute(
@@ -615,6 +619,8 @@ async def confirm_enrollment(
     await db.commit()
     await db.refresh(application)
     await db.refresh(target_user)
+    edition = await db.get_one(Edition, application.edition_id)
+    schedule_applications_sync(background_tasks, db, edition, settings, actor_id=reviewer.id)
 
     courses_by_id = await get_courses_map(db, application.edition_id)
     return _admin_item(application, target_user, courses_by_id, docs)

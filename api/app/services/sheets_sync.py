@@ -4,6 +4,7 @@ import io
 import math
 import re
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
@@ -104,10 +105,10 @@ def require_valid_spreadsheet_id(course: Course) -> str:
     return course.sheets_spreadsheet_id
 
 
-def _refresh_sa_token_sync(sa_info: dict[str, Any]) -> str:
+def _refresh_sa_token_sync(sa_info: dict[str, Any], scopes: Sequence[str]) -> str:
     creds = service_account.Credentials.from_service_account_info(
         sa_info,
-        scopes=_SHEETS_SCOPES,
+        scopes=scopes,
     )
     creds.refresh(GoogleAuthRequest())
     if not creds.token:
@@ -115,7 +116,9 @@ def _refresh_sa_token_sync(sa_info: dict[str, Any]) -> str:
     return str(creds.token)
 
 
-async def get_sheets_access_token(settings: Settings) -> tuple[str, str]:
+async def get_sheets_access_token(
+    settings: Settings, scopes: Sequence[str] = _SHEETS_SCOPES
+) -> tuple[str, str]:
     sa_info = settings.load_service_account_info()
     if sa_info is None:
         raise HTTPException(
@@ -127,7 +130,7 @@ async def get_sheets_access_token(settings: Settings) -> tuple[str, str]:
         )
     client_email = str(sa_info.get("client_email", ""))
     try:
-        token = await asyncio.to_thread(_refresh_sa_token_sync, sa_info)
+        token = await asyncio.to_thread(_refresh_sa_token_sync, sa_info, scopes)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,

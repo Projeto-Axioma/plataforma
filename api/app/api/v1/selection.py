@@ -2,11 +2,11 @@ from collections import defaultdict
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import CurrentUser, DbSession, require_roles
+from app.api.deps import AppSettings, CurrentUser, DbSession, require_roles
 from app.core.rate_limit import application_create_limiter
 from app.core.security import ensure_utc
 from app.models.base import utc_now
@@ -45,6 +45,7 @@ from app.schemas.selection import (
     SelectionEditionPublic,
     SupervisorApplicationsListResponse,
 )
+from app.services.applications_sheets import schedule_applications_sync
 from app.services.audit import record_audit
 from app.services.exam_grading import finalize_pending_attempts, regrade_edition_attempts
 from app.services.ranking import run_edition_ranking
@@ -182,6 +183,8 @@ async def create_application(
     payload: ApplicationCreateRequest,
     db: DbSession,
     current_user: RateLimitedApplicant,
+    settings: AppSettings,
+    background_tasks: BackgroundTasks,
 ) -> ApplicationResponse:
     edition = await get_current_edition(db)
     # Trava compartilhada na edição: se o ADM estiver encerrando as inscrições
@@ -319,6 +322,9 @@ async def create_application(
             detail="Você já possui uma inscrição registrada nesta edição.",
         ) from None
     await db.refresh(application)
+    schedule_applications_sync(
+        background_tasks, db, edition, settings, actor_id=current_user.id
+    )
 
     return serialize_application(
         application, courses_by_id, reveal_results=edition.results_published
@@ -469,6 +475,8 @@ async def publish_edition_results(
     payload: ResultsPublicationRequest,
     db: DbSession,
     admin: AdmUser,
+    settings: AppSettings,
+    background_tasks: BackgroundTasks,
 ) -> SelectionEditionPublic:
     """Publica (ou retira) nota e classificação para os candidatos da edição."""
     edition = await _get_edition_or_404(db, edition_id, lock=True)
@@ -501,6 +509,7 @@ async def publish_edition_results(
         )
         await db.commit()
         await db.refresh(edition)
+        schedule_applications_sync(background_tasks, db, edition, settings, actor_id=admin.id)
 
     return SelectionEditionPublic.model_validate(edition)
 
@@ -570,6 +579,8 @@ async def update_admin_application(
     payload: AdminApplicationUpdateRequest,
     db: DbSession,
     admin: AdmUser,
+    settings: AppSettings,
+    background_tasks: BackgroundTasks,
 ) -> AdminApplicationItemResponse:
     res = await db.execute(
         select(Application, User)
@@ -585,7 +596,7 @@ async def update_admin_application(
     application, user = row
     # Trava a edição (a mesma trava da classificação) e relê a inscrição, para que
     # uma alteração manual não seja sobrescrita por uma reexecução simultânea.
-    await _get_edition_or_404(db, application.edition_id, lock=True)
+    edition = await _get_edition_or_404(db, application.edition_id, lock=True)
     application = (
         await db.execute(
             select(Application)
@@ -677,6 +688,7 @@ async def update_admin_application(
     )
     await db.commit()
     await db.refresh(application)
+    schedule_applications_sync(background_tasks, db, edition, settings, actor_id=admin.id)
 
     docs_res = await db.execute(
         select(EnrollmentDocument).where(
@@ -696,6 +708,8 @@ async def execute_ranking(
     edition_id: UUID,
     db: DbSession,
     admin: AdmUser,
+    settings: AppSettings,
+    background_tasks: BackgroundTasks,
     payload: RankingRunRequest | None = None,
 ) -> RankingRunResponse:
     edition = await _get_edition_or_404(db, edition_id, lock=True)
@@ -732,6 +746,7 @@ async def execute_ranking(
         },
     )
     await db.commit()
+    schedule_applications_sync(background_tasks, db, edition, settings, actor_id=admin.id)
 
     return RankingRunResponse(
         convocados_minicurso=summary.convocados_minicurso,

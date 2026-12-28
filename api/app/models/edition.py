@@ -64,3 +64,10 @@ class Edition(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     hours_last_synced_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Espelho das inscrições em uma planilha restrita à coordenação.
+    applications_sheets_spreadsheet_id: Mapped[str | None] = mapped_column(
+        String(240), nullable=True
+    )
+    applications_last_synced_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

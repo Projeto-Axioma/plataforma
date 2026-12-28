@@ -77,10 +77,12 @@ async def client(
 
 @pytest.fixture(autouse=True)
 def _reset_sheets_runtime_state() -> None:
-    """Token em cache, travas e fila do espelhamento de horas também vivem no processo."""
+    """Token em cache, travas e fila dos espelhos no Sheets também vivem no processo."""
+    from app.services.applications_sheets import reset_applications_sheets_state
     from app.services.extension_hours_sheets import reset_sheets_runtime_state
 
     reset_sheets_runtime_state()
+    reset_applications_sheets_state()
 
 
 @pytest.fixture(autouse=True)

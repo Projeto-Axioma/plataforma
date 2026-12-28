@@ -15,6 +15,8 @@ CAMPOS_DE_PLANILHA = {
     "hours_sheets_spreadsheet_id",
     "hours_sheets_tab_name",
     "hours_last_synced_at",
+    "applications_sheets_spreadsheet_id",
+    "applications_last_synced_at",
 }
 PLANILHA_FICTICIA = "planilha-de-teste-nao-publica-123"
 
@@ -88,6 +90,8 @@ async def test_editions_publicas_nao_expoem_identificadores_de_planilha(
         edicao.hours_sheets_spreadsheet_id = PLANILHA_FICTICIA
         edicao.hours_sheets_tab_name = "Horas"
         edicao.hours_last_synced_at = datetime(2027, 3, 1, tzinfo=UTC)
+        edicao.applications_sheets_spreadsheet_id = PLANILHA_FICTICIA
+        edicao.applications_last_synced_at = datetime(2027, 3, 1, tzinfo=UTC)
         await session.commit()
 
     resposta = await client.get("/api/v1/editions")

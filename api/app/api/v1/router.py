@@ -13,6 +13,7 @@ from app.api.v1 import (
     mcp_read,
     operations,
     selection,
+    selection_sheets,
     sheets,
     team,
 )
@@ -23,6 +24,7 @@ api_router.include_router(auth.router)
 api_router.include_router(admin.router)
 api_router.include_router(editions.router)
 api_router.include_router(selection.router)
+api_router.include_router(selection_sheets.router)
 api_router.include_router(exams.router)
 api_router.include_router(enrollments.router)
 api_router.include_router(academic.router)

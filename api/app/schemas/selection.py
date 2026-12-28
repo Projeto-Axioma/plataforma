@@ -17,6 +17,7 @@ from app.models.selection import (
 from app.models.user import UserRole
 from app.schemas.admin import EditionPublic
 from app.schemas.common import StrictORMResponse, StrictSchema
+from app.schemas.operations import SPREADSHEET_ID_RE, SPREADSHEET_URL_RE
 
 REQUIRED_OPTION_KEYS = ("A", "B", "C", "D", "E")
 
@@ -359,6 +360,46 @@ class AdminApplicationUpdateRequest(StrictSchema):
     @classmethod
     def clean_admin_notes(cls, value: object) -> object:
         return _clean_optional_str(value)
+
+
+class ApplicationsSheetsLinkRequest(StrictSchema):
+    # Endereço ou código da planilha; `null` desfaz o vínculo.
+    spreadsheet_id: str | None = Field(max_length=240)
+
+    @field_validator("spreadsheet_id", mode="before")
+    @classmethod
+    def extract_spreadsheet_id(cls, value: object) -> object:
+        cleaned = _clean_optional_str(value)
+        if not isinstance(cleaned, str):
+            return cleaned
+        match = SPREADSHEET_URL_RE.search(cleaned)
+        return match.group(1) if match else cleaned
+
+    @field_validator("spreadsheet_id")
+    @classmethod
+    def validate_spreadsheet_id(cls, value: str | None) -> str | None:
+        if value is not None and SPREADSHEET_ID_RE.fullmatch(value) is None:
+            raise ValueError("Cole o endereço completo da planilha do Google.")
+        return value
+
+
+class ApplicationsSheetsResponse(StrictSchema):
+    """Vínculo da edição com a planilha de inscrições (só ADM)."""
+
+    edition_code: str
+    configured: bool
+    service_account_email: str | None
+    spreadsheet_url: str | None
+    tab_name: str
+    last_synced_at: datetime | None
+    # Preenchidos só na resposta de um envio.
+    applications_count: int | None = None
+    sharing_checked: bool | None = None
+
+    @field_validator("last_synced_at")
+    @classmethod
+    def synced_at_as_utc(cls, value: datetime | None) -> datetime | None:
+        return ensure_utc(value) if value is not None else None
 
 
 class RankingRunRequest(StrictSchema):
