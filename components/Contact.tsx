@@ -21,9 +21,7 @@ export default function Contact() {
                 Dúvidas sobre o projeto
               </h2>
               <p className="mt-4 text-[1.0625rem] leading-relaxed text-white">
-                Questões sobre o edital, participação de estudantes ou
-                funcionamento das aulas presenciais são respondidas pelo e-mail
-                da coordenação de extensão do IMPA Tech:
+                E-mail da coordenação de extensão do IMPA Tech:
               </p>
             </div>
 
