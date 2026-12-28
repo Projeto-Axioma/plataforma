@@ -146,7 +146,7 @@ _COLUMNS: tuple[tuple[str, Callable[[_Entry], str | int | bool | None]], ...] = 
     ("Edição anterior", lambda e: e.app.previous_edition_note),
     ("Escola", lambda e: e.app.school_name),
     ("Rede de ensino", lambda e: _SCHOOL_TYPE_LABELS[e.app.school_type]),
-    ("Série", lambda e: _GRADE_LABELS[e.app.grade_level]),
+    ("Série no início das aulas", lambda e: _GRADE_LABELS[e.app.grade_level]),
     ("Data de nascimento", lambda e: _day(e.app.birth_date)),
     ("Idade na inscrição", lambda e: _age_when_applied(e.app)),
     ("Município", lambda e: e.app.city),

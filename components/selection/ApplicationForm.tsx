@@ -513,7 +513,10 @@ export default function ApplicationForm({
                 ))}
               </select>
             </Field>
-            <Field id="grade-level" label="Série atual">
+            <Field
+              id="grade-level"
+              label="Série que estará cursando no início das aulas"
+            >
               <select
                 id="grade-level"
                 name="grade_level"

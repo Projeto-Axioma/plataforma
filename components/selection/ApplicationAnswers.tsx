@@ -17,7 +17,7 @@ export default function ApplicationAnswers({
   const answers: Array<[string, string | null]> = [
     ["Escola", application.school_name],
     ["Rede", SCHOOL_TYPE_LABELS[application.school_type]],
-    ["Série", GRADE_LEVEL_LABELS[application.grade_level]],
+    ["Série no início das aulas", GRADE_LEVEL_LABELS[application.grade_level]],
     [
       "Nascimento",
       application.birth_date.split("-").reverse().join("/"),
