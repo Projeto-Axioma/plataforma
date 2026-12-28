@@ -238,8 +238,9 @@ Tarefas que só uma pessoa com acesso aos painéis pode fazer estão no fim (H-0
 ### T-21 · E-mail transacional e verificação de e-mail
 - **Achados:** AUT-07, AUT-04, EXM-01, PRV-04.
 - **Depende de:** T-12 (mesmo arquivo) e de decisão humana: qual serviço de e-mail e qual remetente institucional.
-- **Escopo:** envio do link de recuperação de senha; verificação de e-mail no registro (a conta só se inscreve e só inicia a prova depois de confirmar); registro que responde sempre "se o e-mail for válido, enviamos uma mensagem"; confirmação do responsável por e-mail para menores.
-- **Arquivos:** `api/app/api/v1/auth.py`, `api/app/services/email.py` (novo), `api/app/core/config.py` (só as variáveis de e-mail), `api/app/models/user.py`, `api/alembic/versions/0012_email_verification.py` (novo), `api/tests/test_email_flows.py` (novo), `components/RegisterForm.tsx`, `components/ResetPasswordForm.tsx`, `render.yaml`.
+- **Escopo:** envio automático do link de senha que hoje um ADM manda pelo painel (o link sai de `issue_code`, em `api/app/services/password_reset.py`); verificação de e-mail no registro (a conta só se inscreve e só inicia a prova depois de confirmar); registro que responde sempre "se o e-mail for válido, enviamos uma mensagem"; confirmação do responsável por e-mail para menores.
+- **Arquivos:** `api/app/api/v1/auth.py`, `api/app/services/email.py` (novo), `api/app/core/config.py` (só as variáveis de e-mail), `api/app/models/user.py`, `api/alembic/versions/0012_email_verification.py` (novo), `api/tests/test_email_flows.py` (novo), `components/RegisterForm.tsx`, `components/PasswordResetRequestForm.tsx`, `render.yaml`.
+- **Cuidado:** o plano grátis do Render [bloqueia as portas de SMTP](https://render.com/docs/outbound-connections) (25, 465 e 587). O serviço escolhido precisa aceitar envio por API HTTP.
 - **Por que modelo mais forte:** fluxo de conta de menores, com dependência externa e impacto direto na inscrição.
 
 ### T-22 · Tela da prova: cronômetro

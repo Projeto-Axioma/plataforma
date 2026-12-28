@@ -211,7 +211,7 @@ Confira também nesta aba: `APP_ENV=production`, `DEV_AUTH_BYPASS=false`, `COOKI
 ### 5.6 Senhas de candidatos e alunos
 
 - As senhas estão guardadas com Argon2: um vazamento do banco não as revela de imediato, mas senhas fracas podem ser quebradas.
-- Se a tabela `users` pode ter sido lida, invalide as sessões (já feito pelo kill switch) e peça a troca de senha. **Atenção:** a recuperação de senha por e-mail ainda não funciona fora do modo de desenvolvimento (achado AUT-07). Até isso ser resolvido, a troca precisa ser conduzida pela equipe, caso a caso.
+- Se a tabela `users` pode ter sido lida, invalide as sessões (já feito pelo kill switch) e peça a troca de senha. Cada pessoa pede o link em `/recuperar-senha`, e um ADM o gera e manda para o e-mail da conta, pelo painel, em "Senhas esquecidas". Os links saem um a um: antes de avisar muita gente, combine quem vai atender os pedidos.
 
 ## 6. Investigar
 

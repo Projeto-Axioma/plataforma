@@ -131,11 +131,12 @@ Além dos testes, a API (uvicorn com SQLite migrado pelo Alembic) e o site (`nex
 - **Cenário:** igual ao de AUT-01, mas sem troca de senha: quem copiou o cookie continua com acesso até ele expirar (60 minutos).
 - **Correção:** incrementar `session_version` no logout, ou oferecer "sair de todos os aparelhos" como ação separada.
 
-#### AUT-07 · Recuperação de senha não entrega o token fora do modo de desenvolvimento
-- **Severidade:** baixa · **Esforço:** G · **Verificação:** [C] · **Status:** pendente (T-21).
-- **Onde:** `api/app/api/v1/auth.py:307` a `:370`. O token é gerado e gravado, mas só é devolvido quando `dev_bypass_enabled` (`:361`). Não há envio de e-mail.
-- **Cenário:** não é exploração. O candidato que esquece a senha fica sem recuperar a conta, e a equipe acaba tentada a redefinir senhas à mão, por canais sem controle.
-- **Correção:** integrar um serviço de e-mail transacional. Serve também à verificação de e-mail (EXM-01, AUT-04).
+#### AUT-07 · Recuperação de senha não entregava o token fora do modo de desenvolvimento
+- **Severidade:** baixa · **Esforço:** G · **Verificação:** [C] · **Status:** corrigido em parte.
+- **Onde:** `api/app/services/password_reset.py`, `api/app/api/v1/password_resets.py`, `components/painel/PasswordResetsPanel.tsx`.
+- **Cenário:** não era exploração. O candidato que esquecia a senha ficava sem recuperar a conta, e a equipe acabava tentada a redefinir senhas à mão, por canais sem controle.
+- **Correção feita:** o pedido do candidato espera no painel, em "Senhas esquecidas". Um ADM gera o link, que vale 2 dias e uma única troca, e o manda para o e-mail da conta. Só o e-mail prova de quem é a conta: quem tiver o link troca a senha. Cada link gerado entra na auditoria com o ADM que o gerou (`auth.password_reset_link_issued`), e o código fica no fragmento do endereço, fora dos registros de acesso.
+- **Falta:** mandar o link sem passar por um ADM, com um serviço de e-mail transacional (T-21). Serve também à verificação de e-mail (EXM-01, AUT-04).
 
 #### AUT-08 · Promoção a ADM sem segundo fator e sem conta protegida quando `OWNER_EMAILS` está vazio
 - **Severidade:** baixa · **Esforço:** M · **Verificação:** [C] (o valor em produção é [H]) · **Status:** pendente (T-13).
@@ -566,7 +567,7 @@ Para não reauditar:
 - **Senhas**: Argon2 (`argon2-cffi`) com os parâmetros padrão da biblioteca.
 - **Cookie de sessão**: `HttpOnly`, `Secure` fora de development, `SameSite=Lax` pelo `render.yaml`.
 - **OAuth do Google**: `email_verified` e sufixo do domínio conferidos; e-mails institucionais barrados no login por senha.
-- **Token de recuperação de senha**: aleatório, guardado só como hash, uso único, validade de 30 minutos.
+- **Token de recuperação de senha**: aleatório, guardado só como hash, uso único, validade de 2 dias. Gerar outro link ou trocar a senha cancela os anteriores; um pedido feito por terceiros, não.
 - **Chaves de API**: hash SHA-256 de 256 bits aleatórios (adequado para segredo de alta entropia; não precisa de sal nem de hash lento); lista fechada de rotas; SUPERVISOR só lê; a chave de um usuário desativado ou rebaixado para ALUNO para de funcionar.
 - **Prova**: o gabarito não vai ao navegador; prazo e correção no servidor; uma tentativa por inscrição.
 - **Envio de documentos**: tipo detectado pelo conteúdo; nenhum arquivo em disco; download só para o dono e para revisores, como anexo e com `nosniff`.
