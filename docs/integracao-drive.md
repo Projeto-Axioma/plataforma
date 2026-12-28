@@ -1,6 +1,6 @@
 # Integração com o Google Drive
 
-O Drive do projeto segue a estrutura de [orientacoes-drive-nicholas.md](orientacoes-drive-nicholas.md). Este guia cobre especificamente a sincronização das **fotos públicas do site** a partir das pastas `Fotos_Site` via `npm run sync:fotos`. Além disso, a API da plataforma também já implementa o envio de documentos de matrícula, a sincronização de notas com o Google Sheets (documentada em `docs/deploy-nuvem.md`) a [planilha das inscrições](#planilha-das-inscrições) e a importação dos perfis da equipe via Google Forms/Drive (`docs/perfis-equipe.md`). A conta de serviço usada aqui para as fotos públicas recebe acesso **somente leitura** apenas às pastas `Fotos_Site`, mantendo isolamento total de `01_Administrativo`.
+O Drive do projeto segue a estrutura de [orientacoes-drive-nicholas.md](orientacoes-drive-nicholas.md). Este guia cobre especificamente a sincronização das **fotos públicas do site** a partir das pastas `Fotos_Site` via `npm run sync:fotos`. Além disso, a API da plataforma também já implementa o envio dos [documentos de matrícula](#documentos-de-matrícula), a sincronização de notas com o Google Sheets (documentada em `docs/deploy-nuvem.md`), a [planilha das inscrições](#planilha-das-inscrições) e a importação dos perfis da equipe via Google Forms/Drive (`docs/perfis-equipe.md`). A conta de serviço usada aqui para as fotos públicas recebe acesso **somente leitura** apenas às pastas `Fotos_Site`, mantendo isolamento total de `01_Administrativo`.
 
 ## Fotos do site
 
@@ -107,3 +107,23 @@ Para vincular, em **Painel > Seleção**, um ADM copia o e-mail da conta que apa
 A conferência do compartilhamento usa a API do Google Drive. Se ela estiver desligada no projeto do Google Cloud, o envio acontece e a tela pede para conferir à mão.
 
 Ao apagar dados a pedido do titular ou no fim do prazo de guarda, a linha some da aba no envio seguinte, mas continua no histórico de versões. Apague também a planilha e, se ela ainda for necessária, vincule uma nova.
+
+## Documentos de matrícula
+
+Os arquivos que os convocados enviam (identidade, comprovante escolar e termo) entram no banco de dados do site e seguem para uma pasta do Drive (`api/app/services/enrollment_files.py`). A cópia do banco só é apagada quando o Google confirma o recebimento. Sem pasta vinculada, ou com o Google fora do ar, o arquivo espera no banco. A conferência e o download continuam em **Painel > Matrículas** nos dois casos.
+
+A pasta precisa ficar em um **drive compartilhado**. Contas de serviço não têm espaço próprio, e por isso o Google não as deixa criar arquivos em um Meu Drive.
+
+São documentos de menores:
+
+- os membros do drive compartilhado são a coordenação e a conta de serviço da API (`GOOGLE_SERVICE_ACCOUNT_JSON_B64`), que entra como **Colaborador**. Ela não é do domínio do IMPA Tech, então o drive precisa aceitar membros de fora;
+- o acesso geral da pasta fica em **Restrito**. A API confere isso a cada envio e recusa a pasta aberta ao domínio ou a qualquer pessoa com o link;
+- só ADM vê, vincula e envia. O vínculo e os envios ficam na auditoria, sem dados dos alunos.
+
+Para vincular, em **Painel > Matrículas**, um ADM copia o e-mail da conta que aparece em "Documentos de matrícula no Drive", adiciona essa conta ao drive compartilhado, cola o endereço da pasta e clica em "Vincular pasta". A Google Drive API precisa estar ativada no projeto do Google Cloud.
+
+Faça isso **antes da convocação**. O banco gratuito tem 0,5 GB para o site inteiro, e cada aluno pode enviar até 15 MB. Se os arquivos à espera passam de 300 MB, o site recusa novos documentos em vez de deixar o banco encher.
+
+Cada arquivo leva o nome do aluno e o tipo do documento, como `Ana Lima - Documento de identidade.pdf`. Quando um documento é reenviado, a versão nova entra no mesmo arquivo do Drive, que guarda a anterior no histórico.
+
+Ao apagar dados a pedido do titular ou no fim do prazo de guarda, apague também os arquivos no drive compartilhado e na lixeira dele.

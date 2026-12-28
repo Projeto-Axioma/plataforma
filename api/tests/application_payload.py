@@ -1,6 +1,12 @@
-"""Inscrição pronta para os testes que precisam de um candidato."""
+"""Inscrição pronta para os testes que precisam de um candidato, e os arquivos dele."""
+
+from uuid import UUID
 
 from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.selection import EnrollmentDocumentFile
 
 PASSWORD = "senha-candidato-123"
 
@@ -42,3 +48,11 @@ async def register_and_apply(
     )
     assert resp.status_code == 201, resp.text
     return resp.json()
+
+
+async def waiting_files(db: AsyncSession) -> dict[UUID, bytes]:
+    """Arquivos de matrícula guardados no banco, por documento."""
+    rows = await db.execute(
+        select(EnrollmentDocumentFile.document_id, EnrollmentDocumentFile.data)
+    )
+    return {document_id: data for document_id, data in rows}

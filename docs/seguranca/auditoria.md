@@ -314,10 +314,11 @@ O desenho completo está em [chaves-mcp.md](chaves-mcp.md).
 - **Falta:** validar a estrutura do arquivo (regravar imagens com Pillow, recusar PDF com `/JavaScript`, `/OpenAction` ou `/Launch`). Tarefa T-04.
 
 #### UPL-03 · Documentos de identidade de menores em disco local efêmero, sem criptografia e sem exclusão
-- **Severidade:** média · **Esforço:** M a G · **Verificação:** [C] (o ambiente real é [H]) · **Status:** pendente (T-05 e H-02).
-- **Onde:** `api/app/core/config.py:58` (`upload_dir = "./storage"`), `render.yaml` (sem disco e sem `UPLOAD_DIR`).
+- **Severidade:** média · **Esforço:** M a G · **Verificação:** [C] (o ambiente real é [H]) · **Status:** corrigido em parte (28 de dezembro de 2026).
+- **Onde (antes):** `api/app/core/config.py:58` (`upload_dir = "./storage"`), `render.yaml` (sem disco e sem `UPLOAD_DIR`).
 - **Cenário:** cada deploy, reinício ou suspensão por inatividade apaga os arquivos; as linhas no banco continuam "aprovado" e o download passa a dar 404. Enquanto existem, os arquivos ficam em claro e nada os apaga ao fim da edição.
-- **Correção:** armazenamento de objetos privado com criptografia e URL assinada curta, ou coluna binária no PostgreSQL como já se faz com as fotos da equipe; política de retenção e exclusão.
+- **Correção feita:** os arquivos saem do disco. Entram no banco e seguem para uma pasta de drive compartilhado restrita à coordenação ([integração com o Drive](../integracao-drive.md#documentos-de-matrícula)).
+- **Falta:** criar e vincular o drive compartilhado (H-02) e a rotina de exclusão no fim do prazo de guarda (T-05).
 
 ### Injeção
 
@@ -568,7 +569,7 @@ Para não reauditar:
 - **Token de recuperação de senha**: aleatório, guardado só como hash, uso único, validade de 30 minutos.
 - **Chaves de API**: hash SHA-256 de 256 bits aleatórios (adequado para segredo de alta entropia; não precisa de sal nem de hash lento); lista fechada de rotas; SUPERVISOR só lê; a chave de um usuário desativado ou rebaixado para ALUNO para de funcionar.
 - **Prova**: o gabarito não vai ao navegador; prazo e correção no servidor; uma tentativa por inscrição.
-- **Envio de documentos**: tipo detectado pelo conteúdo; nome em disco aleatório; proteção contra path traversal; download só para o dono e para revisores, como anexo e com `nosniff`.
+- **Envio de documentos**: tipo detectado pelo conteúdo; nenhum arquivo em disco; download só para o dono e para revisores, como anexo e com `nosniff`.
 - **Fotos da equipe**: só ADM envia; regravadas como JPEG sem EXIF; limite de 16 megapixels; guardadas no banco.
 - **Integrações Google**: hosts fixos, tempos limite, sem seguir redirecionamentos, credencial nunca em resposta ou log.
 - **Site**: nenhum `dangerouslySetInnerHTML`, `eval` ou `localStorage`; todos os `target="_blank"` com `rel="noopener noreferrer"`; sem redirecionamento aberto; nenhum segredo em `NEXT_PUBLIC_*`.

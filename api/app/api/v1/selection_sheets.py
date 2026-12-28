@@ -31,7 +31,7 @@ def _response(
         edition_code=edition.code,
         configured=sa_info is not None,
         service_account_email=str(sa_info["client_email"]) if sa_info else None,
-        spreadsheet_url=(
+        url=(
             f"https://docs.google.com/spreadsheets/d/{spreadsheet_id}/edit"
             if spreadsheet_id
             else None

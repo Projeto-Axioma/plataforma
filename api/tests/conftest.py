@@ -1,5 +1,4 @@
 from collections.abc import AsyncGenerator
-from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -42,7 +41,7 @@ async def db_session(
 
 
 @pytest.fixture
-def test_settings(tmp_path: Path) -> Settings:
+def test_settings() -> Settings:
     return Settings(
         app_env="development",
         database_url="sqlite+aiosqlite:///:memory:",
@@ -50,7 +49,6 @@ def test_settings(tmp_path: Path) -> Settings:
         dev_auth_bypass=True,
         allowed_origins="http://localhost:5000",
         frontend_url="http://localhost:5000",
-        upload_dir=str(tmp_path / "uploads"),
     )
 
 
@@ -77,12 +75,16 @@ async def client(
 
 @pytest.fixture(autouse=True)
 def _reset_sheets_runtime_state() -> None:
-    """Token em cache, travas e fila dos espelhos no Sheets também vivem no processo."""
+    """Token em cache, travas e filas dos envios ao Google também vivem no processo."""
     from app.services.applications_sheets import reset_applications_sheets_state
+    from app.services.enrollment_files import reset_enrollment_files_state
     from app.services.extension_hours_sheets import reset_sheets_runtime_state
+    from app.services.google_drive import reset_google_drive_state
 
     reset_sheets_runtime_state()
     reset_applications_sheets_state()
+    reset_enrollment_files_state()
+    reset_google_drive_state()
 
 
 @pytest.fixture(autouse=True)

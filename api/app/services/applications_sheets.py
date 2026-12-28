@@ -10,7 +10,6 @@ aba da mesma planilha.
 
 import asyncio
 import logging
-import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -36,29 +35,16 @@ from app.models.selection import (
 )
 from app.models.user import User
 from app.schemas.operations import SPREADSHEET_ID_RE
+from app.services import google_drive
 from app.services.audit import record_audit
-from app.services.extension_hours_sheets import (
-    _TOKEN_TTL_SECONDS,
-    _CachedToken,
-    _credential_key,
-    _GoogleTokenRejected,
-    _http_session,
-    _raise_for_google_status,
-    col_letter,
-)
+from app.services.extension_hours_sheets import _raise_for_google_status, col_letter
 from app.services.selection_helpers import get_courses_map
-from app.services.sheets_sync import _sheet_range, get_sheets_access_token
+from app.services.sheets_sync import _sheet_range
 
 logger = logging.getLogger(__name__)
 
 APPLICATIONS_TAB_NAME = "Inscrições"
 _NEW_TAB_ROWS = 1000
-
-# Escrever na planilha é da API do Sheets; ver com quem ela está compartilhada, da do Drive.
-_SCOPES = (
-    "https://www.googleapis.com/auth/spreadsheets",
-    "https://www.googleapis.com/auth/drive.metadata.readonly",
-)
 
 # Brasília, sem horário de verão desde 2019.
 _BRASILIA = timezone(timedelta(hours=-3))
@@ -177,60 +163,16 @@ def build_applications_table(
 # --- Google -------------------------------------------------------------------------
 
 # Estado só deste processo (a API roda com um único worker), como no espelho de horas.
-_token_cache: dict[str, _CachedToken] = {}
 _locks: dict[UUID, asyncio.Lock] = {}
 _sync_running: set[UUID] = set()
 _sync_pending: dict[UUID, UUID | None] = {}
 
 
 def reset_applications_sheets_state() -> None:
-    """Esquece token, travas e fila (usado nos testes)."""
-    _token_cache.clear()
+    """Esquece travas e fila (usado nos testes)."""
     _locks.clear()
     _sync_running.clear()
     _sync_pending.clear()
-
-
-async def _access_token(settings: Settings) -> tuple[str, str]:
-    key = _credential_key(settings)
-    cached = _token_cache.get(key)
-    if cached is not None and cached.expires_at > time.monotonic():
-        return cached.token, cached.service_account_email
-    token, sa_email = await get_sheets_access_token(settings, _SCOPES)
-    _token_cache.clear()
-    _token_cache[key] = _CachedToken(token, sa_email, time.monotonic() + _TOKEN_TTL_SECONDS)
-    return token, sa_email
-
-
-async def _is_restricted(
-    http: httpx.AsyncClient, spreadsheet_id: str, headers: dict[str, str]
-) -> bool | None:
-    """A planilha só está aberta a pessoas e grupos escolhidos?
-
-    `None` quando não deu para conferir (por exemplo, API do Drive desligada no projeto do
-    Google): o envio segue e a tela pede que a coordenação confira à mão.
-    """
-    try:
-        resp = await http.get(
-            f"https://www.googleapis.com/drive/v3/files/{spreadsheet_id}/permissions",
-            params={
-                "fields": "nextPageToken,permissions(type)",
-                "pageSize": "100",
-                "supportsAllDrives": "true",
-            },
-            headers=headers,
-        )
-    except httpx.HTTPError:
-        return None
-    if resp.status_code == 401:
-        raise _GoogleTokenRejected
-    if resp.status_code != 200:
-        return None
-    body = resp.json()
-    kinds = {permission.get("type") for permission in body.get("permissions", [])}
-    if kinds & {"anyone", "domain"}:
-        return False
-    return None if body.get("nextPageToken") else True
 
 
 async def _prepare_tab(
@@ -327,7 +269,6 @@ async def push_applications_to_google_sheets(
     settings: Settings,
     *,
     timeout: float = 15.0,
-    client: httpx.AsyncClient | None = None,
 ) -> ApplicationsPushResult:
     """Reescreve a aba de inscrições da planilha vinculada à edição.
 
@@ -341,30 +282,11 @@ async def push_applications_to_google_sheets(
         raise _bad_request("O identificador da planilha é inválido. Vincule a planilha de novo.")
     await _ensure_exclusive(db, spreadsheet_id)
 
-    async def push_once() -> ApplicationsPushResult:
-        return await _push_locked(
-            db, edition, settings, spreadsheet_id, timeout=timeout, client=client
-        )
+    async def push() -> ApplicationsPushResult:
+        return await _push_locked(db, edition, settings, spreadsheet_id, timeout=timeout)
 
     async with _locks.setdefault(edition.id, asyncio.Lock()):
-        try:
-            try:
-                return await push_once()
-            except _GoogleTokenRejected:
-                # Token vencido ou revogado: descarta e tenta uma vez com um novo.
-                _token_cache.clear()
-            return await push_once()
-        except _GoogleTokenRejected as exc:
-            _token_cache.clear()
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Erro ao comunicar com Google Sheets (401).",
-            ) from exc
-        except httpx.HTTPError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Falha de rede ao enviar as inscrições ao Google Sheets.",
-            ) from exc
+        return await google_drive.call_google(push, service="Google Sheets")
 
 
 async def _push_locked(
@@ -374,13 +296,12 @@ async def _push_locked(
     spreadsheet_id: str,
     *,
     timeout: float,
-    client: httpx.AsyncClient | None,
 ) -> ApplicationsPushResult:
-    token, sa_email = await _access_token(settings)
+    token, sa_email = await google_drive.access_token(settings)
     headers = {"Authorization": f"Bearer {token}"}
 
-    async with _http_session(client, timeout) as http:
-        restricted = await _is_restricted(http, spreadsheet_id, headers)
+    async with google_drive.http_client(timeout) as http:
+        restricted = await google_drive.is_restricted(http, spreadsheet_id, headers)
         if restricted is False:
             raise _bad_request(
                 "Esta planilha está aberta a todo o domínio ou a qualquer pessoa com o "
@@ -448,7 +369,6 @@ async def run_applications_sync_in_background(
     settings: Settings,
     *,
     actor_id: UUID | None,
-    client: httpx.AsyncClient | None = None,
 ) -> None:
     """Espelha as inscrições depois que a resposta já saiu. Nunca levanta erro.
 
@@ -469,7 +389,7 @@ async def run_applications_sync_in_background(
                     edition = await session.get(Edition, edition_id)
                     if edition is not None and _mirror_is_configured(edition, settings):
                         result = await push_applications_to_google_sheets(
-                            session, edition, settings, timeout=8.0, client=client
+                            session, edition, settings, timeout=8.0
                         )
                         await record_audit(
                             session,

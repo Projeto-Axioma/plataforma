@@ -11,14 +11,15 @@ from app.db.session import get_db
 from app.main import create_app
 from app.models.edition import Edition
 
-CAMPOS_DE_PLANILHA = {
+CAMPOS_DO_DRIVE = {
     "hours_sheets_spreadsheet_id",
     "hours_sheets_tab_name",
     "hours_last_synced_at",
     "applications_sheets_spreadsheet_id",
     "applications_last_synced_at",
+    "documents_drive_folder_id",
 }
-PLANILHA_FICTICIA = "planilha-de-teste-nao-publica-123"
+ID_FICTICIO = "id-de-teste-nao-publico-123"
 
 
 async def test_health_nao_informa_o_ambiente(client: AsyncClient) -> None:
@@ -81,22 +82,23 @@ async def test_validacao_com_nan_ou_infinity_devolve_422_limpo(
         assert (await api.post("/teste-validacao", json={"valor": 3.5})).json() == {"valor": 3.5}
 
 
-async def test_editions_publicas_nao_expoem_identificadores_de_planilha(
+async def test_editions_publicas_nao_expoem_identificadores_do_drive(
     client: AsyncClient,
     db_session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     async with db_session_factory() as session:
         edicao = (await session.execute(select(Edition))).scalars().one()
-        edicao.hours_sheets_spreadsheet_id = PLANILHA_FICTICIA
+        edicao.hours_sheets_spreadsheet_id = ID_FICTICIO
         edicao.hours_sheets_tab_name = "Horas"
         edicao.hours_last_synced_at = datetime(2027, 3, 1, tzinfo=UTC)
-        edicao.applications_sheets_spreadsheet_id = PLANILHA_FICTICIA
+        edicao.applications_sheets_spreadsheet_id = ID_FICTICIO
         edicao.applications_last_synced_at = datetime(2027, 3, 1, tzinfo=UTC)
+        edicao.documents_drive_folder_id = ID_FICTICIO
         await session.commit()
 
     resposta = await client.get("/api/v1/editions")
     assert resposta.status_code == 200
     itens = resposta.json()
     assert len(itens) == 1
-    assert CAMPOS_DE_PLANILHA.isdisjoint(itens[0].keys())
-    assert PLANILHA_FICTICIA not in resposta.text
+    assert CAMPOS_DO_DRIVE.isdisjoint(itens[0].keys())
+    assert ID_FICTICIO not in resposta.text

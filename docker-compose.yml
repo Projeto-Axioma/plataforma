@@ -72,10 +72,8 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-axioma}:${POSTGRES_PASSWORD:-axioma_dev_password}@db:5432/${POSTGRES_DB:-axioma_dev}
       ALLOWED_ORIGINS: http://localhost:5000,http://127.0.0.1:5000
       FRONTEND_URL: http://localhost:5000
-      UPLOAD_DIR: /app/storage
     volumes:
       - ./api:/app
-      - axioma_uploads:/app/storage
     depends_on:
       db:
         condition: service_healthy
@@ -90,4 +88,3 @@ volumes:
   axioma_pgdata:
   axioma_web_node_modules:
   axioma_web_next:
-  axioma_uploads:

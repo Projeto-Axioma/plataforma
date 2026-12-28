@@ -1,11 +1,9 @@
 """Espelho das inscrições em uma planilha restrita do Drive."""
 
 import asyncio
-import base64
 import json
 import re
 import sqlite3
-from collections.abc import AsyncGenerator
 from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.parse import unquote
@@ -34,11 +32,11 @@ from app.models.selection import (
 from app.models.user import User, UserRole
 from app.services import applications_sheets as svc
 from tests.application_payload import register_and_apply
+from tests.fake_google import SA_EMAIL, install_fake_google
 from tests.test_migracao_0011 import _alembic, _columns
 
 SHEET_ID = "planilha-de-inscricoes-2027-1-teste"
 SHEET_URL = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/edit#gid=0"
-SA_EMAIL = "conta-do-site@axioma-test.iam.gserviceaccount.com"
 ROUTE = "/api/v1/admin/selection/sheets"
 HEADERS = [header for header, _ in svc._COLUMNS]
 
@@ -55,6 +53,7 @@ class FakeGoogle:
         self.grids: dict[str, dict[str, int]] = {"Página1": {"rowCount": 1000, "columnCount": 26}}
         self.cells: dict[str, dict[tuple[int, int], object]] = {"Página1": {}}
         self.calls: list[tuple[str, str]] = []
+        self.tokens: list[str] = []
         self.failure: int | None = None
         self.drive_status = 200
 
@@ -119,23 +118,10 @@ class FakeGoogle:
 
 
 @pytest.fixture
-async def google(
-    test_settings: Settings, monkeypatch: pytest.MonkeyPatch
-) -> AsyncGenerator[FakeGoogle]:
+def google(test_settings: Settings, monkeypatch: pytest.MonkeyPatch) -> FakeGoogle:
     fake = FakeGoogle()
-    mock_http = httpx.AsyncClient(transport=httpx.MockTransport(fake))
-    original = svc._http_session
-
-    async def fake_token(_settings: Settings, _scopes: object) -> tuple[str, str]:
-        return "token", SA_EMAIL
-
-    test_settings.google_service_account_json_b64 = base64.b64encode(
-        json.dumps({"client_email": SA_EMAIL, "private_key": "FAKE"}).encode()
-    ).decode()
-    monkeypatch.setattr(svc, "get_sheets_access_token", fake_token)
-    monkeypatch.setattr(svc, "_http_session", lambda _c, timeout: original(mock_http, timeout))
-    yield fake
-    await mock_http.aclose()
+    fake.tokens = install_fake_google(monkeypatch, test_settings, fake)
+    return fake
 
 
 async def _login(client: AsyncClient, role: UserRole) -> None:
@@ -256,14 +242,14 @@ async def test_linking_writes_everyone_and_unlinking_stops(
 ) -> None:
     await _login(client, UserRole.ADM)
     empty = (await client.get(ROUTE)).json()
-    assert (empty["spreadsheet_url"], empty["last_synced_at"]) == (None, None)
+    assert (empty["url"], empty["last_synced_at"]) == (None, None)
     assert empty["service_account_email"] == SA_EMAIL
     # Sem vínculo, a inscrição não fala com o Google.
     await register_and_apply(client, "primeira@exemplo.org", achievements="Ouro na OBMEP")
     assert google.calls == []
 
     linked = await _link(client)
-    assert linked["spreadsheet_url"] == f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/edit"
+    assert linked["url"] == f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/edit"
     assert linked["sharing_checked"] is True
     assert linked["applications_count"] == len(google.table) >= 1
     row = next(r for r in google.table if r["E-mail"] == "primeira@exemplo.org")
@@ -274,7 +260,7 @@ async def test_linking_writes_everyone_and_unlinking_stops(
     assert "exemplo.org" not in json.dumps([row.metadata_json for row in audit])
 
     unlinked = await client.patch(ROUTE, json={"spreadsheet_id": None})
-    assert unlinked.json()["spreadsheet_url"] is None
+    assert unlinked.json()["url"] is None
     google.calls.clear()
     await register_and_apply(client, "depois@exemplo.org")
     assert google.calls == []
@@ -292,7 +278,7 @@ async def test_open_spreadsheet_is_refused_and_not_linked(
     assert resp.status_code == 400
     assert "Restrito" in resp.json()["detail"]
     assert {method for method, _ in google.calls} == {"GET"}
-    assert (await client.get(ROUTE)).json()["spreadsheet_url"] is None
+    assert (await client.get(ROUTE)).json()["url"] is None
 
 
 async def test_unverifiable_sharing_is_reported(client: AsyncClient, google: FakeGoogle) -> None:
@@ -308,7 +294,7 @@ async def test_failed_first_push_does_not_link(client: AsyncClient, google: Fake
     resp = await client.patch(ROUTE, json={"spreadsheet_id": SHEET_URL})
     assert resp.status_code == 403
     assert SA_EMAIL in resp.json()["detail"]
-    assert (await client.get(ROUTE)).json()["spreadsheet_url"] is None
+    assert (await client.get(ROUTE)).json()["url"] is None
 
 
 @pytest.mark.parametrize("owner", ["hours", "grades"])
@@ -395,7 +381,6 @@ async def test_confirmed_enrollment_updates_the_sheet(
             EnrollmentDocument(
                 application_id=application.id,
                 doc_type=doc_type,
-                storage_key=f"{doc_type}.pdf",
                 original_filename="documento.pdf",
                 content_type="application/pdf",
                 size_bytes=1,
@@ -478,21 +463,12 @@ async def test_burst_of_applications_becomes_few_pushes(
     assert sum(method == "PUT" for method, _ in google.calls) == 1
 
 
-async def test_expired_token_is_renewed_once(
-    client: AsyncClient, google: FakeGoogle, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    issued: list[str] = []
-
-    async def fake_token(_settings: Settings, _scopes: object) -> tuple[str, str]:
-        issued.append(f"token-{len(issued) + 1}")
-        return issued[-1], SA_EMAIL
-
-    monkeypatch.setattr(svc, "get_sheets_access_token", fake_token)
+async def test_expired_token_is_renewed_once(client: AsyncClient, google: FakeGoogle) -> None:
     await _link(client)
-    assert issued == ["token-1"]
+    assert google.tokens == ["token-1"]
     google.failure = 401
     assert (await client.post(f"{ROUTE}/push")).status_code == 502
-    assert issued == ["token-1", "token-2"]
+    assert google.tokens == ["token-1", "token-2"]
     google.failure = None
     assert (await client.post(f"{ROUTE}/push")).status_code == 200
 

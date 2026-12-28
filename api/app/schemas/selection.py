@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
@@ -20,6 +21,11 @@ from app.schemas.common import StrictORMResponse, StrictSchema
 from app.schemas.operations import SPREADSHEET_ID_RE, SPREADSHEET_URL_RE
 
 REQUIRED_OPTION_KEYS = ("A", "B", "C", "D", "E")
+
+# O código entra no caminho das chamadas ao Google. O de um drive compartilhado tem 19
+# caracteres; o de uma pasta, 33.
+_DRIVE_FOLDER_URL_RE = re.compile(r"/folders/([A-Za-z0-9_-]+)")
+_DRIVE_FOLDER_ID_RE = re.compile(r"[A-Za-z0-9_-]{15,100}")
 
 # Regulamento do Projeto Axioma: idade mínima na data da inscrição (seção 1).
 MIN_APPLICANT_AGE = 12
@@ -383,23 +389,53 @@ class ApplicationsSheetsLinkRequest(StrictSchema):
         return value
 
 
-class ApplicationsSheetsResponse(StrictSchema):
-    """Vínculo da edição com a planilha de inscrições (só ADM)."""
+class DriveLinkResponse(StrictSchema):
+    """Vínculo da edição com um arquivo ou uma pasta do Drive (só ADM)."""
 
     edition_code: str
     configured: bool
     service_account_email: str | None
-    spreadsheet_url: str | None
+    url: str | None
+    # Preenchido quando o acesso foi conferido agora: `False` se o Google não deixou ver.
+    sharing_checked: bool | None = None
+
+
+class ApplicationsSheetsResponse(DriveLinkResponse):
     tab_name: str
     last_synced_at: datetime | None
-    # Preenchidos só na resposta de um envio.
+    # Preenchido só na resposta de um envio.
     applications_count: int | None = None
-    sharing_checked: bool | None = None
 
     @field_validator("last_synced_at")
     @classmethod
     def synced_at_as_utc(cls, value: datetime | None) -> datetime | None:
         return ensure_utc(value) if value is not None else None
+
+
+class DocumentsDriveLinkRequest(StrictSchema):
+    # Endereço ou código da pasta; `null` desfaz o vínculo.
+    folder_id: str | None = Field(max_length=240)
+
+    @field_validator("folder_id", mode="before")
+    @classmethod
+    def extract_folder_id(cls, value: object) -> object:
+        cleaned = _clean_optional_str(value)
+        if not isinstance(cleaned, str):
+            return cleaned
+        match = _DRIVE_FOLDER_URL_RE.search(cleaned)
+        return match.group(1) if match else cleaned
+
+    @field_validator("folder_id")
+    @classmethod
+    def validate_folder_id(cls, value: str | None) -> str | None:
+        if value is not None and _DRIVE_FOLDER_ID_RE.fullmatch(value) is None:
+            raise ValueError("Cole o endereço completo da pasta do Google Drive.")
+        return value
+
+
+class DocumentsDriveResponse(DriveLinkResponse):
+    # Arquivos que ainda esperam no banco de dados.
+    waiting_count: int
 
 
 class RankingRunRequest(StrictSchema):

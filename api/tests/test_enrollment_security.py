@@ -8,14 +8,13 @@ import base64
 import io
 import json
 import zlib
-from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,10 +22,10 @@ import app.services.storage as storage_module
 from app.api.v1 import enrollments as enrollments_module
 from app.core.config import Settings
 from app.models.audit import AuditLog
-from app.models.selection import Application, ApplicationStatus
+from app.models.selection import Application, ApplicationStatus, EnrollmentDocumentFile
 from app.models.user import UserRole
 from app.services.storage import find_unsafe_pdf_feature
-from tests.application_payload import HOME_AND_SATURDAYS
+from tests.application_payload import HOME_AND_SATURDAYS, waiting_files
 from tests.sql_locks import capture_selects, locked_selects
 
 PASSWORD = "senha-candidato-123"
@@ -186,10 +185,6 @@ def _queue_item(listing: dict, name: str) -> dict:
     return next(i for i in listing["items"] if i["application"]["user_name"] == name)
 
 
-def _stored_files(settings: Settings) -> list[Path]:
-    return sorted((Path(settings.upload_dir) / "enrollments").glob("*"))
-
-
 async def _audit_rows(db_session: AsyncSession, action: str) -> list[AuditLog]:
     result = await db_session.execute(
         select(AuditLog).where(AuditLog.action == action).order_by(AuditLog.created_at.asc())
@@ -203,7 +198,7 @@ async def _audit_rows(db_session: AsyncSession, action: str) -> list[AuditLog]:
 
 
 async def test_images_are_reencoded_without_metadata(
-    client: AsyncClient, test_settings: Settings
+    client: AsyncClient, db_session: AsyncSession
 ) -> None:
     await _convocar(client, "imagens@exemplo.org", "Candidata Imagens")
     await _login(client, "imagens@exemplo.org")
@@ -254,7 +249,7 @@ async def test_images_are_reencoded_without_metadata(
     assert reopened_png.size == (8, 8)
     assert "Author" not in reopened_png.info
 
-    assert len(_stored_files(test_settings)) == 2
+    assert len(await waiting_files(db_session)) == 2
 
 
 async def test_png_transparency_survives_cleaning(
@@ -304,7 +299,7 @@ def test_palette_png_with_transparency_keeps_its_size(test_settings: Settings) -
 
 
 async def test_corrupt_or_huge_images_are_rejected(
-    client: AsyncClient, test_settings: Settings
+    client: AsyncClient, test_settings: Settings, db_session: AsyncSession
 ) -> None:
     await _convocar(client, "corrompido@exemplo.org", "Candidato Corrompido")
     await _login(client, "corrompido@exemplo.org")
@@ -329,7 +324,7 @@ async def test_corrupt_or_huge_images_are_rejected(
     assert too_big.status_code == 400
     assert "resolução" in too_big.json()["detail"]
 
-    assert _stored_files(test_settings) == []
+    assert await waiting_files(db_session) == {}
 
 
 @pytest.mark.parametrize(
@@ -362,7 +357,7 @@ async def test_corrupt_or_huge_images_are_rejected(
     ],
 )
 async def test_pdf_with_active_content_is_rejected(
-    client: AsyncClient, test_settings: Settings, content: bytes
+    client: AsyncClient, db_session: AsyncSession, content: bytes
 ) -> None:
     await _convocar(client, "pdf.ativo@exemplo.org", "Candidato PDF")
     await _login(client, "pdf.ativo@exemplo.org")
@@ -370,7 +365,7 @@ async def test_pdf_with_active_content_is_rejected(
     resp = await _upload(client, "identidade", content)
     assert resp.status_code == 400, resp.text
     assert "scripts" in resp.json()["detail"]
-    assert _stored_files(test_settings) == []
+    assert await waiting_files(db_session) == {}
 
 
 def test_find_unsafe_pdf_feature_accepts_plain_pdfs_and_flags_hidden_ones() -> None:
@@ -415,7 +410,7 @@ def test_pdf_scan_has_a_budget(monkeypatch: pytest.MonkeyPatch) -> None:
     assert find_unsafe_pdf_feature(many) == "opaque"
 
 
-async def test_simple_pdfs_still_upload(client: AsyncClient, test_settings: Settings) -> None:
+async def test_simple_pdfs_still_upload(client: AsyncClient, db_session: AsyncSession) -> None:
     await _convocar(client, "pdf.simples@exemplo.org", "Candidata PDF Simples")
     await _login(client, "pdf.simples@exemplo.org")
 
@@ -428,7 +423,7 @@ async def test_simple_pdfs_still_upload(client: AsyncClient, test_settings: Sett
         assert resp.status_code == 200, resp.text
         assert resp.json()["content_type"] == "application/pdf"
         assert resp.json()["size_bytes"] == len(content)  # PDF é guardado como veio
-    assert len(_stored_files(test_settings)) == 3
+    assert len(await waiting_files(db_session)) == 3
 
 
 # --- Revisão externa: brechas da varredura de PDF ---------------------------------
@@ -617,7 +612,7 @@ def test_pdf_scan_budget_is_smaller_and_still_fits_scanned_pages() -> None:
 
 
 async def test_upload_form_has_low_limits_and_authenticates_first(
-    client: AsyncClient, test_settings: Settings
+    client: AsyncClient, db_session: AsyncSession
 ) -> None:
     await _convocar(client, "formulario@exemplo.org", "Candidato Formulário")
     await client.post("/api/v1/auth/logout")
@@ -660,7 +655,7 @@ async def test_upload_form_has_low_limits_and_authenticates_first(
     json_body = await client.post(url, json={"doc_type": "identidade"})
     assert json_body.status_code == 422
 
-    assert _stored_files(test_settings) == []
+    assert await waiting_files(db_session) == {}
     assert (await _upload(client, "identidade", SIMPLE_PDF)).status_code == 200
 
 
@@ -670,7 +665,7 @@ async def test_upload_form_has_low_limits_and_authenticates_first(
 
 
 async def test_approved_document_and_confirmed_enrollment_block_replacement(
-    client: AsyncClient, test_settings: Settings, db_session: AsyncSession
+    client: AsyncClient, db_session: AsyncSession
 ) -> None:
     application_id = await _convocar(client, "reenvio@exemplo.org", "Candidata Reenvio")
     await _login(client, "reenvio@exemplo.org")
@@ -684,19 +679,19 @@ async def test_approved_document_and_confirmed_enrollment_block_replacement(
     # Documento ainda pendente pode ser trocado; o arquivo antigo é apagado.
     swap = await _upload(client, "identidade", SIMPLE_PDF + b"segunda versao")
     assert swap.status_code == 200
-    assert len(_stored_files(test_settings)) == 3
+    assert len(await waiting_files(db_session)) == 3
 
     await _dev_login(client, UserRole.ADM)
     identity_id = docs["identidade"]["id"]
     assert (await _review(client, identity_id, "aprovado")).status_code == 200
 
     # Aprovado: não troca. O arquivo aprovado continua lá, intacto.
-    files_before = {f.name: f.read_bytes() for f in _stored_files(test_settings)}
+    files_before = await waiting_files(db_session)
     await _login(client, "reenvio@exemplo.org")
     blocked = await _upload(client, "identidade", SIMPLE_PDF + b"troca indevida")
     assert blocked.status_code == 409
     assert "aprovado" in blocked.json()["detail"]
-    assert {f.name: f.read_bytes() for f in _stored_files(test_settings)} == files_before
+    assert await waiting_files(db_session) == files_before
 
     # A equipe reabre a análise (pede correção): agora o candidato pode reenviar.
     await _dev_login(client, UserRole.ADM)
@@ -752,7 +747,7 @@ async def test_approved_document_and_confirmed_enrollment_block_replacement(
 
 async def test_failed_transaction_removes_the_new_file(
     client: AsyncClient,
-    test_settings: Settings,
+    db_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     await _convocar(client, "falha@exemplo.org", "Candidata Falha")
@@ -760,7 +755,7 @@ async def test_failed_transaction_removes_the_new_file(
 
     first = await _upload(client, "identidade", SIMPLE_PDF + b"original")
     assert first.status_code == 200
-    files_before = {f.name: f.read_bytes() for f in _stored_files(test_settings)}
+    files_before = await waiting_files(db_session)
     assert len(files_before) == 1
 
     async def conflicting_audit(*_args: object, **_kwargs: object) -> None:
@@ -772,12 +767,12 @@ async def test_failed_transaction_removes_the_new_file(
     replace = await _upload(client, "identidade", SIMPLE_PDF + b"substituto")
     assert replace.status_code == 409
     assert "tente novamente" in replace.json()["detail"].lower()
-    assert {f.name: f.read_bytes() for f in _stored_files(test_settings)} == files_before
+    assert await waiting_files(db_session) == files_before
 
     # Primeiro envio de um documento: 409 e nenhum arquivo sobra.
     created = await _upload(client, "termo_aceite", SIMPLE_PDF + b"novo")
     assert created.status_code == 409
-    assert {f.name: f.read_bytes() for f in _stored_files(test_settings)} == files_before
+    assert await waiting_files(db_session) == files_before
 
     # Qualquer outra falha antes do commit também apaga o arquivo gravado.
     async def broken_audit(*_args: object, **_kwargs: object) -> None:
@@ -786,7 +781,7 @@ async def test_failed_transaction_removes_the_new_file(
     monkeypatch.setattr(enrollments_module, "record_audit", broken_audit)
     with pytest.raises(RuntimeError):
         await _upload(client, "termo_aceite", SIMPLE_PDF + b"novo de novo")
-    assert {f.name: f.read_bytes() for f in _stored_files(test_settings)} == files_before
+    assert await waiting_files(db_session) == files_before
 
     monkeypatch.undo()
     mine = await client.get("/api/v1/enrollments/me")
@@ -800,7 +795,7 @@ async def test_failed_transaction_removes_the_new_file(
 
 
 async def test_document_download_is_audited_with_identifiers_only(
-    client: AsyncClient, test_settings: Settings, db_session: AsyncSession
+    client: AsyncClient, db_session: AsyncSession
 ) -> None:
     application_id = await _convocar(client, "download@exemplo.org", "Candidata Download")
     await _login(client, "download@exemplo.org")
@@ -840,8 +835,8 @@ async def test_document_download_is_audited_with_identifiers_only(
     for denied in (UserRole.ALUNO, UserRole.MEMBRO, UserRole.SUPERVISOR):
         await _dev_login(client, denied)
         assert (await client.get(url)).status_code == 403, denied
-    for stored in _stored_files(test_settings):
-        stored.unlink()
+    await db_session.execute(delete(EnrollmentDocumentFile))
+    await db_session.commit()
     await _dev_login(client, UserRole.ADM)
     assert (await client.get(url)).status_code == 404
     assert len(await _audit_rows(db_session, "enrollment.document_downloaded")) == 2
@@ -1025,7 +1020,6 @@ async def test_review_and_confirm_lock_application_before_documents(
 
 async def test_status_change_during_upload_is_rechecked_under_lock(
     client: AsyncClient,
-    test_settings: Settings,
     db_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1049,7 +1043,7 @@ async def test_status_change_during_upload_is_rechecked_under_lock(
     resp = await _upload(client, "identidade", SIMPLE_PDF)
     assert resp.status_code == 403, resp.text
     assert "convocação" in resp.json()["detail"]
-    assert _stored_files(test_settings) == []
+    assert await waiting_files(db_session) == {}
     mine = (await client.get("/api/v1/enrollments/me")).json()
     assert mine["documents"] == []
 

@@ -71,3 +71,5 @@ class Edition(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     applications_last_synced_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Pasta de um drive compartilhado que recebe os documentos de matrícula.
+    documents_drive_folder_id: Mapped[str | None] = mapped_column(String(120), nullable=True)

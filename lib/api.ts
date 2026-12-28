@@ -985,18 +985,26 @@ export function runEditionRanking(
   );
 }
 
-/** Planilha do Drive que recebe as inscrições da edição atual (só ADM). */
-export interface ApplicationsSheetsResponse {
+/** Vínculo da edição atual com uma planilha ou uma pasta do Drive (só ADM). */
+export interface DriveLinkResponse {
   edition_code: string;
   configured: boolean;
   service_account_email: string | null;
-  spreadsheet_url: string | null;
+  url: string | null;
+  /** Preenchido ao conferir o acesso; false: o Google não deixou ver. */
+  sharing_checked: boolean | null;
+}
+
+export interface ApplicationsSheetsResponse extends DriveLinkResponse {
   tab_name: string;
   last_synced_at: string | null;
-  /** Preenchidos só na resposta de um envio. */
+  /** Preenchido só na resposta de um envio. */
   applications_count: number | null;
-  /** false: o Google não deixou conferir quem tem acesso à planilha. */
-  sharing_checked: boolean | null;
+}
+
+export interface DocumentsDriveResponse extends DriveLinkResponse {
+  /** Arquivos que ainda esperam no banco de dados do site. */
+  waiting_count: number;
 }
 
 const APPLICATIONS_SHEET_PATH = "/api/v1/admin/selection/sheets";
@@ -1022,6 +1030,30 @@ export function pushApplicationsSheet(): Promise<ApplicationsSheetsResponse> {
     `${APPLICATIONS_SHEET_PATH}/push`,
     { method: "POST" },
   );
+}
+
+const DOCUMENTS_FOLDER_PATH = "/api/v1/admin/enrollments/drive";
+
+export function getDocumentsFolder(): Promise<DocumentsDriveResponse> {
+  return apiRequest<DocumentsDriveResponse>(DOCUMENTS_FOLDER_PATH, {
+    cache: "no-store",
+  });
+}
+
+/** Vincula a pasta dos documentos de matrícula; `null` desfaz o vínculo. */
+export function linkDocumentsFolder(
+  folder: string | null,
+): Promise<DocumentsDriveResponse> {
+  return apiRequest<DocumentsDriveResponse>(DOCUMENTS_FOLDER_PATH, {
+    method: "PATCH",
+    body: JSON.stringify({ folder_id: folder }),
+  });
+}
+
+export function pushWaitingDocuments(): Promise<DocumentsDriveResponse> {
+  return apiRequest<DocumentsDriveResponse>(`${DOCUMENTS_FOLDER_PATH}/push`, {
+    method: "POST",
+  });
 }
 
 export function getExamRequirement(

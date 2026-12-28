@@ -1,6 +1,5 @@
 import io
 from datetime import timedelta
-from pathlib import Path
 from uuid import UUID
 
 from httpx import AsyncClient
@@ -21,7 +20,7 @@ from app.models.selection import (
     SchoolType,
 )
 from app.models.user import UserRole
-from tests.application_payload import HOME_AND_SATURDAYS
+from tests.application_payload import HOME_AND_SATURDAYS, waiting_files
 
 VALID_PDF = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"
 
@@ -521,7 +520,7 @@ async def test_enrollment_uploads_security_review_and_publico_to_aluno_promotion
     assert up1.status_code == 200, up1.text
     doc1 = up1.json()
     assert doc1["original_filename"] == "rg.pdf"
-    assert "storage_key" not in doc1
+    assert "drive_file_id" not in doc1
 
     up2 = await client.post(
         "/api/v1/enrollments/me/documents",
@@ -538,9 +537,8 @@ async def test_enrollment_uploads_security_review_and_publico_to_aluno_promotion
     assert up3.status_code == 200
     doc3 = up3.json()
 
-    # Garante que storage privado existe fora de public/
-    stored_files = list((Path(test_settings.upload_dir) / "enrollments").glob("*"))
-    assert len(stored_files) == 3
+    # Sem pasta do Drive vinculada, os arquivos ficam no banco.
+    assert len(await waiting_files(db_session)) == 3
 
     # Download cross-user e não autenticado bloqueados
     await _login(client, other["email"])
@@ -608,10 +606,9 @@ async def test_enrollment_uploads_security_review_and_publico_to_aluno_promotion
     )
     assert reupload.status_code == 200
     assert reupload.json()["review_status"] == "pendente"
-    stored_after_reupload = list(
-        (Path(test_settings.upload_dir) / "enrollments").glob("*")
-    )
+    stored_after_reupload = await waiting_files(db_session)
     assert len(stored_after_reupload) == 3
+    assert stored_after_reupload[UUID(doc3["id"])] == VALID_PDF
 
     # ADM aprova doc3 e confirma matrícula -> perfil PUBLICO vira ALUNO!
     await _dev_login(client, UserRole.ADM)

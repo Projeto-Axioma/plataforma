@@ -3,7 +3,6 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import jwt
 import pytest
@@ -39,7 +38,7 @@ from app.services.seed import ensure_initial_data
 JWT_SECRET = "test-secret-key-with-at-least-32-characters-long"
 
 
-def _settings(tmp_path: Path, **overrides: object) -> Settings:
+def _settings(**overrides: object) -> Settings:
     values: dict[str, object] = {
         "app_env": "development",
         "database_url": "sqlite+aiosqlite:///:memory:",
@@ -47,7 +46,6 @@ def _settings(tmp_path: Path, **overrides: object) -> Settings:
         "dev_auth_bypass": True,
         "allowed_origins": "http://localhost:5000",
         "frontend_url": "http://localhost:5000",
-        "upload_dir": str(tmp_path / "uploads"),
         # Sem cache: o modo de emergência gravado no banco vale na requisição seguinte.
         "security_state_cache_seconds": 0,
     }
@@ -247,9 +245,8 @@ async def test_leak_report_revokes_without_login_and_does_not_reveal_validity(
 
 async def test_usage_is_recorded_and_visible_to_owner_and_adm(
     db_session_factory: async_sessionmaker[AsyncSession],
-    tmp_path: Path,
 ) -> None:
-    settings = _settings(tmp_path, trusted_proxy_hops=1)
+    settings = _settings(trusted_proxy_hops=1)
     async with _client_for(db_session_factory, settings) as client:
         await _dev_login(client, UserRole.MEMBRO)
         key, key_id = await _new_key(client)
@@ -290,9 +287,8 @@ async def test_usage_is_recorded_and_visible_to_owner_and_adm(
 
 async def test_new_network_and_dormant_use_raise_alerts(
     db_session_factory: async_sessionmaker[AsyncSession],
-    tmp_path: Path,
 ) -> None:
-    settings = _settings(tmp_path, trusted_proxy_hops=1)
+    settings = _settings(trusted_proxy_hops=1)
     async with _client_for(db_session_factory, settings) as client:
         await _dev_login(client, UserRole.MEMBRO)
         key, key_id = await _new_key(client)
@@ -352,9 +348,8 @@ async def test_new_network_and_dormant_use_raise_alerts(
 
 async def test_anomaly_can_revoke_automatically_when_configured(
     db_session_factory: async_sessionmaker[AsyncSession],
-    tmp_path: Path,
 ) -> None:
-    settings = _settings(tmp_path, trusted_proxy_hops=1, api_key_anomaly_action="revoke")
+    settings = _settings(trusted_proxy_hops=1, api_key_anomaly_action="revoke")
     async with _client_for(db_session_factory, settings) as client:
         await _dev_login(client, UserRole.MEMBRO)
         key, _ = await _new_key(client)
@@ -393,9 +388,8 @@ async def test_anomaly_can_revoke_automatically_when_configured(
 
 async def test_origin_tracking_is_bounded(
     db_session_factory: async_sessionmaker[AsyncSession],
-    tmp_path: Path,
 ) -> None:
-    settings = _settings(tmp_path, trusted_proxy_hops=1, api_key_max_tracked_origins=3)
+    settings = _settings(trusted_proxy_hops=1, api_key_max_tracked_origins=3)
     async with _client_for(db_session_factory, settings) as client:
         await _dev_login(client, UserRole.MEMBRO)
         key, _ = await _new_key(client)
@@ -415,9 +409,8 @@ async def test_origin_tracking_is_bounded(
 
 async def test_rate_limit_per_key(
     db_session_factory: async_sessionmaker[AsyncSession],
-    tmp_path: Path,
 ) -> None:
-    settings = _settings(tmp_path, api_key_rate_limit_per_minute=3)
+    settings = _settings(api_key_rate_limit_per_minute=3)
     async with _client_for(db_session_factory, settings) as client:
         await _dev_login(client, UserRole.MEMBRO)
         key, _ = await _new_key(client)
@@ -472,9 +465,8 @@ async def test_global_session_invalidation_and_relogin(
 
 async def test_per_user_invalidation_does_not_affect_others(
     db_session_factory: async_sessionmaker[AsyncSession],
-    tmp_path: Path,
 ) -> None:
-    settings = _settings(tmp_path)
+    settings = _settings()
     async with (
         _client_for(db_session_factory, settings) as member_client,
         _client_for(db_session_factory, settings) as adm_client,
@@ -495,9 +487,8 @@ async def test_per_user_invalidation_does_not_affect_others(
 
 async def test_password_reset_ends_existing_sessions(
     db_session_factory: async_sessionmaker[AsyncSession],
-    tmp_path: Path,
 ) -> None:
-    settings = _settings(tmp_path)
+    settings = _settings()
     credentials = {"email": "candidata@exemplo.org", "password": "senha-inicial-123"}
     async with (
         _client_for(db_session_factory, settings) as stolen_session,
@@ -567,9 +558,8 @@ async def test_tokens_issued_before_this_change_remain_valid(
 
 async def test_login_is_rate_limited_per_email(
     db_session_factory: async_sessionmaker[AsyncSession],
-    tmp_path: Path,
 ) -> None:
-    settings = _settings(tmp_path, login_max_failures=3)
+    settings = _settings(login_max_failures=3)
     credentials = {"email": "aluno.limite@exemplo.org", "password": "senha-correta-123"}
     async with _client_for(db_session_factory, settings) as client:
         await client.post(
@@ -596,9 +586,8 @@ async def test_login_is_rate_limited_per_email(
 
 async def test_successful_login_clears_failure_count(
     db_session_factory: async_sessionmaker[AsyncSession],
-    tmp_path: Path,
 ) -> None:
-    settings = _settings(tmp_path, login_max_failures=3)
+    settings = _settings(login_max_failures=3)
     credentials = {"email": "aluna.ok@exemplo.org", "password": "senha-correta-123"}
     async with _client_for(db_session_factory, settings) as client:
         await client.post("/api/v1/auth/register", json={**credentials, "full_name": "Aluna Ok"})
@@ -638,9 +627,8 @@ async def test_login_does_not_reveal_inactive_account_without_password(
 
 async def test_password_reset_requests_are_rate_limited(
     db_session_factory: async_sessionmaker[AsyncSession],
-    tmp_path: Path,
 ) -> None:
-    settings = _settings(tmp_path, password_reset_max_requests=2)
+    settings = _settings(password_reset_max_requests=2)
     async with _client_for(db_session_factory, settings) as client:
         payload = {"email": "alguem@exemplo.org"}
         for _ in range(2):
@@ -659,9 +647,8 @@ async def test_password_reset_requests_are_rate_limited(
 
 async def test_read_only_mode_blocks_writes_but_keeps_containment_actions(
     db_session_factory: async_sessionmaker[AsyncSession],
-    tmp_path: Path,
 ) -> None:
-    settings = _settings(tmp_path)
+    settings = _settings()
     async with _client_for(db_session_factory, settings) as client:
         await _dev_login(client, UserRole.ADM)
         key, key_id = await _new_key(client, scope="read_write")
@@ -716,9 +703,8 @@ async def test_read_only_mode_blocks_writes_but_keeps_containment_actions(
 
 async def test_maintenance_mode_blocks_everything_except_health(
     db_session_factory: async_sessionmaker[AsyncSession],
-    tmp_path: Path,
 ) -> None:
-    settings = _settings(tmp_path)
+    settings = _settings()
     async with _client_for(db_session_factory, settings) as client:
         await _dev_login(client, UserRole.ADM)
         async with db_session_factory() as session:
@@ -736,9 +722,8 @@ async def test_maintenance_mode_blocks_everything_except_health(
 
 async def test_maintenance_mode_from_environment_wins(
     db_session_factory: async_sessionmaker[AsyncSession],
-    tmp_path: Path,
 ) -> None:
-    settings = _settings(tmp_path, maintenance_mode="maintenance")
+    settings = _settings(maintenance_mode="maintenance")
     async with _client_for(db_session_factory, settings) as client:
         assert (await client.get("/api/v1/editions")).status_code == 503
         assert (await client.get("/health")).status_code == 200
@@ -877,12 +862,11 @@ def test_hosted_platform_with_development_env_gets_production_checks(
 
 async def test_hosted_platform_disables_dev_login_route(
     db_session_factory: async_sessionmaker[AsyncSession],
-    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("RENDER", "true")
     # Hospedado, mesmo em development, OWNER_EMAILS é obrigatório (revisão externa).
-    settings = _settings(tmp_path, owner_emails="dono.plataforma@impatech.edu.br")
+    settings = _settings(owner_emails="dono.plataforma@impatech.edu.br")
     async with _client_for(db_session_factory, settings) as client:
         assert (
             await client.post("/api/v1/auth/dev-login", json={"role": "ADM"})
@@ -895,10 +879,8 @@ async def test_hosted_platform_disables_dev_login_route(
 
 async def test_api_docs_are_hidden_outside_development(
     db_session_factory: async_sessionmaker[AsyncSession],
-    tmp_path: Path,
 ) -> None:
     production = _settings(
-        tmp_path,
         app_env="production",
         jwt_secret_key="production-secret-key-at-least-32-chars-ok",
         owner_emails="dono.plataforma@impatech.edu.br",
@@ -913,12 +895,11 @@ async def test_api_docs_are_hidden_outside_development(
         assert health.status_code == 200
         assert health.headers["Strict-Transport-Security"].startswith("max-age=")
 
-    async with _client_for(db_session_factory, _settings(tmp_path)) as client:
+    async with _client_for(db_session_factory, _settings()) as client:
         assert (await client.get("/openapi.json")).status_code == 200
         assert (await client.get("/")).json()["docs"] == "/docs"
 
     opted_in = _settings(
-        tmp_path,
         app_env="production",
         jwt_secret_key="production-secret-key-at-least-32-chars-ok",
         owner_emails="dono.plataforma@impatech.edu.br",
@@ -1001,9 +982,8 @@ def test_download_filename_always_uses_detected_extension() -> None:
 
 async def test_oversized_body_is_rejected_before_authentication(
     db_session_factory: async_sessionmaker[AsyncSession],
-    tmp_path: Path,
 ) -> None:
-    settings = _settings(tmp_path, max_upload_bytes=4096)
+    settings = _settings(max_upload_bytes=4096)
     assert settings.effective_max_request_body_bytes == 4096 + 1024 * 1024
     too_big = b"x" * (settings.effective_max_request_body_bytes + 1)
 
@@ -1037,7 +1017,7 @@ async def test_oversized_body_is_rejected_before_authentication(
         assert small.status_code == 401
         assert (await client.get("/health")).status_code == 200
 
-    unlimited = _settings(tmp_path, max_request_body_bytes=0)
+    unlimited = _settings(max_request_body_bytes=0)
     async with _client_for(db_session_factory, unlimited) as client:
         resp = await client.post(
             "/api/v1/enrollments/me/documents",
@@ -1064,22 +1044,22 @@ def _request(headers: dict[str, str], peer: str = "10.0.0.5") -> Request:
     )
 
 
-def test_client_ip_trusts_forwarded_header_only_up_to_configured_hops(tmp_path: Path) -> None:
+def test_client_ip_trusts_forwarded_header_only_up_to_configured_hops() -> None:
     forwarded = {"X-Forwarded-For": "1.2.3.4, 198.51.100.7, 203.0.113.9"}
-    assert get_client_ip(_request(forwarded), _settings(tmp_path)) == "10.0.0.5"
-    assert get_client_ip(_request(forwarded), _settings(tmp_path, trusted_proxy_hops=1)) == (
+    assert get_client_ip(_request(forwarded), _settings()) == "10.0.0.5"
+    assert get_client_ip(_request(forwarded), _settings(trusted_proxy_hops=1)) == (
         "203.0.113.9"
     )
-    assert get_client_ip(_request(forwarded), _settings(tmp_path, trusted_proxy_hops=2)) == (
+    assert get_client_ip(_request(forwarded), _settings(trusted_proxy_hops=2)) == (
         "198.51.100.7"
     )
     # Cabeçalho ausente, curto demais ou inválido: volta para o IP da conexão.
     for headers in ({}, {"X-Forwarded-For": "203.0.113.9"}, {"X-Forwarded-For": "a, b, c"}):
-        assert get_client_ip(_request(headers), _settings(tmp_path, trusted_proxy_hops=2)) == (
+        assert get_client_ip(_request(headers), _settings(trusted_proxy_hops=2)) == (
             "10.0.0.5"
         )
     with_port = {"X-Forwarded-For": "203.0.113.9:51234"}
-    assert get_client_ip(_request(with_port), _settings(tmp_path, trusted_proxy_hops=1)) == (
+    assert get_client_ip(_request(with_port), _settings(trusted_proxy_hops=1)) == (
         "203.0.113.9"
     )
     assert network_prefix("203.0.113.9") == "203.0.0.0/16"
