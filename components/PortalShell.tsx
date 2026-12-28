@@ -9,6 +9,7 @@ import {
   getCurrentSession,
   listAdminUsers,
   listEditions,
+  listWaitingPasswordResets,
   logoutAllSessions,
   logoutSession,
   syncTeamProfileAccounts,
@@ -17,6 +18,7 @@ import {
   type AuthUser,
   type EditionPublic,
   type UserRole,
+  type WaitingPasswordReset,
 } from "@/lib/api";
 import Peca from "@/components/Peca";
 import {
@@ -25,6 +27,7 @@ import {
   PainelCarregando,
   PainelPagina,
 } from "@/components/painel/PainelUI";
+import PasswordResetsPanel from "@/components/painel/PasswordResetsPanel";
 import { EDITION_CONFIG } from "@/config/edition";
 import { ROLE_LABELS } from "@/config/navigation";
 import { buildRegistrationBadge } from "@/lib/edition-badge";
@@ -132,6 +135,9 @@ export default function PortalShell() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [editions, setEditions] = useState<EditionPublic[]>([]);
   const [adminUsers, setAdminUsers] = useState<AdminUserItem[]>([]);
+  const [passwordResets, setPasswordResets] = useState<
+    WaitingPasswordReset[] | null
+  >(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
@@ -165,6 +171,11 @@ export default function PortalShell() {
       const usersRequest =
         session.user.role === "ADM" ? listAdminUsers() : null;
       usersRequest?.catch(() => undefined);
+      // Se só esta consulta falhar, o quadro das senhas avisa e o resto abre.
+      const resetsRequest =
+        session.user.role === "ADM"
+          ? listWaitingPasswordResets().catch(() => null)
+          : null;
 
       const editionList = await editionsRequest;
       setEditions(editionList);
@@ -173,6 +184,7 @@ export default function PortalShell() {
         const usersResp = await usersRequest;
         setAdminUsers(usersResp.items);
       }
+      setPasswordResets(await resetsRequest);
     } catch (error) {
       if (
         error instanceof ApiError &&
@@ -360,6 +372,17 @@ export default function PortalShell() {
         </div>
       )}
 
+      {passwordResets !== null && passwordResets.length > 0 && (
+        <p className="aviso aviso-atencao mb-6">
+          {passwordResets.length === 1
+            ? "Uma pessoa esqueceu a senha e espera um link."
+            : `${passwordResets.length} pessoas esqueceram a senha e esperam um link.`}{" "}
+          <a href="#senhas-esquecidas" className="link-texto">
+            Ver pedidos
+          </a>
+        </p>
+      )}
+
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <section className="cartao p-6 sm:p-8 lg:col-span-7">
           <h2 className="font-display text-2xl font-semibold text-text">
@@ -433,6 +456,17 @@ export default function PortalShell() {
           </dl>
         </section>
       </div>
+
+      {user.role === "ADM" && (
+        <PasswordResetsPanel
+          requests={passwordResets}
+          onIssued={(email) =>
+            setPasswordResets(
+              (prev) => prev && prev.filter((item) => item.email !== email),
+            )
+          }
+        />
+      )}
 
       {user.role === "ADM" && (
         <section

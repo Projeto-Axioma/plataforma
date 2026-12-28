@@ -84,11 +84,6 @@ export function notifyAuthChanged(): void {
   }
 }
 
-export interface PasswordResetRequestResponse {
-  message: string;
-  dev_reset_token: string | null;
-}
-
 export interface AdminUserItem extends AuthUser {
   is_protected_owner: boolean;
 }
@@ -809,14 +804,42 @@ export async function logoutAllSessions(): Promise<{ message: string }> {
 
 export function requestPasswordReset(
   email: string,
-): Promise<PasswordResetRequestResponse> {
-  return apiRequest<PasswordResetRequestResponse>(
-    "/api/v1/auth/password-reset/request",
-    {
-      method: "POST",
-      body: JSON.stringify({ email }),
-    },
-  );
+): Promise<{ message: string }> {
+  return apiRequest<{ message: string }>("/api/v1/auth/password-reset/request", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+/** Pedido de senha nova à espera de um ADM. */
+export interface WaitingPasswordReset {
+  email: string;
+  full_name: string;
+  requested_at: string;
+}
+
+export interface PasswordResetLink {
+  email: string;
+  full_name: string;
+  /** Vai no link. A API não o mostra de novo. */
+  code: string;
+  expires_at: string;
+}
+
+export function listWaitingPasswordResets(): Promise<WaitingPasswordReset[]> {
+  return apiRequest<WaitingPasswordReset[]>("/api/v1/admin/password-resets", {
+    cache: "no-store",
+  });
+}
+
+/** Gera o link e cancela os anteriores da mesma conta. */
+export function issuePasswordResetLink(
+  email: string,
+): Promise<PasswordResetLink> {
+  return apiRequest<PasswordResetLink>("/api/v1/admin/password-resets", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
 }
 
 export function confirmPasswordReset(input: {
