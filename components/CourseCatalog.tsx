@@ -187,8 +187,10 @@ export default function CourseCatalog({ catalog }: CourseCatalogProps) {
           Minicursos
         </h2>
         <p className="mt-4 max-w-[66ch] text-lg leading-normal">
-          Cada ciclo tem sua sequência de temas. Você pode fazer os dois ciclos
-          ou apenas um. O Ciclo 2027.2 continua o 2027.1, mas não depende dele.
+          Os minicursos são recomendados a quem está no começo ou ainda não tem
+          uma base sólida em matemática. Cada ciclo tem sua sequência de temas.
+          Você pode fazer os dois ciclos ou apenas um. O Ciclo 2027.2 continua o
+          2027.1, mas não depende dele.
         </p>
 
         {ciclos.map(({ period, courses }) => (
