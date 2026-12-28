@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import ClassesStartPanel from "@/components/academic/ClassesStartPanel";
 import PortalSectionFrame from "@/components/academic/PortalSectionFrame";
 import {
   ApiError,
@@ -140,6 +141,8 @@ function CoursesContent({ user }: { user: AuthUser }) {
           {errorMessage}
         </div>
       )}
+
+      {isAdm && <ClassesStartPanel />}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {courses.map((course) => {
