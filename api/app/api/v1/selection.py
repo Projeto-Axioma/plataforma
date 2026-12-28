@@ -199,7 +199,7 @@ async def create_application(
     if not edition.registration_open:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="As inscrições para esta edição estão encerradas.",
+            detail="As inscrições desta edição não estão abertas no momento.",
         )
 
     existing_res = await db.execute(

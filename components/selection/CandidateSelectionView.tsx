@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import OnlineExamRunner from "@/components/selection/OnlineExamRunner";
+import { EDITION_CONFIG } from "@/config/edition";
 import {
   ApiError,
   createApplication,
@@ -14,6 +15,7 @@ import {
   type SchoolType,
   type SelectionCurrentResponse,
 } from "@/lib/api";
+import { closedRegistrationNotice } from "@/lib/edition-badge";
 import {
   APPLICATION_STATUS_META,
   GRADE_LEVEL_LABELS,
@@ -215,7 +217,7 @@ export default function CandidateSelectionView({
               role="status"
               className="mt-4 rounded-tr-[1.25rem] border border-dados/45 bg-dados/15 px-4 py-3 text-sm font-medium text-secondary"
             >
-              As inscrições desta edição estão encerradas no momento.
+              {closedRegistrationNotice(selection.edition, EDITION_CONFIG)}
             </div>
           )}
 

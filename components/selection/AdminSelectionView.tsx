@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { EDITION_CONFIG } from "@/config/edition";
 import {
   ApiError,
   createAdminQuestion,
@@ -24,6 +25,10 @@ import {
   type SelectionCurrentResponse,
 } from "@/lib/api";
 import {
+  registrationPhase,
+  type RegistrationPhase,
+} from "@/lib/edition-badge";
+import {
   APPLICATION_STATUS_META,
   MODALITY_LABELS,
   examRequirementLabel,
@@ -36,6 +41,12 @@ interface AdminSelectionViewProps {
 }
 
 type AdminTab = "candidatos" | "questoes";
+
+const PHASE_LABELS: Record<RegistrationPhase, string> = {
+  aberta: "Abertas",
+  em_breve: "Ainda não abertas",
+  encerrada: "Encerradas",
+};
 
 /** ISO 8601 -> valor de <input type="datetime-local"> no fuso do navegador. */
 function toLocalInputValue(iso: string | null): string {
@@ -417,7 +428,11 @@ export default function AdminSelectionView({
                 className="font-display rounded-tr-[0.95rem] border border-white/25 bg-white/10 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-white/20"
               >
                 Inscrições:{" "}
-                {selection.edition.registration_open ? "Abertas" : "Encerradas"}
+                {
+                  PHASE_LABELS[
+                    registrationPhase(selection.edition, EDITION_CONFIG)
+                  ]
+                }
               </button>
               <button
                 type="button"

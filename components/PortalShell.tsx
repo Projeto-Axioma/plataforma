@@ -25,7 +25,9 @@ import {
   PainelCarregando,
   PainelPagina,
 } from "@/components/painel/PainelUI";
+import { EDITION_CONFIG } from "@/config/edition";
 import { ROLE_LABELS } from "@/config/navigation";
+import { buildRegistrationBadge } from "@/lib/edition-badge";
 
 const ALL_ROLES: UserRole[] = [
   "ADM",
@@ -408,12 +410,11 @@ export default function PortalShell() {
             <h2 className="font-display text-3xl font-semibold leading-tight text-white">
               {currentEdition ? currentEdition.title : "Ciclo 2027.1"}
             </h2>
-            <p className="mt-3 text-base text-white/85">
-              Edição atual, situação:{" "}
-              <span className="text-alternative">
-                {(currentEdition?.status ?? "planejada").replace(/_/g, " ")}
-              </span>
-            </p>
+            {currentEdition && (
+              <p className="mt-3 text-base text-alternative">
+                {buildRegistrationBadge(currentEdition, EDITION_CONFIG)}
+              </p>
+            )}
           </div>
 
           <dl className="mt-8 grid grid-cols-2 gap-4 border-t border-white/20 pt-5">
