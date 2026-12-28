@@ -70,10 +70,6 @@ export interface CourseItem {
   area: CourseArea;
   summary: string;
   accent: MediaAccent;
-  /** Inteiro de 0 (muito aplicado) a 10 (muito abstrato), em comparação com os outros cursos. */
-  abstraction: number;
-  /** Por que o curso é bom para o aluno e por que é mais teórico ou mais aplicado. */
-  abstractionNote: string;
 }
 
 export interface SyncRequirement {
