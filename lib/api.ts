@@ -106,6 +106,8 @@ export interface EditionPublic {
   minicursos_vacancies: number;
   extensivo_vacancies_each: number;
   registration_open: boolean;
+  /** Quando o ADM encerrou as inscrições; nulo se estão abertas ou nunca foram encerradas. */
+  registration_closed_at?: string | null;
   exam_open: boolean;
   exam_duration_minutes: number;
   starts_at: string | null;

@@ -19,6 +19,11 @@ class Edition(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     registration_open: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=true()
     )
+    # Quando o ADM encerrou as inscrições pela última vez; volta a nulo se ele as reabre.
+    # Com `registration_open` falso, distingue "já encerraram" de "ainda não abriram".
+    registration_closed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # Padrão seguro: a prova nasce fechada e o ADM a abre quando o caderno estiver pronto.
     exam_open: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
