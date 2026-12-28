@@ -63,6 +63,7 @@ from app.schemas.analytics import (
 )
 from app.services.attendance import compute_student_attendance_summary
 from app.services.audit import record_audit
+from app.services.classes import assigned_courses
 from app.services.grades import compute_weighted_average
 from app.services.selection_helpers import get_current_edition
 from app.services.sheets_sync import safe_filename_part
@@ -140,7 +141,7 @@ def _round_pct(numerator: int | float, denominator: int | float) -> float:
 
 def _application_matches_course(app: Application, course_id: UUID) -> bool:
     if app.assigned_course_id is not None:
-        return app.assigned_course_id == course_id
+        return course_id in assigned_courses(app)
     return app.first_choice_course_id == course_id or app.second_choice_course_id == course_id
 
 
@@ -357,7 +358,7 @@ async def _compute_dashboard_analytics(
         app
         for app in filtered_apps
         if app.status == ApplicationStatus.MATRICULADO
-        and app.assigned_course_id in selected_course_ids
+        and selected_course_ids.intersection(assigned_courses(app))
     ]
     total_enrolled = len(enrolled_apps)
     total_dropouts_explicit = sum(
@@ -366,14 +367,15 @@ async def _compute_dashboard_analytics(
 
     enrolled_by_course: dict[UUID, list[Application]] = defaultdict(list)
     for app in enrolled_apps:
-        if app.assigned_course_id is not None:
-            enrolled_by_course[app.assigned_course_id].append(app)
+        for cid in assigned_courses(app):
+            enrolled_by_course[cid].append(app)
 
-    eligible_certificate_count = 0
-    dropout_alert_count = 0
+    # Alunos, e não matrículas: quem cursa dois cursos longos conta uma vez.
+    eligible_students: set[UUID] = set()
+    alert_students: set[UUID] = set()
     total_att_numerator = 0
     total_att_denominator = 0
-    student_scores: list[float] = []
+    student_averages: dict[UUID, list[float]] = defaultdict(list)
     by_course_rows: list[CourseAttendanceBreakdown] = []
 
     for course in selected_courses:
@@ -393,10 +395,10 @@ async def _compute_dashboard_analytics(
             }
             att = compute_student_attendance_summary(c_sessions, s_recs)
             if att.eligible_certificate:
-                eligible_certificate_count += 1
+                eligible_students.add(app.user_id)
                 c_eligible += 1
             if att.dropout_alert:
-                dropout_alert_count += 1
+                alert_students.add(app.user_id)
                 c_dropout_alert += 1
             c_att_num += att.present_count + att.justified_count
             c_att_den += att.total_sessions
@@ -404,7 +406,7 @@ async def _compute_dashboard_analytics(
             s_grades = grades_by_course_student.get((course.id, app.user_id), {})
             avg = compute_weighted_average(c_assessments, s_grades)
             if avg is not None:
-                student_scores.append(avg)
+                student_averages[app.user_id].append(avg)
 
         total_att_numerator += c_att_num
         total_att_denominator += c_att_den
@@ -427,6 +429,8 @@ async def _compute_dashboard_analytics(
             )
         )
 
+    eligible_certificate_count = len(eligible_students)
+    dropout_alert_count = len(alert_students)
     course_lookup = {c.id: c for c in selected_courses}
     session_points: list[AttendanceSessionPoint] = []
     for session in all_sessions:
@@ -456,7 +460,9 @@ async def _compute_dashboard_analytics(
 
     session_points.sort(key=lambda item: (item.session_date, item.course_slug))
     attendance_rate_pct = _round_pct(total_att_numerator, total_att_denominator)
-    grades_panel = _build_grade_distribution(student_scores)
+    grades_panel = _build_grade_distribution(
+        [statistics.fmean(averages) for averages in student_averages.values()]
+    )
     demographics_suppressed = 0 < total_applicants < MIN_GROUP_SIZE
 
     funnel_panel = FunnelAndDemographicsPanel(
@@ -624,26 +630,26 @@ async def _compute_dashboard_analytics(
             app
             for app in ed_apps
             if app.status == ApplicationStatus.MATRICULADO
-            and app.assigned_course_id in ed_course_ids
+            and ed_course_ids.intersection(assigned_courses(app))
         ]
-        ed_eligible = 0
-        ed_scores: list[float] = []
+        ed_eligible_students: set[UUID] = set()
+        ed_averages: dict[UUID, list[float]] = defaultdict(list)
         for app in ed_enrolled:
-            cid = app.assigned_course_id
-            assert cid is not None
-            c_sessions = sessions_by_course.get(cid, [])
-            s_recs = {
-                s.id: rec
-                for s in c_sessions
-                if (rec := records_by_student_session.get((app.user_id, s.id))) is not None
-            }
-            if compute_student_attendance_summary(c_sessions, s_recs).eligible_certificate:
-                ed_eligible += 1
-            s_grades = grades_by_course_student.get((cid, app.user_id), {})
-            avg = compute_weighted_average(assessments_by_course.get(cid, []), s_grades)
-            if avg is not None:
-                ed_scores.append(avg)
+            for cid in assigned_courses(app):
+                c_sessions = sessions_by_course.get(cid, [])
+                s_recs = {
+                    s.id: rec
+                    for s in c_sessions
+                    if (rec := records_by_student_session.get((app.user_id, s.id))) is not None
+                }
+                if compute_student_attendance_summary(c_sessions, s_recs).eligible_certificate:
+                    ed_eligible_students.add(app.user_id)
+                s_grades = grades_by_course_student.get((cid, app.user_id), {})
+                avg = compute_weighted_average(assessments_by_course.get(cid, []), s_grades)
+                if avg is not None:
+                    ed_averages[app.user_id].append(avg)
 
+        ed_eligible = len(ed_eligible_students)
         ed_hours = round(
             sum(float(log.hours) for log in hours_by_edition.get(ed.id, [])),
             2,
@@ -659,8 +665,8 @@ async def _compute_dashboard_analytics(
                 eligible_count=ed_eligible,
                 retention_pct=_round_pct(ed_eligible, len(ed_enrolled)),
                 avg_grade=(
-                    round(statistics.fmean(ed_scores), 2)
-                    if len(ed_scores) >= MIN_GROUP_SIZE
+                    round(statistics.fmean(map(statistics.fmean, ed_averages.values())), 2)
+                    if len(ed_averages) >= MIN_GROUP_SIZE
                     else None
                 ),
                 total_extension_hours=ed_hours,

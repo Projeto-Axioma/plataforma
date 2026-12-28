@@ -68,6 +68,7 @@ from app.services.attendance import (
     verify_qr_token,
 )
 from app.services.audit import record_audit
+from app.services.classes import enrolled_in, is_enrolled
 from app.services.grades import compute_weighted_average, resolve_grade_score
 from app.services.selection_helpers import get_current_edition
 
@@ -122,10 +123,7 @@ async def _build_course_summary(
     """Resumo da turma. `include_internal=False` (aluno) omite GitHub e Sheets."""
     enrolled_count = (
         await db.execute(
-            select(func.count(Application.id)).where(
-                Application.assigned_course_id == course.id,
-                Application.status == ApplicationStatus.MATRICULADO,
-            )
+            select(func.count(Application.id)).where(enrolled_in(course.id))
         )
     ).scalar_one()
     sessions_count = (
@@ -180,10 +178,7 @@ async def _load_enrolled_roster(
             await db.execute(
                 select(Application, User)
                 .join(User, Application.user_id == User.id)
-                .where(
-                    Application.assigned_course_id == course_id,
-                    Application.status == ApplicationStatus.MATRICULADO,
-                )
+                .where(enrolled_in(course_id))
                 .order_by(User.full_name.asc())
             )
         ).all()
@@ -223,24 +218,12 @@ async def _load_course_attendance_context(
     return roster, sessions, records_by_student
 
 
-async def _ensure_student_enrolled(
-    db: DbSession, user_id: UUID, course_id: UUID
-) -> Application:
-    app = (
-        await db.execute(
-            select(Application).where(
-                Application.user_id == user_id,
-                Application.assigned_course_id == course_id,
-                Application.status == ApplicationStatus.MATRICULADO,
-            )
-        )
-    ).scalar_one_or_none()
-    if app is None:
+async def _ensure_student_enrolled(db: DbSession, user_id: UUID, course_id: UUID) -> None:
+    if not await is_enrolled(db, user_id, course_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Você não está matriculado nesta turma.",
         )
-    return app
 
 
 @router.get(
@@ -266,11 +249,10 @@ async def list_academic_courses(
         courses = (
             await db.execute(
                 select(Course)
-                .join(Application, Application.assigned_course_id == Course.id)
+                .join(Application, enrolled_in(Course.id))
                 .where(
                     Course.edition_id == edition.id,
                     Application.user_id == current_user.id,
-                    Application.status == ApplicationStatus.MATRICULADO,
                 )
                 .order_by(Course.name.asc())
             )
@@ -731,11 +713,10 @@ async def get_my_attendance(
     enrolled_courses = (
         await db.execute(
             select(Course)
-            .join(Application, Application.assigned_course_id == Course.id)
+            .join(Application, enrolled_in(Course.id))
             .where(
                 Course.edition_id == edition.id,
                 Application.user_id == student.id,
-                Application.status == ApplicationStatus.MATRICULADO,
             )
             .order_by(Course.name.asc())
         )
@@ -820,19 +801,6 @@ def _note_qr_checkin_failure(student_id: UUID) -> None:
         limit=QR_CHECKIN_MAX_FAILURES,
         window_seconds=QR_CHECKIN_FAILURE_WINDOW_SECONDS,
     )
-
-
-async def _is_student_enrolled(db: DbSession, user_id: UUID, course_id: UUID) -> bool:
-    app = (
-        await db.execute(
-            select(Application.id).where(
-                Application.user_id == user_id,
-                Application.assigned_course_id == course_id,
-                Application.status == ApplicationStatus.MATRICULADO,
-            )
-        )
-    ).scalar_one_or_none()
-    return app is not None
 
 
 async def _block_qr_checkin(
@@ -928,7 +896,7 @@ async def checkin_with_qr(
 
     session: ClassSession | None = None
     for candidate in matches:
-        if await _is_student_enrolled(db, student.id, candidate.course_id):
+        if await is_enrolled(db, student.id, candidate.course_id):
             session = candidate
             break
     if session is None:
@@ -1213,11 +1181,10 @@ async def get_my_grades(
     app_course_rows = (
         await db.execute(
             select(Application, Course)
-            .join(Course, Application.assigned_course_id == Course.id)
+            .join(Course, enrolled_in(Course.id))
             .where(
                 Course.edition_id == edition.id,
                 Application.user_id == student.id,
-                Application.status == ApplicationStatus.MATRICULADO,
             )
             .order_by(Course.name.asc())
         )

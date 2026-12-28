@@ -20,10 +20,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.models.academic import Assessment, AttendanceRecord, ClassSession, Grade
 from app.models.base import utc_now
-from app.models.selection import Application, ApplicationStatus, Course
+from app.models.selection import Application, Course
 from app.models.user import User
 from app.schemas.academic import is_valid_spreadsheet_id
 from app.services.attendance import compute_student_attendance_summary
+from app.services.classes import enrolled_in
 from app.services.grades import compute_weighted_average
 
 _SHEETS_SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
@@ -172,10 +173,7 @@ async def build_course_table(
         await db.execute(
             select(Application, User)
             .join(User, Application.user_id == User.id)
-            .where(
-                Application.assigned_course_id == course.id,
-                Application.status == ApplicationStatus.MATRICULADO,
-            )
+            .where(enrolled_in(course.id))
             .order_by(User.full_name.asc())
         )
     ).all()
@@ -435,10 +433,7 @@ async def build_grades_import_diff(
         await db.execute(
             select(User)
             .join(Application, Application.user_id == User.id)
-            .where(
-                Application.assigned_course_id == course.id,
-                Application.status == ApplicationStatus.MATRICULADO,
-            )
+            .where(enrolled_in(course.id))
         )
     ).scalars().all()
     students_by_email = {u.email.lower(): u for u in roster}
@@ -571,10 +566,7 @@ async def apply_grades_import_diff(
     roster_ids = set(
         (
             await db.execute(
-                select(Application.user_id).where(
-                    Application.assigned_course_id == course.id,
-                    Application.status == ApplicationStatus.MATRICULADO,
-                )
+                select(Application.user_id).where(enrolled_in(course.id))
             )
         )
         .scalars()
