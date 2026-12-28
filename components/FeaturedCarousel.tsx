@@ -61,12 +61,12 @@ function Orientacao() {
 
 const DESTAQUES = [
   {
-    titulo: "Como são as aulas",
+    titulo: "Um sábado no IMPA Tech",
     texto:
-      "O professor apresenta definições, exemplos e demonstrações no quadro. Nos exercícios, alguns deles em grupo, você explica cada passo da solução.",
-    imagem: foto("carousel-1"),
-    link: "Conhecer o projeto",
-    href: "/sobre",
+      "As turmas se encontram no Porto Maravalley, no bairro de Santo Cristo. No campus, estudantes de escolas públicas e particulares convivem com a comunidade universitária.",
+    imagem: foto("carousel-2"),
+    link: "Ver quem pode participar",
+    href: "/#para-quem",
   },
   {
     titulo: "O que você pode estudar",
@@ -77,20 +77,12 @@ const DESTAQUES = [
     href: "/catalogo",
   },
   {
-    titulo: "Um sábado no IMPA Tech",
+    titulo: "Como são as aulas",
     texto:
-      "As turmas se encontram no Porto Maravalley, no bairro de Santo Cristo. No campus, estudantes de escolas públicas e particulares convivem com a comunidade universitária.",
-    imagem: foto("carousel-2"),
-    link: "Ver quem pode participar",
-    href: "/#para-quem",
-  },
-  {
-    titulo: "Quem acompanha as turmas",
-    texto:
-      "Estudantes do Bacharelado em Matemática da Tecnologia e Inovação do IMPA Tech dão as aulas e ajudam nas listas de exercícios, nos testes e nas apresentações.",
-    imagem: <Orientacao />,
-    link: "Entender a seleção",
-    href: "/selecao",
+      "O professor apresenta definições, exemplos e demonstrações no quadro. Nos exercícios, alguns deles em grupo, você explica cada passo da solução.",
+    imagem: foto("carousel-1"),
+    link: "Conhecer o projeto",
+    href: "/sobre",
   },
   {
     titulo: "Sua vez de ir ao quadro",
@@ -99,6 +91,14 @@ const DESTAQUES = [
     imagem: foto("carousel-3"),
     link: "Ver galeria",
     href: "/#galeria",
+  },
+  {
+    titulo: "Quem acompanha as turmas",
+    texto:
+      "Estudantes do Bacharelado em Matemática da Tecnologia e Inovação do IMPA Tech dão as aulas e ajudam nas listas de exercícios, nos testes e nas apresentações.",
+    imagem: <Orientacao />,
+    link: "Entender a seleção",
+    href: "/selecao",
   },
 ];
 

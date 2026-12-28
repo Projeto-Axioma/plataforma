@@ -6,7 +6,7 @@ const { location } = EDITION_CONFIG;
 const INFORMACOES = [
   {
     titulo: "8h30 às 12h30",
-    descricao: "Um encontro por semana, aos sábados, ao longo de cada ciclo.",
+    descricao: "Um encontro semanal, aos sábados, ao longo do semestre.",
     marca: <Peca forma="semicirculo" className="h-4 w-8 text-dados" />,
   },
   {
@@ -25,13 +25,14 @@ const INFORMACOES = [
   },
   {
     titulo: "Aulas gratuitas",
-    descricao: "Cada estudante cuida do seu transporte até o campus.",
+    descricao:
+      "O transporte até o campus do IMPA Tech é de responsabilidade dos alunos.",
     marca: <Peca forma="circulo" className="size-6 text-fisica" />,
   },
   {
     titulo: "Com monitoria",
     descricao:
-      "Monitores da graduação ajudam você a resolver problemas e construir demonstrações.",
+      "Monitores da graduação do IMPA Tech ajudam os alunos do projeto a resolverem problemas e construírem demonstrações.",
     marca: <Peca forma="folha" className="size-7 text-primary" />,
   },
 ];
