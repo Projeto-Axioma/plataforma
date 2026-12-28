@@ -30,7 +30,7 @@ Minicursos: Aritmética Modular, Combinatória, Corpos e Polinômios, Diferencia
 
 ## Como entrar (Ciclo 2027.1)
 
-1. **Inscrição:** formulário online no site, a partir de 7 de fevereiro de 2027.
+1. **Inscrição:** formulário online no site, a partir de 5 de janeiro de 2027.
 2. **Prova online:** quando há mais candidatos que vagas, os candidatos fazem uma prova objetiva online de raciocínio matemático.
 3. **Convocação:** os aprovados confirmam a vaga e enviam os documentos e termos de autorização (menores de idade precisam da autorização do responsável).
 4. **Aulas:** começam os encontros presenciais aos sábados.
