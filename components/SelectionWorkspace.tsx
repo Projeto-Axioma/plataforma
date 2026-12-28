@@ -111,6 +111,7 @@ export default function SelectionWorkspace() {
       ) : (
         <CandidateSelectionView
           selection={selection}
+          accountEmail={user.email}
           application={application}
           onApplicationChange={setApplication}
           onRefreshApplication={loadWorkspace}
