@@ -15,6 +15,7 @@ import {
 import { durationText } from "@/lib/date-time";
 import { attemptIsFinished, visibleExamScore } from "@/lib/exam-result";
 import { formatRemainingSeconds } from "@/lib/selection-labels";
+import { startStopwatch } from "@/lib/stopwatch";
 import { useAnswerSaver } from "@/lib/use-answer-saver";
 
 interface OnlineExamRunnerProps {
@@ -30,19 +31,14 @@ type OptionKey = (typeof OPTION_KEYS)[number];
 // Se a atualização no fim do tempo falhar (rede instável), tenta de novo depois disto.
 const EXPIRED_REFRESH_RETRY_MS = 5000;
 
-// Tempo restante vem da API (remaining_seconds) e é contado com
-// performance.now(), que não acompanha mudanças no relógio do aparelho.
-interface TimerBase {
+// O tempo restante vem da API (remaining_seconds) e é contado a partir da resposta dela.
+interface Timer {
   remainingSeconds: number;
-  receivedAtMs: number;
+  elapsedSeconds: () => number;
 }
 
-function buildTimerBase(data: ExamAttemptStateResponse): TimerBase | null {
-  if (data.attempt?.status !== "em_andamento") return null;
-  return {
-    remainingSeconds: data.remaining_seconds,
-    receivedAtMs: performance.now(),
-  };
+function startTimer(remainingSeconds: number): Timer {
+  return { remainingSeconds, elapsedSeconds: startStopwatch() };
 }
 
 export default function OnlineExamRunner({
@@ -66,13 +62,15 @@ export default function OnlineExamRunner({
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [timerBase, setTimerBase] = useState<TimerBase | null>(null);
-  const [clockMs, setClockMs] = useState(0);
+  const [timer, setTimer] = useState<Timer | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState(0);
   const expiredRefreshSentRef = useRef(false);
 
   const showState = useCallback((data: ExamAttemptStateResponse) => {
+    const inProgress = data.attempt?.status === "em_andamento";
     setState(data);
-    setTimerBase(buildTimerBase(data));
+    setSecondsLeft(data.remaining_seconds);
+    setTimer(inProgress ? startTimer(data.remaining_seconds) : null);
   }, []);
 
   const { pending, saver } = useAnswerSaver({
@@ -92,7 +90,7 @@ export default function OnlineExamRunner({
     onClosed: (message) => {
       // A prova acabou no servidor: com o relógio em zero, a tela se atualiza sozinha.
       setErrorMessage(message);
-      setTimerBase({ remainingSeconds: 0, receivedAtMs: performance.now() });
+      setTimer(startTimer(0));
     },
     onRefused: (message) => {
       // A questão saiu da prova, por exemplo: mostra o motivo e o que vale agora.
@@ -124,16 +122,14 @@ export default function OnlineExamRunner({
   }, [showState]);
 
   useEffect(() => {
-    if (!timerBase) return;
+    if (!timer) return;
 
     const interval = window.setInterval(() => {
-      const now = performance.now();
-      setClockMs(now);
-      const elapsedSeconds = Math.max(0, now - timerBase.receivedAtMs) / 1000;
-      const secondsLeft = timerBase.remainingSeconds - elapsedSeconds;
+      const left = timer.remainingSeconds - timer.elapsedSeconds();
+      setSecondsLeft(Math.max(0, Math.floor(left)));
       // O servidor não aceita nada depois do fim: antes dele, tenta salvar a cada segundo.
-      if (secondsLeft > 0 && secondsLeft <= 3) saver.flush();
-      if (secondsLeft <= 0 && !expiredRefreshSentRef.current) {
+      if (left > 0 && left <= 3) saver.flush();
+      if (left <= 0 && !expiredRefreshSentRef.current) {
         expiredRefreshSentRef.current = true;
         saver
           .flush()
@@ -159,7 +155,7 @@ export default function OnlineExamRunner({
     return () => {
       window.clearInterval(interval);
     };
-  }, [timerBase, onAttemptSubmitted, saver, showState]);
+  }, [timer, onAttemptSubmitted, saver, showState]);
 
   async function handleStartOrResume() {
     setErrorMessage(null);
@@ -384,15 +380,6 @@ export default function OnlineExamRunner({
   const questions = state?.questions ?? [];
   const safeIndex = Math.min(currentIndex, Math.max(0, questions.length - 1));
   const currentQuestion = questions[safeIndex];
-  const remainingSeconds = timerBase
-    ? Math.max(
-        0,
-        Math.floor(
-          timerBase.remainingSeconds -
-            Math.max(0, clockMs - timerBase.receivedAtMs) / 1000,
-        ),
-      )
-    : 0;
   // Na tela vale o que a pessoa marcou por último, mesmo que ainda falte salvar.
   const answersMap = new Map<string, string>(
     (state?.answers ?? []).map((ans) => [ans.question_id, ans.selected_option]),
@@ -428,7 +415,7 @@ export default function OnlineExamRunner({
               data-testid="exam-timer"
               className="text-lg font-semibold"
             >
-              {formatRemainingSeconds(remainingSeconds)}
+              {formatRemainingSeconds(secondsLeft)}
             </span>
           </div>
         </div>

@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import type { StudentAttempt } from "@/lib/activities";
+import { startStopwatch } from "@/lib/stopwatch";
 
-const RETRY_MS = 5000;
+const RETRY_SECONDS = 5;
 
 /**
  * Segundos que faltam para a tentativa acabar; nulo se ela não tem limite de tempo.
@@ -20,18 +21,12 @@ export function useCountdown(
   useEffect(() => {
     const total = attempt.remaining_seconds;
     if (total === null) return;
-    const wallStart = Date.now();
-    const steadyStart = performance.now();
+    const elapsedSeconds = startStopwatch();
     let endedAt = -Infinity;
     const id = window.setInterval(() => {
-      // Um relógio para quando o aparelho dorme, e o outro muda se alguém o acertar: vale o
-      // que andou mais.
-      const elapsed = Math.max(
-        Date.now() - wallStart,
-        performance.now() - steadyStart,
-      );
-      setLeft(Math.max(0, Math.ceil(total - elapsed / 1000)));
-      if (elapsed >= total * 1000 && elapsed - endedAt >= RETRY_MS) {
+      const elapsed = elapsedSeconds();
+      setLeft(Math.max(0, Math.ceil(total - elapsed)));
+      if (elapsed >= total && elapsed - endedAt >= RETRY_SECONDS) {
         endedAt = elapsed;
         onEnd();
       }
