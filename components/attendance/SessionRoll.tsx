@@ -45,7 +45,7 @@ export default function SessionRoll({
   const present = rows.filter((row) => row.status === "presente").length;
   const unmarked = rows.filter((row) => row.status === null);
   const withWaitingPhone = rows.filter(
-    (row): row is RowWithWaitingPhone => row.waiting_phone !== null,
+    (row): row is RowWithWaitingPhone => Boolean(row.waiting_phone),
   );
 
   function handleClosed(result: SessionCloseResponse) {
