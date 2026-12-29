@@ -7,6 +7,7 @@ from app.api.v1 import (
     analytics,
     api_keys,
     auth,
+    checkin,
     editions,
     enrollment_drive,
     enrollments,
@@ -38,6 +39,7 @@ api_router.include_router(enrollments.router)
 api_router.include_router(enrollment_drive.router)
 api_router.include_router(student_origins.router)
 api_router.include_router(academic.router)
+api_router.include_router(checkin.router)
 api_router.include_router(activities.router)
 api_router.include_router(student_activities.router)
 api_router.include_router(forum.router)

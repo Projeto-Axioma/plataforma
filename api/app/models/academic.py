@@ -5,21 +5,25 @@ from uuid import UUID
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     Date,
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
+    LargeBinary,
     String,
     UniqueConstraint,
     Uuid,
     false,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, utc_now
 from app.models.selection import _str_enum
 
 
@@ -74,10 +78,11 @@ class ClassSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     qr_token_hash: Mapped[str | None] = mapped_column(
         String(64), nullable=True, index=True
     )
-    qr_short_code: Mapped[str | None] = mapped_column(String(12), nullable=True)
     qr_expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Quantos alunos havia na sala, contados por quem encerrou a chamada.
+    head_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_by_id: Mapped[UUID | None] = mapped_column(
         Uuid,
         ForeignKey("users.id", ondelete="SET NULL"),
@@ -125,8 +130,65 @@ class AttendanceRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # Quando a situação de agora foi lançada. O `updated_at` também anda quando o aluno tenta
+    # marcar pelo QR.
+    marked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=True
+    )
+    # Quando o aluno leu o QR depois de a equipe já ter lançado falta ou justificativa.
+    # O lançamento da equipe fica, e a chamada mostra a tentativa.
+    refused_checkin_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     session: Mapped[ClassSession] = relationship(back_populates="records")
+
+
+class StudentPhone(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Celular com que o aluno marca a própria presença.
+
+    Guarda a chave pública de uma passkey: a parte secreta, e a digital que a libera, não
+    saem do aparelho. Cada aluno tem no máximo um celular confirmado pela equipe e um à
+    espera da confirmação, que toma o lugar do primeiro.
+    """
+
+    __tablename__ = "student_phones"
+    __table_args__ = (
+        Index(
+            "uq_student_phones_confirmed",
+            "student_user_id",
+            unique=True,
+            postgresql_where=text("confirmed_at IS NOT NULL"),
+            sqlite_where=text("confirmed_at IS NOT NULL"),
+        ),
+        Index(
+            "uq_student_phones_waiting",
+            "student_user_id",
+            unique=True,
+            postgresql_where=text("confirmed_at IS NULL"),
+            sqlite_where=text("confirmed_at IS NULL"),
+        ),
+    )
+
+    student_user_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    # O identificador da passkey tem até 1023 bytes, aqui em base64url.
+    credential_id: Mapped[str] = mapped_column(String(1400), nullable=False, unique=True)
+    public_key: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    sign_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    # Tipo do aparelho ("iPhone", "Android"), para a equipe reconhecer.
+    label: Mapped[str] = mapped_column(String(40), nullable=False)
+    # Aula em que o celular leu o QR antes de ser confirmado: a confirmação dá a presença.
+    waiting_session_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("class_sessions.id", ondelete="SET NULL"), nullable=True
+    )
+    confirmed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    confirmed_by_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class Assessment(UUIDPrimaryKeyMixin, TimestampMixin, Base):

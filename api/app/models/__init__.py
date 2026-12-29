@@ -9,6 +9,7 @@ from app.models.academic import (
     Grade,
     MaterialCategory,
     SessionStatus,
+    StudentPhone,
 )
 from app.models.activity import (
     Activity,
@@ -104,6 +105,7 @@ __all__ = [
     "SchoolType",
     "SecurityState",
     "SessionStatus",
+    "StudentPhone",
     "TaskCategory",
     "TaskPriority",
     "TaskStatus",

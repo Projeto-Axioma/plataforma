@@ -4,16 +4,22 @@ import hmac
 import re
 import secrets
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 import segno
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.rate_limit import qr_checkin_failure_limiter as qr_checkin_failure_limiter
 from app.core.security import ensure_utc
-from app.models.academic import AttendanceRecord, AttendanceStatus, ClassSession, SessionStatus
-
-_SHORT_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+from app.models.academic import (
+    AttendanceMethod,
+    AttendanceRecord,
+    AttendanceStatus,
+    ClassSession,
+    SessionStatus,
+)
+from app.services.audit import record_audit
 
 
 @dataclass
@@ -27,171 +33,164 @@ class StudentAttendanceSummary:
     dropout_alert: bool
 
 
-# --- Presença por QR -----------------------------------------------------------------
+# --- QR Code da chamada ---------------------------------------------------------------
 #
-# Cada aula com QR aberto guarda um segredo aleatório (na coluna `qr_token_hash`, que
-# antes guardava o hash de um token fixo). A partir dele e da chave do servidor, cada
-# janela de 30 segundos tem o seu próprio token (no QR) e o seu próprio código curto.
-# A tela da equipe pede um código novo a cada janela; um código emitido continua aceito
-# por no máximo 5 minutos, então quem escaneou pouco antes da troca, ou uma tela que
-# perdeu a rede no meio da renovação, não perde a chamada. Nenhum código vale depois
-# de 5 minutos, nem depois de a equipe desativar o QR ou encerrar a chamada.
+# Cada aula com QR aberto guarda um segredo aleatório (na coluna `qr_token_hash`). A partir
+# dele e da chave do servidor, cada janela de 10 segundos tem o próprio código. Um código
+# vale enquanto está na tela e por mais 20 segundos, o tempo de o celular abrir a página:
+# uma foto mandada a quem está fora da sala chega tarde.
+#
+# O código só prova que o celular leu a tela agora. Quem é o aluno, a passkey dele diz
+# (`services/passkeys.py`).
 
-QR_WINDOW_SECONDS = 30
-QR_MAX_TTL_SECONDS = 300
-# Janelas anteriores à atual que ainda são aceitas: 9 x 30 s + a janela atual = 5 min.
-QR_ACCEPTED_PAST_WINDOWS = QR_MAX_TTL_SECONDS // QR_WINDOW_SECONDS - 1
-QR_SHORT_CODE_LENGTH = 6
+QR_WINDOW_SECONDS = 10
+QR_ACCEPTED_PAST_WINDOWS = 2
+# A tela da equipe recebe os próximos códigos de uma vez e pede outros a cada 30 segundos:
+# uma queda de rede de até um minuto não interrompe a chamada.
+QR_FRAMES = 9
+QR_LIFETIME = timedelta(seconds=QR_WINDOW_SECONDS * (QR_FRAMES + QR_ACCEPTED_PAST_WINDOWS))
 
-# Falhas de check-in toleradas por aluno (código errado, vencido ou de outra turma).
-QR_CHECKIN_MAX_FAILURES = 10
-QR_CHECKIN_FAILURE_WINDOW_SECONDS = 600
-
-_QR_TOKEN_RE = re.compile(r"^([0-9a-f]{32})\.([0-9]{1,12})\.([A-Za-z0-9_-]{43})$")
+_QR_CODE_RE = re.compile(r"[A-Za-z0-9_-]{38}")
 
 
 @dataclass(frozen=True)
-class IssuedQRCode:
-    token: str
-    short_code: str
-    expires_at: datetime
-    checkin_url: str
-    qr_url: str
+class QRFrame:
     svg_data_uri: str
+    # Quanto tempo o código fica na tela.
+    seconds: float
 
 
 def qr_window(now: datetime) -> int:
     return int(ensure_utc(now).timestamp()) // QR_WINDOW_SECONDS
 
 
-def _accepted_windows(now: datetime) -> range:
-    current = qr_window(now)
-    return range(current, current - QR_ACCEPTED_PAST_WINDOWS - 1, -1)
+def _b64(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
 
-def _window_valid_until(window: int) -> datetime:
-    end = (window + QR_ACCEPTED_PAST_WINDOWS + 1) * QR_WINDOW_SECONDS
-    return datetime.fromtimestamp(end, tz=UTC)
+def qr_code_for_window(session: ClassSession, *, secret: str, window: int) -> str:
+    """Código de uma janela: a aula em 22 caracteres e a assinatura em 16.
+
+    Curto de propósito, para o QR ter poucos quadrados e ser lido do fundo da sala.
+    """
+    message = f"axioma-qr:{session.id.hex}:{session.qr_token_hash}:{window}"
+    mac = hmac.new(secret.encode(), message.encode(), hashlib.sha256).digest()
+    return _b64(session.id.bytes) + _b64(mac[:12])
 
 
-def _qr_mac(secret: str, purpose: str, session: ClassSession, window: int) -> bytes:
-    seed = session.qr_token_hash or ""
-    message = f"axioma-qr:{purpose}:{session.id.hex}:{seed}:{window}"
-    return hmac.new(secret.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).digest()
-
-
-def qr_token_for_window(session: ClassSession, *, secret: str, window: int) -> str:
-    mac = base64.urlsafe_b64encode(_qr_mac(secret, "token", session, window)).decode()
-    return f"{session.id.hex}.{window}.{mac.rstrip('=')}"
-
-
-def qr_short_code_for_window(session: ClassSession, *, secret: str, window: int) -> str:
-    digest = _qr_mac(secret, "code", session, window)
-    # 256 é múltiplo de 32 (tamanho do alfabeto): o resto da divisão não tem viés.
-    return "".join(
-        _SHORT_CODE_ALPHABET[byte % len(_SHORT_CODE_ALPHABET)]
-        for byte in digest[:QR_SHORT_CODE_LENGTH]
-    )
-
-
-def qr_is_active(session: ClassSession, now: datetime) -> bool:
+def qr_is_open(session: ClassSession, now: datetime) -> bool:
     return (
         session.status == SessionStatus.ABERTA
-        and bool(session.qr_token_hash)
+        and session.qr_token_hash is not None
         and session.qr_expires_at is not None
         and ensure_utc(session.qr_expires_at) > ensure_utc(now)
     )
 
 
-def issue_session_qr(
-    session: ClassSession,
-    *,
-    secret: str,
-    frontend_url: str,
-    ttl_seconds: int,
-    now: datetime,
-    new_secret: bool,
-) -> IssuedQRCode:
-    """Emite o código da janela atual e prorroga o QR da aula por até 5 minutos.
-
-    Com `new_secret`, troca o segredo da aula e invalida todos os códigos anteriores.
-    """
-    if new_secret or not session.qr_token_hash:
+def show_qr(
+    session: ClassSession, *, secret: str, frontend_url: str, now: datetime
+) -> list[QRFrame]:
+    """Abre o QR da aula, ou o mantém aberto, e devolve os próximos códigos da tela."""
+    if not qr_is_open(session, now):
         session.qr_token_hash = secrets.token_hex(32)
-    ttl = max(1, min(ttl_seconds, QR_MAX_TTL_SECONDS))
-    session.qr_expires_at = ensure_utc(now) + timedelta(seconds=ttl)
+    session.qr_expires_at = ensure_utc(now) + QR_LIFETIME
 
-    window = qr_window(now)
-    token = qr_token_for_window(session, secret=secret, window=window)
-    short_code = qr_short_code_for_window(session, secret=secret, window=window)
-    session.qr_short_code = short_code
-    expires_at = min(session.qr_expires_at, _window_valid_until(window))
-
-    base = frontend_url.rstrip("/")
-    # O QR leva o token no fragmento (#), que o navegador não envia ao servidor nem
-    # grava nos logs de acesso; a página limpa o fragmento assim que o lê.
-    qr_url = f"{base}/painel/presenca#token={token}"
-    # Mantido no formato antigo só por compatibilidade da resposta da API; o site não
-    # usa este campo e o QR projetado não o contém.
-    checkin_url = f"{base}/painel/presenca?token={token}"
-    qr = segno.make(qr_url, error="m")
-    svg_data_uri = qr.svg_data_uri(scale=6, border=2, dark="#335c67", light="#f8f5ef")
-    return IssuedQRCode(
-        token=token,
-        short_code=short_code,
-        expires_at=expires_at,
-        checkin_url=checkin_url,
-        qr_url=qr_url,
-        svg_data_uri=svg_data_uri,
-    )
+    # O código vai no fragmento (#), que o navegador não manda ao servidor do site.
+    page = f"{frontend_url.rstrip('/')}/presenca#"
+    current = qr_window(now)
+    left_in_window = (current + 1) * QR_WINDOW_SECONDS - ensure_utc(now).timestamp()
+    frames = []
+    for offset in range(QR_FRAMES):
+        code = qr_code_for_window(session, secret=secret, window=current + offset)
+        # Sem `mask`, a biblioteca testa as oito possíveis, e isso se repete a cada código.
+        # Quase preto no branco: as cores do site somem em um projetor com a sala clara.
+        image = segno.make(page + code, error="m", mask=3).svg_data_uri(
+            scale=6, border=2, dark="#142227", light="#ffffff"
+        )
+        frames.append(QRFrame(image, QR_WINDOW_SECONDS if offset else left_in_window))
+    return frames
 
 
-def clear_session_qr(session: ClassSession) -> None:
+def hide_qr(session: ClassSession) -> None:
     session.qr_token_hash = None
-    session.qr_short_code = None
     session.qr_expires_at = None
 
 
-def parse_qr_token(token: str) -> tuple[UUID, int] | None:
-    """Extrai a aula e a janela de um token de QR, sem validá-lo."""
-    match = _QR_TOKEN_RE.fullmatch(token.strip())
-    if match is None:
+def session_of_code(code: str) -> UUID | None:
+    """A aula de um código de QR, ainda sem conferir a assinatura."""
+    if _QR_CODE_RE.fullmatch(code) is None:
         return None
-    return UUID(hex=match.group(1)), int(match.group(2))
+    return UUID(bytes=base64.urlsafe_b64decode(code[:22] + "=="))
 
 
-def verify_qr_token(session: ClassSession, token: str, *, secret: str, now: datetime) -> bool:
-    parsed = parse_qr_token(token)
-    if parsed is None or parsed[0] != session.id or not qr_is_active(session, now):
+def is_current_code(session: ClassSession, code: str, *, secret: str, now: datetime) -> bool:
+    if not qr_is_open(session, now):
         return False
-    window = parsed[1]
-    if window not in _accepted_windows(now):
-        return False
-    expected = qr_token_for_window(session, secret=secret, window=window)
-    return hmac.compare_digest(expected.encode(), token.strip().encode())
+    current = qr_window(now)
+    accepted = range(current - QR_ACCEPTED_PAST_WINDOWS, current + 1)
+    return any(
+        hmac.compare_digest(qr_code_for_window(session, secret=secret, window=window), code)
+        for window in accepted
+    )
 
 
-def normalize_short_code(code: str) -> str | None:
-    normalized = code.strip().upper()
-    if len(normalized) != QR_SHORT_CODE_LENGTH or any(
-        char not in _SHORT_CODE_ALPHABET for char in normalized
-    ):
-        return None
-    return normalized
+# --- Marcação --------------------------------------------------------------------------
 
 
-def verify_qr_short_code(
-    session: ClassSession, code: str, *, secret: str, now: datetime
+async def lock_session(db: AsyncSession, session_id: UUID) -> ClassSession | None:
+    """Trava a aula. Quem lança, confirma ou encerra passa por aqui, um de cada vez.
+
+    Sem a trava, uma presença do celular que entrasse no meio de um lançamento da equipe se
+    perderia ou derrubaria o lançamento.
+    """
+    return await db.scalar(
+        select(ClassSession)
+        .where(ClassSession.id == session_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+async def check_in(
+    db: AsyncSession, session: ClassSession, student_id: UUID, now: datetime
 ) -> bool:
-    normalized = normalize_short_code(code)
-    if normalized is None or not qr_is_active(session, now):
-        return False
-    matched = False
-    for window in _accepted_windows(now):
-        expected = qr_short_code_for_window(session, secret=secret, window=window)
-        # Sem parada antecipada: o tempo não indica qual janela coincidiu.
-        matched |= hmac.compare_digest(expected.encode(), normalized.encode())
-    return matched
+    """Dá a presença pelo celular, com a aula já travada. Falso se a equipe lançou outra coisa.
+
+    O lançamento da equipe vale mais: a tentativa só fica anotada, e a chamada a mostra.
+    """
+    record = await db.scalar(
+        select(AttendanceRecord).where(
+            AttendanceRecord.session_id == session.id,
+            AttendanceRecord.student_user_id == student_id,
+        )
+    )
+    if record is None:
+        db.add(
+            AttendanceRecord(
+                session_id=session.id,
+                student_user_id=student_id,
+                status=AttendanceStatus.PRESENTE,
+                method=AttendanceMethod.QR,
+                recorded_by_id=student_id,
+            )
+        )
+        await record_audit(
+            db, actor_id=student_id, action="academic.qr_checkin", target=str(session.id)
+        )
+        return True
+    if record.status == AttendanceStatus.PRESENTE:
+        return True
+    if record.refused_checkin_at is None:
+        # Só a primeira tentativa entra na auditoria, para repetir não a encher.
+        await record_audit(
+            db,
+            actor_id=student_id,
+            action="academic.qr_checkin_blocked",
+            target=str(session.id),
+            metadata={"existing_status": record.status.value},
+        )
+    record.refused_checkin_at = now
+    return False
 
 
 def compute_student_attendance_summary(

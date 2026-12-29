@@ -1,13 +1,11 @@
 from collections import defaultdict
-from typing import Annotated, NoReturn
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import delete, func, select
 
 from app.api.deps import AppSettings, CurrentUser, DbSession, require_roles
-from app.core.security import ensure_utc
 from app.models.academic import (
     Assessment,
     AttendanceMethod,
@@ -18,6 +16,7 @@ from app.models.academic import (
     Grade,
     MaterialCategory,
     SessionStatus,
+    StudentPhone,
 )
 from app.models.activity import Activity
 from app.models.base import utc_now
@@ -43,9 +42,12 @@ from app.schemas.academic import (
     GradebookStudentRow,
     GradeBulkUpdateRequest,
     GradeEntryPublic,
+    QRFramePublic,
     QRSessionOpenRequest,
     QRSessionResponse,
+    RosterPhone,
     SessionAttendanceResponse,
+    SessionCloseRequest,
     SessionCloseResponse,
     StudentAssessmentGradeItem,
     StudentAttendanceCourseSummary,
@@ -53,21 +55,16 @@ from app.schemas.academic import (
     StudentAttendanceSessionItem,
     StudentCourseGradesResponse,
     StudentGradesMeResponse,
-    StudentQRCheckinRequest,
+    WaitingPhone,
 )
 from app.services.activities import feedback_visible, settle_activities
 from app.services.attendance import (
-    QR_CHECKIN_FAILURE_WINDOW_SECONDS,
-    QR_CHECKIN_MAX_FAILURES,
-    QR_MAX_TTL_SECONDS,
-    clear_session_qr,
+    check_in,
     compute_student_attendance_summary,
-    issue_session_qr,
-    parse_qr_token,
-    qr_checkin_failure_limiter,
-    qr_is_active,
-    verify_qr_short_code,
-    verify_qr_token,
+    hide_qr,
+    lock_session,
+    qr_is_open,
+    show_qr,
 )
 from app.services.audit import record_audit
 from app.services.classes import enrolled_in, is_enrolled
@@ -99,6 +96,17 @@ async def _get_session_or_404(db: DbSession, session_id: UUID) -> ClassSession:
     session = (
         await db.execute(select(ClassSession).where(ClassSession.id == session_id))
     ).scalar_one_or_none()
+    if session is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Encontro/aula não encontrado.",
+        )
+    return session
+
+
+async def _lock_session_or_404(db: DbSession, session_id: UUID) -> ClassSession:
+    """A aula, travada para quem vai mudar a chamada."""
+    session = await lock_session(db, session_id)
     if session is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -435,6 +443,20 @@ async def get_session_attendance(
     roster, all_sessions, records_by_student = await _load_course_attendance_context(
         db, session.course_id
     )
+    phones: dict[UUID, RosterPhone] = {}
+    waiting_phones: dict[UUID, WaitingPhone] = {}
+    for phone in await db.scalars(
+        select(StudentPhone).where(
+            StudentPhone.student_user_id.in_([user.id for _app, user in roster])
+        )
+    ):
+        item = RosterPhone(id=phone.id, label=phone.label, registered_at=phone.created_at)
+        if phone.confirmed_at is not None:
+            phones[phone.student_user_id] = item
+        else:
+            waiting_phones[phone.student_user_id] = WaitingPhone(
+                **item.model_dump(), scanned_here=phone.waiting_session_id == session.id
+            )
 
     rows: list[AttendanceRowItem] = []
     for _app, user in roster:
@@ -448,6 +470,10 @@ async def get_session_attendance(
                 email=user.email,
                 status=current_rec.status if current_rec else None,
                 method=current_rec.method if current_rec else None,
+                marked_at=current_rec.marked_at if current_rec else None,
+                refused_checkin_at=current_rec.refused_checkin_at if current_rec else None,
+                phone=phones.get(user.id),
+                waiting_phone=waiting_phones.get(user.id),
                 note=current_rec.note if current_rec else None,
                 frequency_pct=att_summary.frequency_pct,
                 eligible_certificate=att_summary.eligible_certificate,
@@ -468,7 +494,7 @@ async def update_session_attendance(
     db: DbSession,
     actor: TeamStaff,
 ) -> SessionAttendanceResponse:
-    session = await _get_session_or_404(db, session_id)
+    session = await _lock_session_or_404(db, session_id)
     submitted_ids = [item.student_user_id for item in payload.records]
     if len(set(submitted_ids)) != len(submitted_ids):
         raise HTTPException(
@@ -499,6 +525,11 @@ async def update_session_attendance(
                 detail="Há estudante informado que não está matriculado nesta turma.",
             )
         rec = existing_recs.get(item.student_user_id)
+        if rec is not None and (rec.status, rec.note) == (item.status, item.note):
+            # Repetir a situação não troca a presença do celular por uma à mão. Só tira o
+            # aviso de quem leu o QR depois de uma falta: a equipe viu e a manteve.
+            rec.refused_checkin_at = None
+            continue
         audit_changes.append(
             {
                 "student_user_id": str(item.student_user_id),
@@ -523,14 +554,17 @@ async def update_session_attendance(
             rec.method = AttendanceMethod.MANUAL
             rec.note = item.note
             rec.recorded_by_id = actor.id
+            rec.marked_at = utc_now()
+            rec.refused_checkin_at = None
 
-    await record_audit(
-        db,
-        actor_id=actor.id,
-        action="academic.attendance_updated",
-        target=str(session.id),
-        metadata={"count": len(payload.records), "changes": audit_changes},
-    )
+    if audit_changes:
+        await record_audit(
+            db,
+            actor_id=actor.id,
+            action="academic.attendance_updated",
+            target=str(session.id),
+            metadata={"count": len(audit_changes), "changes": audit_changes},
+        )
     await db.commit()
     return await get_session_attendance(session.id, db, actor)
 
@@ -543,64 +577,30 @@ async def open_session_qr(
     actor: TeamStaff,
     settings: AppSettings,
 ) -> QRSessionResponse:
-    """Abre o QR da aula ou, se já estiver ativo, renova o código exibido.
-
-    A tela da equipe chama esta rota a cada 30 segundos, com `renew=true`. A renovação
-    mantém o segredo da aula, então os códigos emitidos nos últimos 5 minutos continuam
-    aceitos; abrir depois de desativar ou de o QR vencer gera um segredo novo.
-
-    Uma renovação nunca reabre um QR que a equipe desativou: sem QR aberto na aula
-    (nunca aberto ou desativado) ela responde 409. Um QR que só venceu, por exemplo numa
-    queda de rede da sala, ainda pode ser renovado: a tela volta sozinha quando a conexão
-    volta.
-    """
+    """Abre o QR da aula ou, com `renew`, manda os próximos códigos à tela que o mostra."""
     session = await _get_session_or_404(db, session_id)
     if session.status != SessionStatus.ABERTA:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Não é possível abrir QR Code em uma chamada já encerrada.",
         )
-
-    if payload.renew and not session.qr_token_hash:
+    # Um QR que só venceu, numa queda de rede da sala, ainda pode ser renovado.
+    if payload.renew and session.qr_token_hash is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="O QR Code desta aula foi desativado. Gere um novo para continuar.",
+            detail="O QR Code desta aula foi fechado. Abra de novo para continuar.",
         )
 
     now = utc_now()
-    renewing = qr_is_active(session, now)
-    ttl_seconds = min(payload.ttl_minutes * 60, QR_MAX_TTL_SECONDS)
-    issued = issue_session_qr(
-        session,
-        secret=settings.jwt_secret_key,
-        frontend_url=settings.frontend_url,
-        ttl_seconds=ttl_seconds,
-        now=now,
-        new_secret=not renewing,
-    )
-    if not renewing:
-        # Só a abertura entra na auditoria; as renovações a cada 30 s não.
+    if not payload.renew and not qr_is_open(session, now):
         await record_audit(
-            db,
-            actor_id=actor.id,
-            action="academic.qr_opened",
-            target=str(session.id),
-            metadata={
-                "ttl_minutes_requested": payload.ttl_minutes,
-                "ttl_seconds": ttl_seconds,
-            },
+            db, actor_id=actor.id, action="academic.qr_opened", target=str(session.id)
         )
-    await db.commit()
-    return QRSessionResponse(
-        session_id=session.id,
-        short_code=issued.short_code,
-        expires_at=issued.expires_at,
-        remaining_seconds=max(
-            0, int((ensure_utc(issued.expires_at) - ensure_utc(now)).total_seconds())
-        ),
-        checkin_url=issued.checkin_url,
-        qr_svg_data_uri=issued.svg_data_uri,
+    frames = show_qr(
+        session, secret=settings.jwt_secret_key, frontend_url=settings.frontend_url, now=now
     )
+    await db.commit()
+    return QRSessionResponse(frames=[QRFramePublic.model_validate(frame) for frame in frames])
 
 
 @router.post("/sessions/{session_id}/qr/close", response_model=ClassSessionPublic)
@@ -610,7 +610,7 @@ async def close_session_qr(
     actor: TeamStaff,
 ) -> ClassSessionPublic:
     session = await _get_session_or_404(db, session_id)
-    clear_session_qr(session)
+    hide_qr(session)
     await record_audit(
         db,
         actor_id=actor.id,
@@ -622,29 +622,100 @@ async def close_session_qr(
     return ClassSessionPublic.model_validate(session)
 
 
+@router.post("/phones/{phone_id}/confirm", status_code=status.HTTP_204_NO_CONTENT)
+async def confirm_phone(phone_id: UUID, db: DbSession, actor: TeamStaff) -> None:
+    """A equipe viu o aluno com este celular, que passa a marcar presença sozinho.
+
+    Se ele já leu o QR de uma aula, a presença entra junto.
+    """
+    seen_in = await db.scalar(
+        select(StudentPhone.waiting_session_id).where(StudentPhone.id == phone_id)
+    )
+    session = await lock_session(db, seen_in) if seen_in else None
+    phone = await db.scalar(
+        select(StudentPhone).where(StudentPhone.id == phone_id).with_for_update()
+    )
+    if phone is not None and phone.confirmed_at is not None:
+        return
+    if phone is None or phone.waiting_session_id != seen_in:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Este cadastro acabou de mudar. Confira a lista de novo."
+        )
+
+    replaced = await db.execute(
+        delete(StudentPhone).where(
+            StudentPhone.student_user_id == phone.student_user_id,
+            StudentPhone.confirmed_at.is_not(None),
+        )
+    )
+    now = utc_now()
+    phone.confirmed_at = now
+    phone.confirmed_by_id = actor.id
+    phone.waiting_session_id = None
+    if session is not None and session.status == SessionStatus.ABERTA:
+        await check_in(db, session, phone.student_user_id, now)
+    await record_audit(
+        db,
+        actor_id=actor.id,
+        action="academic.phone_confirmed",
+        target=str(phone.student_user_id),
+        metadata={"label": phone.label, "replaced_another": replaced.rowcount > 0},
+    )
+    await db.commit()
+
+
+@router.delete("/phones/{phone_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_phone(phone_id: UUID, db: DbSession, actor: TeamStaff) -> None:
+    """Recusa um celular à espera, ou descadastra um já confirmado."""
+    phone = await db.get(StudentPhone, phone_id)
+    if phone is None:
+        return
+    await db.delete(phone)
+    await record_audit(
+        db,
+        actor_id=actor.id,
+        action="academic.phone_removed",
+        target=str(phone.student_user_id),
+        metadata={"label": phone.label, "was_confirmed": phone.confirmed_at is not None},
+    )
+    await db.commit()
+
+
 @router.post("/sessions/{session_id}/close", response_model=SessionCloseResponse)
 async def close_class_session(
     session_id: UUID,
     db: DbSession,
     actor: TeamStaff,
+    payload: SessionCloseRequest | None = None,
 ) -> SessionCloseResponse:
-    session = await _get_session_or_404(db, session_id)
+    """Encerra a chamada: quem não tem registro fica com falta.
+
+    A contagem da sala pega o que o celular não vê, como a presença marcada de fora.
+    """
+    payload = payload or SessionCloseRequest()
+    session = await _lock_session_or_404(db, session_id)
     roster = await _load_enrolled_roster(db, session.course_id)
-    existing_ids = set(
-        (
-            await db.execute(
-                select(AttendanceRecord.student_user_id).where(
-                    AttendanceRecord.session_id == session.id
-                )
+    status_by_student = {
+        student_id: marked
+        for student_id, marked in await db.execute(
+            select(AttendanceRecord.student_user_id, AttendanceRecord.status).where(
+                AttendanceRecord.session_id == session.id
             )
         )
-        .scalars()
-        .all()
+    }
+    present = sum(
+        status_by_student.get(user.id) == AttendanceStatus.PRESENTE for _app, user in roster
     )
+    if payload.head_count not in (None, present) and not payload.despite_difference:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"A contagem não bate: {present} na chamada e {payload.head_count} na sala. "
+            "Confira pelo nome antes de encerrar.",
+        )
 
     absentees_marked = 0
     for _app, user in roster:
-        if user.id not in existing_ids:
+        if user.id not in status_by_student:
             db.add(
                 AttendanceRecord(
                     session_id=session.id,
@@ -657,9 +728,9 @@ async def close_class_session(
             absentees_marked += 1
 
     session.status = SessionStatus.ENCERRADA
-    session.qr_token_hash = None
-    session.qr_short_code = None
-    session.qr_expires_at = None
+    if payload.head_count is not None:
+        session.head_count = payload.head_count
+    hide_qr(session)
     await db.flush()
 
     roster_ctx, sessions, records_by_student = await _load_course_attendance_context(
@@ -695,6 +766,8 @@ async def close_class_session(
         metadata={
             "absentees_marked": absentees_marked,
             "dropout_alerts_count": len(alerts),
+            "present": present,
+            "head_count": payload.head_count,
         },
     )
     await db.commit()
@@ -791,178 +864,6 @@ async def get_my_attendance(
         )
 
     return StudentAttendanceMeResponse(courses=course_summaries)
-
-
-def _qr_checkin_limiter_key(student_id: UUID) -> str:
-    return f"qr-checkin:{student_id}"
-
-
-def _note_qr_checkin_failure(student_id: UUID) -> None:
-    qr_checkin_failure_limiter.hit(
-        _qr_checkin_limiter_key(student_id),
-        limit=QR_CHECKIN_MAX_FAILURES,
-        window_seconds=QR_CHECKIN_FAILURE_WINDOW_SECONDS,
-    )
-
-
-async def _block_qr_checkin(
-    db: DbSession,
-    student_id: UUID,
-    session_id: UUID,
-    existing: AttendanceRecord,
-) -> NoReturn:
-    """Recusa o check-in de quem a equipe já marcou (falta ou justificada) nesta aula."""
-    # Conta como tentativa falha: sem isso, repetir o check-in gravaria uma linha de
-    # auditoria por requisição, sem limite.
-    _note_qr_checkin_failure(student_id)
-    await record_audit(
-        db,
-        actor_id=student_id,
-        action="academic.qr_checkin_blocked",
-        target=str(session_id),
-        metadata={
-            "existing_status": existing.status.value,
-            "existing_method": existing.method.value,
-        },
-    )
-    await db.commit()
-    raise HTTPException(
-        status_code=status.HTTP_409_CONFLICT,
-        detail=(
-            "A equipe já registrou sua situação nesta aula. Se houver engano, "
-            "fale com a equipe do projeto."
-        ),
-    )
-
-
-@router.post("/attendance/qr-checkin", response_model=StudentAttendanceMeResponse)
-async def checkin_with_qr(
-    payload: StudentQRCheckinRequest,
-    db: DbSession,
-    student: StudentUser,
-    settings: AppSettings,
-) -> StudentAttendanceMeResponse:
-    limiter_key = _qr_checkin_limiter_key(student.id)
-    limit_state = qr_checkin_failure_limiter.peek(
-        limiter_key,
-        limit=QR_CHECKIN_MAX_FAILURES,
-        window_seconds=QR_CHECKIN_FAILURE_WINDOW_SECONDS,
-    )
-    if not limit_state.allowed:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=(
-                "Muitas tentativas de check-in com código inválido. Aguarde alguns "
-                "minutos ou peça à equipe para registrar sua presença."
-            ),
-            headers={"Retry-After": str(max(1, limit_state.retry_after_seconds))},
-        )
-
-    now = utc_now()
-    secret = settings.jwt_secret_key
-    matches: list[ClassSession] = []
-    if payload.token:
-        parsed = parse_qr_token(payload.token)
-        if parsed is not None:
-            candidate = await db.get(ClassSession, parsed[0])
-            if candidate is not None and verify_qr_token(
-                candidate, payload.token, secret=secret, now=now
-            ):
-                matches.append(candidate)
-    elif payload.short_code:
-        open_sessions = (
-            (
-                await db.execute(
-                    select(ClassSession).where(
-                        ClassSession.status == SessionStatus.ABERTA,
-                        ClassSession.qr_token_hash.is_not(None),
-                        ClassSession.qr_expires_at.is_not(None),
-                    )
-                )
-            )
-            .scalars()
-            .all()
-        )
-        matches = [
-            item
-            for item in open_sessions
-            if verify_qr_short_code(item, payload.short_code, secret=secret, now=now)
-        ]
-
-    if not matches:
-        _note_qr_checkin_failure(student.id)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="QR Code inválido, expirado ou chamada já encerrada.",
-        )
-
-    session: ClassSession | None = None
-    for candidate in matches:
-        if await is_enrolled(db, student.id, candidate.course_id):
-            session = candidate
-            break
-    if session is None:
-        _note_qr_checkin_failure(student.id)
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Você não está matriculado nesta turma.",
-        )
-
-    rec = (
-        await db.execute(
-            select(AttendanceRecord).where(
-                AttendanceRecord.session_id == session.id,
-                AttendanceRecord.student_user_id == student.id,
-            )
-        )
-    ).scalar_one_or_none()
-
-    if rec is not None:
-        # O check-in por QR só cria registro novo: nunca desfaz o que a equipe lançou.
-        if rec.status != AttendanceStatus.PRESENTE:
-            await _block_qr_checkin(db, student.id, session.id, rec)
-        return await get_my_attendance(db, student)
-
-    # Guardados antes do commit: o rollback expira os objetos da sessão e ler `.id` depois
-    # faria IO fora do contexto assíncrono (erro 500).
-    session_id, student_id = session.id, student.id
-    db.add(
-        AttendanceRecord(
-            session_id=session_id,
-            student_user_id=student_id,
-            status=AttendanceStatus.PRESENTE,
-            method=AttendanceMethod.QR,
-            recorded_by_id=student_id,
-        )
-    )
-    await record_audit(
-        db,
-        actor_id=student_id,
-        action="academic.qr_checkin",
-        target=str(session_id),
-    )
-    try:
-        await db.commit()
-    except IntegrityError:
-        # Outra requisição gravou o registro deste aluno nesta aula entre a consulta e o
-        # commit. Pode ser um segundo check-in do próprio aluno (já presente: nada a
-        # fazer) ou um lançamento da equipe (falta ou justificada), que não pode ser
-        # confirmado como presença.
-        await db.rollback()
-        # O rollback expira os objetos da sessão; sem recarregar o aluno, ler
-        # `student.id` em seguida faz IO fora do contexto assíncrono (erro 500).
-        await db.refresh(student)
-        winner = (
-            await db.execute(
-                select(AttendanceRecord).where(
-                    AttendanceRecord.session_id == session_id,
-                    AttendanceRecord.student_user_id == student_id,
-                )
-            )
-        ).scalar_one_or_none()
-        if winner is not None and winner.status != AttendanceStatus.PRESENTE:
-            await _block_qr_checkin(db, student_id, session_id, winner)
-    return await get_my_attendance(db, student)
 
 
 @router.get("/courses/{course_id}/gradebook", response_model=CourseGradebookResponse)
