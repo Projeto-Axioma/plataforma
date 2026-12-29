@@ -243,10 +243,11 @@ O desenho completo está em [chaves-mcp.md](chaves-mcp.md).
 - **Correção:** se o quadro for colaborativo por decisão, gravar o valor anterior na auditoria; se não, limitar a criador, responsáveis e ADM.
 
 #### AUZ-07 · Horas de extensão autodeclaradas sem limite nem aprovação
-- **Severidade:** baixa · **Esforço:** P a M · **Verificação:** [E] · **Status:** pendente (T-09).
-- **Onde:** `api/app/schemas/operations.py:153`.
+- **Severidade:** baixa · **Esforço:** P a M · **Verificação:** [E] · **Status:** corrigido em parte (29 de dezembro de 2026).
+- **Onde (antes):** `api/app/schemas/operations.py:153`.
 - **Cenário:** um MEMBRO lança 999,99 horas com data em 2099 (aceito em teste local). O valor segue para a planilha oficial.
-- **Nota:** o limite de 24 horas foi removido de propósito no commit `85af2f8`; a regra precisa ser decidida pela coordenação.
+- **Correção feita:** no máximo 12 horas por pessoa por dia, somando todos os registros da data, no painel e nas chaves MCP, inclusive quando o ADM registra por alguém (`_enforce_daily_limit`, em `api/app/api/v1/operations.py`). Os registros antigos não mudam. O limite de 24 horas por registro tinha saído no commit `85af2f8`.
+- **Falta:** recusar data futura ou fora da edição e decidir se as horas passam por aprovação (T-09).
 
 #### AUZ-08 · Documento aprovado pode ser trocado depois da matrícula
 - **Severidade:** baixa · **Esforço:** P · **Verificação:** [E] · **Status:** pendente (T-04).

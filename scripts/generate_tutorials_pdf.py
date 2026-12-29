@@ -537,7 +537,7 @@ def build_site_tutorial_html() -> str:
     </ul>
 
     <h3>3.3 Tarefas e Horas de Extensão (<code>/painel/tarefas</code>)</h3>
-    <p>Gerencie demandas em modo <strong>Kanban</strong> ou <strong>Lista</strong> com categorias, prazos, prioridades, responsáveis e links para Drive/GitHub. Ao mover uma tarefa para <em>Concluído</em>, o fluxo permite registrar as <strong>horas de extensão</strong> na mesma operação (também há lançamento avulso, <strong>sem teto rígido de 24h</strong> por registro). Cada <code>MEMBRO</code> visualiza, soma e remove <strong>apenas suas próprias horas</strong>; <code>ADM</code> e <code>SUPERVISOR</code> veem a consolidação completa da equipe e exportam o CSV para o CIE.</p>
+    <p>Gerencie demandas em modo <strong>Kanban</strong> ou <strong>Lista</strong> com categorias, prazos, prioridades, responsáveis e links para Drive/GitHub. Ao mover uma tarefa para <em>Concluído</em>, o fluxo permite registrar as <strong>horas de extensão</strong> na mesma operação (também há lançamento avulso, com <strong>no máximo 12 horas por pessoa por dia</strong>). Cada <code>MEMBRO</code> visualiza, soma e remove <strong>apenas suas próprias horas</strong>; <code>ADM</code> e <code>SUPERVISOR</code> veem a consolidação completa da equipe e exportam o CSV para o CIE.</p>
     <p><strong>Espelho no Google Sheets por edição (<code>Plataforma → Google Sheets</code>):</strong> quando vinculado na pasta <code>03_Equipe_e_Horas/</code> do Drive, a plataforma mantém automaticamente duas abas — <code>Página1</code> (formato em pares de colunas por integrante) e <code>Resumo</code> (consolidado normalizado por integrante e categoria) — com sincronização em segundo plano a cada lançamento/exclusão e botão manual de reenvio.</p>
 
     <div class="page-break"></div>
@@ -846,7 +846,7 @@ uv sync</pre>
           <td><code>registrar_horas_extensao</code></td>
           <td><code>read_write</code></td>
           <td><code>category</code>, <code>hours</code>, <code>activity_date</code>, <code>notes?</code>, <code>task_id?</code>, <code>edition_id?</code></td>
-          <td>Lança horas (<code>&gt; 0</code> até <code>999.99</code> h, sem teto de 24h) e aciona sync em segundo plano com a planilha se configurada.</td>
+          <td>Lança horas (no máximo 12 por dia, somando o que já está registrado na data) e aciona sync em segundo plano com a planilha se configurada.</td>
         </tr>
         <tr>
           <td><code>resumo_horas_extensao</code></td>

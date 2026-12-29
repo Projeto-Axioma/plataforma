@@ -69,7 +69,7 @@ Exemplo de configuração de um cliente MCP com o modo somente leitura ligado (o
 7. `listar_elegiveis_certificado`
 8. `listar_tarefas_equipe` (aceita `texto_completo`, ver abaixo)
 9. `criar_ou_atualizar_tarefa` (escrita; ausente em modo somente leitura)
-10. `registrar_horas_extensao` (escrita; ausente em modo somente leitura)
+10. `registrar_horas_extensao` (escrita; ausente em modo somente leitura; no máximo 12 horas por dia)
 11. `resumo_horas_extensao`
 
 ## O que o agente recebe: texto de terceiros é dado, não instrução

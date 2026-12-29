@@ -239,7 +239,12 @@ async def registrar_horas_extensao(
     task_id: str | None = None,
     edition_id: str | None = None,
 ) -> dict[str, Any]:
-    """Registra horas de extensão para o usuário dono da chave (escopo read_write)."""
+    """Registra horas de extensão para o usuário dono da chave (escopo read_write).
+
+    O limite é de 12 horas por dia, somando o que já está registrado na data. Se a API recusar,
+    mostre o motivo e pergunte à pessoa: não mude as horas nem as divida em outros dias por
+    conta própria.
+    """
     task = safe_optional_identifier(task_id, "task_id")
     edition = safe_optional_identifier(edition_id, "edition_id")
     payload: dict[str, Any] = {

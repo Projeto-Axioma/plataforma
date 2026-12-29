@@ -178,17 +178,6 @@ async def test_validation_rules_for_tasks_and_hours(
         )
         assert bad_hr.status_code == 422
 
-    over_24_hr = await client.post(
-        "/api/v1/extension-hours",
-        json={
-            "category": "aula",
-            "hours": 25,
-            "activity_date": date.today().isoformat(),
-        },
-    )
-    assert over_24_hr.status_code == 201
-    assert over_24_hr.json()["hours"] == 25.0
-
     missing_task_hr = await client.post(
         "/api/v1/extension-hours",
         json={

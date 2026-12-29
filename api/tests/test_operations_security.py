@@ -1,8 +1,7 @@
 """Segurança das rotas de tarefas e horas de extensão (T-09).
 
-Cobre KEY-06, AUZ-06, INJ-02, INJ-03, INF-07 e a validação do identificador da planilha
-de horas. O limite de horas por lançamento (AUZ-07) fica de fora de propósito: a regra
-depende da coordenação (o limite de 24 h foi retirado no commit 85af2f8).
+Cobre KEY-06, AUZ-06, AUZ-07 (só o limite de horas por dia), INJ-02, INJ-03, INF-07 e a
+validação do identificador da planilha de horas.
 """
 
 import asyncio
@@ -28,6 +27,7 @@ from app.models.edition import Edition
 from app.models.user import UserRole
 from app.services import extension_hours_sheets as svc
 from app.services.seed import ensure_initial_data
+from tests.sql_locks import capture_selects
 
 SHEET_ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-aBcD"  # 44 caracteres, como os reais
 SA_EMAIL = "axioma-sheets@axioma-test.iam.gserviceaccount.com"
@@ -65,7 +65,7 @@ def _fake_sa_b64() -> str:
     return base64.b64encode(json.dumps(payload).encode("utf-8")).decode("ascii")
 
 
-async def _post_hours(client: AsyncClient, **overrides: object) -> dict:
+async def _post_hours(client: AsyncClient, expected: int = 201, **overrides: object) -> dict:
     payload: dict = {
         "category": "aula",
         "hours": 1,
@@ -74,7 +74,7 @@ async def _post_hours(client: AsyncClient, **overrides: object) -> dict:
     }
     payload.update(overrides)
     resp = await client.post("/api/v1/extension-hours", json=payload)
-    assert resp.status_code == 201, resp.text
+    assert resp.status_code == expected, resp.text
     return resp.json()
 
 
@@ -300,6 +300,65 @@ async def test_task_edit_audit_truncates_long_titles_and_urls(
     ]
     assert len(previous["title"]) <= 121
     assert len(previous["external_url"]) <= 121
+
+
+# --- AUZ-07: no máximo 12 horas por pessoa por dia ----------------------------------
+
+
+async def test_daily_limit_adds_up_everything_logged_on_the_date(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    membro = await _login(client, UserRole.MEMBRO)
+    refused = await _post_hours(client, 400, hours=250)
+    assert refused["detail"] == (
+        "O limite é de 12 horas de extensão por dia. "
+        "Se o trabalho tomou vários dias, registre cada um na sua data."
+    )
+    first = await _post_hours(client, hours=10.5)
+
+    # O dia é um só, mesmo que o registro vá para outra edição.
+    other_edition = Edition(code="2027.2", title="Ciclo 2027.2", status="planejamento")
+    db_session.add(other_edition)
+    await db_session.commit()
+    refused = await _post_hours(client, 400, hours=1.75, edition_id=str(other_edition.id))
+    assert refused["detail"] == (
+        "O limite é de 12 horas de extensão por dia. "
+        "Em 10/03/2027 já há 10,5 h registradas (espaço para mais 1,5 h)."
+    )
+    await _post_hours(client, hours=1.5, edition_id=str(other_edition.id))
+    refused = await _post_hours(client, 400, hours=0.25)
+    assert refused["detail"].endswith("Em 10/03/2027 já há 12 h registradas.")
+
+    # Outra data e outra pessoa têm o próprio limite.
+    await _post_hours(client, hours=12, activity_date="2027-03-11")
+    await _login(client, UserRole.ADM)
+    await _post_hours(client, hours=12)
+    # O ADM que registra por alguém segue o limite dessa pessoa.
+    await _post_hours(client, 400, hours=1, member_id=membro["id"])
+    assert (await client.delete(f"/api/v1/extension-hours/{first['id']}")).status_code == 204
+    await _post_hours(client, hours=10.5, member_id=membro["id"])
+
+
+async def test_daily_limit_locks_the_member_before_adding_up(client: AsyncClient) -> None:
+    """Sem a trava, dois registros enviados juntos passariam os dois do limite."""
+    await _login(client, UserRole.MEMBRO)
+    with capture_selects() as captured:
+        await _post_hours(client)
+    lock = next(sql for sql in captured if "FROM users" in sql and "FOR NO KEY UPDATE" in sql)
+    total = next(sql for sql in captured if "sum(extension_hours.hours)" in sql)
+    assert captured.index(lock) < captured.index(total)
+
+
+async def test_daily_limit_applies_to_the_mcp_key(client: AsyncClient) -> None:
+    headers = {"Authorization": f"Bearer {await _api_key(client, UserRole.MEMBRO)}"}
+    entry = {"category": "aula", "activity_date": "2027-03-10"}
+    url = "/api/v1/extension-hours"
+    refused = await client.post(url, json={**entry, "hours": 250}, headers=headers)
+    assert refused.status_code == 400
+    accepted = await client.post(url, json={**entry, "hours": 10}, headers=headers)
+    assert accepted.status_code == 201
+    refused = await client.post(url, json={**entry, "hours": 2.5}, headers=headers)
+    assert refused.json()["detail"].endswith("já há 10 h registradas (espaço para mais 2 h).")
 
 
 # --- INJ-02: CSV com todas as células entre aspas -----------------------------------

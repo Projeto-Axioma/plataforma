@@ -144,7 +144,7 @@ Tarefas que só uma pessoa com acesso aos painéis pode fazer estão no fim (H-0
 - **Escopo:**
   1. MEMBRO vê só as próprias horas na lista e no resumo (mesmo filtro do CSV); sem `email` nas respostas quando o canal é `mcp`.
   2. Auditoria da edição de tarefa com o valor anterior, truncado.
-  3. Limites para horas: valor máximo por lançamento e data dentro da edição e não futura. **Pergunte à coordenação antes:** o limite de 24 horas foi removido de propósito no commit `85af2f8`.
+  3. Data das horas dentro da edição e não futura. **Pergunte à coordenação antes.** O limite de 12 horas por pessoa por dia já existe.
   4. `csv.QUOTE_ALL` nas exportações.
   5. Validar o identificador da planilha de horas (mesma expressão de T-06).
   6. Espelhamento no Sheets fora da requisição, com uma trava por edição e reaproveitamento do token.
