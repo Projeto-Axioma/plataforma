@@ -53,7 +53,7 @@ Pontos principais:
 | INJ-01 | Texto de usuário neutralizado antes de ir para o Sheets e o CSV da turma | `api/app/services/sheets_sync.py:89` |
 | WEB-01 | `/docs`, `/redoc` e `/openapi.json` desligados fora de development; CSP restritiva em toda resposta da API | `api/app/main.py:42`, `api/app/core/emergency.py` |
 | WEB-02 | Cabeçalhos de segurança no site; CSP completa em modo somente relatório | `next.config.ts:61` |
-| WEB-03 | `/api/revalidate` recusa requisição de outra origem | `app/api/revalidate/route.ts:18` |
+| WEB-03 | `/api/revalidate` recusa requisição de outra origem | `app/api/revalidate/route.ts:22` |
 | KEY-03 | MCP valida identificadores e avisa o agente de que o texto devolvido é dado, não instrução | `mcp/axioma_mcp/client.py:15`, `mcp/axioma_mcp/server.py:11` |
 | CI (novo) | Varredura de segredos no CI, com revogação automática de chaves `axm_` | `scripts/scan_segredos.py`, `.github/workflows/ci.yml`, `.gitleaks.toml` |
 | Incidente (novo) | Kill switch e modo de emergência | `scripts/kill_switch.py`, `api/app/core/emergency.py`, migration `0008_security_hardening` |
@@ -366,7 +366,7 @@ O desenho completo está em [chaves-mcp.md](chaves-mcp.md).
 
 #### WEB-03 · `/api/revalidate` aceitava requisição de outra origem
 - **Severidade:** baixa · **Esforço:** P · **Verificação:** [E] · **Status:** corrigido nesta branch.
-- **Onde:** `app/api/revalidate/route.ts:18`.
+- **Onde:** `app/api/revalidate/route.ts:22`.
 - **Cenário:** a única barreira contra CSRF era o `SameSite` do cookie. O dano máximo era revalidar três páginas da lista permitida.
 - **Como a rota autentica:** não há segredo compartilhado. A rota repassa o cookie a `/api/v1/auth/me` e exige perfil ADM. Isso está correto.
 

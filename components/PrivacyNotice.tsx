@@ -228,6 +228,10 @@ export default function PrivacyNotice() {
                   colegas.
                 </li>
                 <li>
+                  No blog, o nome de quem assina um texto é público. Quem é menor de
+                  idade só assina com a autorização do responsável.
+                </li>
+                <li>
                   Não repassamos os dados a pessoas de fora da equipe do projeto.
                 </li>
               </ul>

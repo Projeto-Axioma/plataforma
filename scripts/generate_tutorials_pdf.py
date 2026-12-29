@@ -492,6 +492,7 @@ def build_site_tutorial_html() -> str:
       <li><strong>Catálogo de Cursos (<code>/catalogo</code>):</strong> lista os <strong>19 minicursos</strong> e os <strong>3 cursos longos</strong> (incluindo <em>Probabilidade e Cálculo</em>) sincronizados com o acervo <code>Projeto-Axioma/aulas</code>, grade anual por ciclo, formatos de aula e indicador acessível de abstração de 0 a 10.</li>
       <li><strong>Equipe (<code>/equipe</code>):</strong> apresenta as seções verticais (<em>Coordenação</em>, <em>Professores</em>, <em>Organização</em>, <em>Equipe fundadora</em> e <em>Ex-integrantes</em>) com retratos padronizados em <code>3:4</code> e descrição curta. As publicações feitas pela coordenação atualizam a página imediatamente.</li>
       <li><strong>Seleção (<code>/selecao</code>) e Contato (<code>/contato</code>):</strong> regras vigentes da Chamada 2027.1 (25 vagas por minicurso, 10 por curso longo) e canal oficial <code>extensao@impatech.edu.br</code>.</li>
+      <li><strong>Postulado, o blog (<code>/postulado</code>):</strong> textos curtos sobre matemática, computação, dados e física. A aba só aparece no menu depois do primeiro texto publicado.</li>
       <li><strong>Aviso de Privacidade (<code>/privacidade</code>):</strong> diretrizes de tratamento de dados, uso de registros de auditoria e direitos dos titulares.</li>
     </ul>
 
@@ -540,6 +541,12 @@ def build_site_tutorial_html() -> str:
     <h3>3.3 Tarefas e Horas de Extensão (<code>/painel/tarefas</code>)</h3>
     <p>Gerencie demandas em modo <strong>Kanban</strong> ou <strong>Lista</strong> com categorias, prazos, prioridades, responsáveis e links para Drive/GitHub. Ao mover uma tarefa para <em>Concluído</em>, o fluxo permite registrar as <strong>horas de extensão</strong> na mesma operação (também há lançamento avulso, com <strong>no máximo 12 horas por pessoa por dia</strong>). Cada <code>MEMBRO</code> visualiza, soma e remove <strong>apenas suas próprias horas</strong>; <code>ADM</code> e <code>SUPERVISOR</code> veem a consolidação completa da equipe e exportam o CSV para o CIE.</p>
     <p><strong>Espelho no Google Sheets por edição (<code>Plataforma → Google Sheets</code>):</strong> quando vinculado na pasta <code>03_Equipe_e_Horas/</code> do Drive, a plataforma mantém automaticamente duas abas — <code>Página1</code> (formato em pares de colunas por integrante) e <code>Resumo</code> (consolidado normalizado por integrante e categoria) — com sincronização em segundo plano a cada lançamento/exclusão e botão manual de reenvio.</p>
+
+    <h3>3.4 Textos do Blog (<code>/painel/postulado</code>)</h3>
+    <ul>
+      <li><strong>Escrever:</strong> <code>ADM</code> e <code>MEMBRO</code> escrevem os próprios textos e publicam os de alunos e convidados, com o nome deles em <strong>Quem assina</strong>. Se a pessoa for menor de idade, combine antes com o responsável. O editor aceita fórmulas e imagens e mostra ao lado como a página vai ficar.</li>
+      <li><strong>Publicar:</strong> com o texto pronto, clique em <strong>Enviar para revisão</strong>. Um <code>ADM</code> lê e publica, ou devolve com um recado. Depois de publicado, só um <code>ADM</code> muda o texto ou o tira do ar.</li>
+    </ul>
 
     <div class="page-break"></div>
     <h2>4. Coordenação, Supervisão e Auditoria (<code>SUPERVISOR</code> e <code>ADM</code>)</h2>
