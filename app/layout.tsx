@@ -5,6 +5,7 @@ import {
   Jost,
 } from "next/font/google";
 import Navbar from "@/components/Navbar";
+import { hasPublishedPosts } from "@/lib/blog-public";
 import "./globals.css";
 
 // Direção "Compasso": Jost em títulos, menu e botões (geométrica, o "o" é um
@@ -45,7 +46,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
@@ -62,7 +63,7 @@ export default function RootLayout({
         >
           Pular para o conteúdo principal
         </a>
-        <Navbar />
+        <Navbar showBlog={await hasPublishedPosts()} />
         {children}
       </body>
     </html>

@@ -29,9 +29,7 @@ FROM deps AS runner
 RUN addgroup --system --gid 1001 appgroup \
   && adduser --system --uid 1001 --ingroup appgroup appuser
 COPY --chown=appuser:appgroup . .
-RUN mkdir -p /app/storage \
-  && chown appuser:appgroup /app/storage \
-  && chmod +x /app/entrypoint.sh
+RUN chmod +x /app/entrypoint.sh
 USER appuser
 EXPOSE 5001
 ENTRYPOINT ["sh", "/app/entrypoint.sh"]

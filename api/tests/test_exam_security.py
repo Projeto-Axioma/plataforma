@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.v1 import exams as exams_module
 from app.api.v1 import selection as selection_module
+from app.core.config import Settings
 from app.models.edition import Edition
 from app.models.selection import (
     Application,
@@ -28,6 +29,8 @@ from app.models.selection import (
 )
 from app.models.user import UserRole
 from app.services.seed import seed_initial_edition
+from tests.application_payload import HOME_AND_SATURDAYS
+from tests.session_cookie import login_minutes
 from tests.sql_locks import capture_selects, locked_selects
 
 PASSWORD = "senha-candidato-123"
@@ -67,6 +70,7 @@ async def _apply_minicurso(
             "modality": "minicurso",
             "is_returning_student": returning,
             "school_name": "Escola Estadual",
+            **HOME_AND_SATURDAYS,
             "school_type": "publica",
             "grade_level": "2_em",
             "birth_date": "2006-01-12",
@@ -346,6 +350,34 @@ async def test_attempt_left_running_with_exam_closed_is_finalized_on_read(
     assert save.status_code == 409
     mine = (await client.get("/api/v1/exams/attempts/me")).json()
     assert mine["attempt"]["status"] == "corrigida"
+
+
+async def test_login_lasts_until_the_exam_ends(
+    client: AsyncClient, db_session: AsyncSession, test_settings: Settings
+) -> None:
+    """A prova dura três horas, e o login, uma: sem isto ele acabava no meio dela."""
+    await _update_edition(db_session, exam_open=True)
+    email = "login.prova@exemplo.org"
+    await _candidate_with_application(client, email)
+    assert login_minutes(client, test_settings) == 60
+    state = (await client.post("/api/v1/exams/attempts/start")).json()
+    assert login_minutes(client, test_settings) == 195
+
+    # Quem entra de novo no meio da prova volta à página, que lê a tentativa.
+    await _login(client, email)
+    assert login_minutes(client, test_settings) == 60
+    await client.get("/api/v1/exams/attempts/me")
+    assert login_minutes(client, test_settings) == 195
+    await _login(client, email)
+    answer = f"/api/v1/exams/attempts/me/answers/{state['questions'][0]['id']}"
+    assert (await client.put(answer, json={"selected_option": "C"})).status_code == 200
+    assert login_minutes(client, test_settings) == 195
+
+    # Entregue a prova, o login volta a durar uma hora, e ler o resultado não o estica.
+    await client.post("/api/v1/exams/attempts/me/submit")
+    assert login_minutes(client, test_settings) == 60
+    await client.get("/api/v1/exams/attempts/me")
+    assert login_minutes(client, test_settings) == 60
 
 
 async def test_edition_window_validation(client: AsyncClient, db_session: AsyncSession) -> None:
@@ -787,6 +819,7 @@ async def test_concurrent_application_returns_409(
             "modality": "minicurso",
             "is_returning_student": False,
             "school_name": "Escola Estadual",
+            **HOME_AND_SATURDAYS,
             "school_type": "publica",
             "grade_level": "2_em",
             "birth_date": "2006-01-12",
@@ -820,6 +853,7 @@ async def test_application_create_is_rate_limited(client: AsyncClient) -> None:
                 "modality": "minicurso",
                 "is_returning_student": False,
                 "school_name": "Escola Estadual",
+                **HOME_AND_SATURDAYS,
                 "school_type": "publica",
                 "grade_level": "2_em",
                 "birth_date": "2006-01-12",

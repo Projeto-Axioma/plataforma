@@ -53,7 +53,7 @@ Pontos principais:
 | INJ-01 | Texto de usuário neutralizado antes de ir para o Sheets e o CSV da turma | `api/app/services/sheets_sync.py:89` |
 | WEB-01 | `/docs`, `/redoc` e `/openapi.json` desligados fora de development; CSP restritiva em toda resposta da API | `api/app/main.py:42`, `api/app/core/emergency.py` |
 | WEB-02 | Cabeçalhos de segurança no site; CSP completa em modo somente relatório | `next.config.ts:61` |
-| WEB-03 | `/api/revalidate` recusa requisição de outra origem | `app/api/revalidate/route.ts:18` |
+| WEB-03 | `/api/revalidate` recusa requisição de outra origem | `app/api/revalidate/route.ts:22` |
 | KEY-03 | MCP valida identificadores e avisa o agente de que o texto devolvido é dado, não instrução | `mcp/axioma_mcp/client.py:15`, `mcp/axioma_mcp/server.py:11` |
 | CI (novo) | Varredura de segredos no CI, com revogação automática de chaves `axm_` | `scripts/scan_segredos.py`, `.github/workflows/ci.yml`, `.gitleaks.toml` |
 | Incidente (novo) | Kill switch e modo de emergência | `scripts/kill_switch.py`, `api/app/core/emergency.py`, migration `0008_security_hardening` |
@@ -128,14 +128,15 @@ Além dos testes, a API (uvicorn com SQLite migrado pelo Alembic) e o site (`nex
 #### AUT-06 · Logout não invalida a sessão no servidor
 - **Severidade:** baixa · **Esforço:** P · **Verificação:** [C] · **Status:** pendente (T-12, decisão de produto).
 - **Onde:** `api/app/api/v1/auth.py:273`.
-- **Cenário:** igual ao de AUT-01, mas sem troca de senha: quem copiou o cookie continua com acesso até ele expirar (60 minutos).
+- **Cenário:** igual ao de AUT-01, mas sem troca de senha: quem copiou o cookie continua com acesso até ele expirar (60 minutos ou, no meio de uma prova com tempo marcado, até 15 minutos depois do fim dela).
 - **Correção:** incrementar `session_version` no logout, ou oferecer "sair de todos os aparelhos" como ação separada.
 
-#### AUT-07 · Recuperação de senha não entrega o token fora do modo de desenvolvimento
-- **Severidade:** baixa · **Esforço:** G · **Verificação:** [C] · **Status:** pendente (T-21).
-- **Onde:** `api/app/api/v1/auth.py:307` a `:370`. O token é gerado e gravado, mas só é devolvido quando `dev_bypass_enabled` (`:361`). Não há envio de e-mail.
-- **Cenário:** não é exploração. O candidato que esquece a senha fica sem recuperar a conta, e a equipe acaba tentada a redefinir senhas à mão, por canais sem controle.
-- **Correção:** integrar um serviço de e-mail transacional. Serve também à verificação de e-mail (EXM-01, AUT-04).
+#### AUT-07 · Recuperação de senha não entregava o token fora do modo de desenvolvimento
+- **Severidade:** baixa · **Esforço:** G · **Verificação:** [C] · **Status:** corrigido em parte.
+- **Onde:** `api/app/services/password_reset.py`, `api/app/api/v1/password_resets.py`, `components/painel/PasswordResetsPanel.tsx`.
+- **Cenário:** não era exploração. O candidato que esquecia a senha ficava sem recuperar a conta, e a equipe acabava tentada a redefinir senhas à mão, por canais sem controle.
+- **Correção feita:** o pedido do candidato espera no painel, em "Senhas esquecidas". Um ADM gera o link, que vale 2 dias e uma única troca, e o manda para o e-mail da conta. Só o e-mail prova de quem é a conta: quem tiver o link troca a senha. Cada link gerado entra na auditoria com o ADM que o gerou (`auth.password_reset_link_issued`), e o código fica no fragmento do endereço, fora dos registros de acesso.
+- **Falta:** mandar o link sem passar por um ADM, com um serviço de e-mail transacional (T-21). Serve também à verificação de e-mail (EXM-01, AUT-04).
 
 #### AUT-08 · Promoção a ADM sem segundo fator e sem conta protegida quando `OWNER_EMAILS` está vazio
 - **Severidade:** baixa · **Esforço:** M · **Verificação:** [C] (o valor em produção é [H]) · **Status:** pendente (T-13).
@@ -242,10 +243,11 @@ O desenho completo está em [chaves-mcp.md](chaves-mcp.md).
 - **Correção:** se o quadro for colaborativo por decisão, gravar o valor anterior na auditoria; se não, limitar a criador, responsáveis e ADM.
 
 #### AUZ-07 · Horas de extensão autodeclaradas sem limite nem aprovação
-- **Severidade:** baixa · **Esforço:** P a M · **Verificação:** [E] · **Status:** pendente (T-09).
-- **Onde:** `api/app/schemas/operations.py:153`.
+- **Severidade:** baixa · **Esforço:** P a M · **Verificação:** [E] · **Status:** corrigido em parte (29 de dezembro de 2026).
+- **Onde (antes):** `api/app/schemas/operations.py:153`.
 - **Cenário:** um MEMBRO lança 999,99 horas com data em 2099 (aceito em teste local). O valor segue para a planilha oficial.
-- **Nota:** o limite de 24 horas foi removido de propósito no commit `85af2f8`; a regra precisa ser decidida pela coordenação.
+- **Correção feita:** no máximo 12 horas por pessoa por dia, somando todos os registros da data, no painel e nas chaves MCP, inclusive quando o ADM registra por alguém (`_enforce_daily_limit`, em `api/app/api/v1/operations.py`). Os registros antigos não mudam. O limite de 24 horas por registro tinha saído no commit `85af2f8`.
+- **Falta:** recusar data futura ou fora da edição e decidir se as horas passam por aprovação (T-09).
 
 #### AUZ-08 · Documento aprovado pode ser trocado depois da matrícula
 - **Severidade:** baixa · **Esforço:** P · **Verificação:** [E] · **Status:** pendente (T-04).
@@ -287,7 +289,7 @@ O desenho completo está em [chaves-mcp.md](chaves-mcp.md).
 - **Correção:** validar no servidor (matrícula em edição anterior) ou marcar como "não verificado" no painel.
 
 #### EXM-05 · Presença por QR: código repassável e check-in que desfaz falta lançada à mão
-- **Severidade:** média · **Esforço:** M · **Verificação:** [E] · **Status:** pendente (T-07).
+- **Severidade:** média · **Esforço:** M · **Verificação:** [E] · **Status:** corrigido depois da auditoria (T-07).
 - **Onde:** `api/app/api/v1/academic.py:705` a `:780` (a sobrescrita está em `:770`), `api/app/schemas/academic.py:119` (validade de até 240 minutos).
 - **Cenário:** um aluno presente manda o código de 6 caracteres no grupo da turma e os colegas ausentes marcam presença de casa. Um aluno com falta lançada à mão refaz o check-in e volta a "presente". A frequência decide o certificado (regra dos 75%).
 - **O que já está certo:** não dá para marcar presença por outra pessoa, adivinhar o código, usá-lo depois do prazo nem usar o de outra turma.
@@ -314,10 +316,11 @@ O desenho completo está em [chaves-mcp.md](chaves-mcp.md).
 - **Falta:** validar a estrutura do arquivo (regravar imagens com Pillow, recusar PDF com `/JavaScript`, `/OpenAction` ou `/Launch`). Tarefa T-04.
 
 #### UPL-03 · Documentos de identidade de menores em disco local efêmero, sem criptografia e sem exclusão
-- **Severidade:** média · **Esforço:** M a G · **Verificação:** [C] (o ambiente real é [H]) · **Status:** pendente (T-05 e H-02).
-- **Onde:** `api/app/core/config.py:58` (`upload_dir = "./storage"`), `render.yaml` (sem disco e sem `UPLOAD_DIR`).
+- **Severidade:** média · **Esforço:** M a G · **Verificação:** [C] (o ambiente real é [H]) · **Status:** corrigido em parte (28 de dezembro de 2026).
+- **Onde (antes):** `api/app/core/config.py:58` (`upload_dir = "./storage"`), `render.yaml` (sem disco e sem `UPLOAD_DIR`).
 - **Cenário:** cada deploy, reinício ou suspensão por inatividade apaga os arquivos; as linhas no banco continuam "aprovado" e o download passa a dar 404. Enquanto existem, os arquivos ficam em claro e nada os apaga ao fim da edição.
-- **Correção:** armazenamento de objetos privado com criptografia e URL assinada curta, ou coluna binária no PostgreSQL como já se faz com as fotos da equipe; política de retenção e exclusão.
+- **Correção feita:** os arquivos saem do disco. Entram no banco e seguem para uma pasta de drive compartilhado restrita à coordenação ([integração com o Drive](../integracao-drive.md#documentos-de-matrícula)).
+- **Falta:** criar e vincular o drive compartilhado (H-02) e a rotina de exclusão no fim do prazo de guarda (T-05).
 
 ### Injeção
 
@@ -363,7 +366,7 @@ O desenho completo está em [chaves-mcp.md](chaves-mcp.md).
 
 #### WEB-03 · `/api/revalidate` aceitava requisição de outra origem
 - **Severidade:** baixa · **Esforço:** P · **Verificação:** [E] · **Status:** corrigido nesta branch.
-- **Onde:** `app/api/revalidate/route.ts:18`.
+- **Onde:** `app/api/revalidate/route.ts:22`.
 - **Cenário:** a única barreira contra CSRF era o `SameSite` do cookie. O dano máximo era revalidar três páginas da lista permitida.
 - **Como a rota autentica:** não há segredo compartilhado. A rota repassa o cookie a `/api/v1/auth/me` e exige perfil ADM. Isso está correto.
 
@@ -388,7 +391,7 @@ O desenho completo está em [chaves-mcp.md](chaves-mcp.md).
 - **Cenário:** com o relógio atrasado, o candidato vê mais tempo do que tem e a API recusa as últimas respostas.
 
 #### WEB-08 · Token do QR na query string
-- **Severidade:** baixa · **Esforço:** P · **Verificação:** [C] · **Status:** pendente (T-07).
+- **Severidade:** baixa · **Esforço:** P · **Verificação:** [C] · **Status:** corrigido depois da auditoria (T-07).
 - **Onde:** `components/academic/StudentAttendanceWorkspace.tsx:16`. O token fica no histórico do navegador e nos logs de acesso.
 
 #### WEB-09 · Páginas autenticadas sem `noindex` e sem `robots.txt`
@@ -565,10 +568,10 @@ Para não reauditar:
 - **Senhas**: Argon2 (`argon2-cffi`) com os parâmetros padrão da biblioteca.
 - **Cookie de sessão**: `HttpOnly`, `Secure` fora de development, `SameSite=Lax` pelo `render.yaml`.
 - **OAuth do Google**: `email_verified` e sufixo do domínio conferidos; e-mails institucionais barrados no login por senha.
-- **Token de recuperação de senha**: aleatório, guardado só como hash, uso único, validade de 30 minutos.
+- **Token de recuperação de senha**: aleatório, guardado só como hash, uso único, validade de 2 dias. Gerar outro link ou trocar a senha cancela os anteriores; um pedido feito por terceiros, não.
 - **Chaves de API**: hash SHA-256 de 256 bits aleatórios (adequado para segredo de alta entropia; não precisa de sal nem de hash lento); lista fechada de rotas; SUPERVISOR só lê; a chave de um usuário desativado ou rebaixado para ALUNO para de funcionar.
 - **Prova**: o gabarito não vai ao navegador; prazo e correção no servidor; uma tentativa por inscrição.
-- **Envio de documentos**: tipo detectado pelo conteúdo; nome em disco aleatório; proteção contra path traversal; download só para o dono e para revisores, como anexo e com `nosniff`.
+- **Envio de documentos**: tipo detectado pelo conteúdo; nenhum arquivo em disco; download só para o dono e para revisores, como anexo e com `nosniff`.
 - **Fotos da equipe**: só ADM envia; regravadas como JPEG sem EXIF; limite de 16 megapixels; guardadas no banco.
 - **Integrações Google**: hosts fixos, tempos limite, sem seguir redirecionamentos, credencial nunca em resposta ou log.
 - **Site**: nenhum `dangerouslySetInnerHTML`, `eval` ou `localStorage`; todos os `target="_blank"` com `rel="noopener noreferrer"`; sem redirecionamento aberto; nenhum segredo em `NEXT_PUBLIC_*`.

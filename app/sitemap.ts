@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { getPublishedPosts } from "@/lib/blog-public";
 import { SITE_URL } from "@/lib/site";
 
 const PAGINAS: Array<{
@@ -16,12 +17,27 @@ const PAGINAS: Array<{
   { caminho: "/llms.txt", prioridade: 0.3, frequencia: "monthly" },
 ];
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const agora = new Date();
-  return PAGINAS.map(({ caminho, prioridade, frequencia }) => ({
+  const paginas = PAGINAS.map(({ caminho, prioridade, frequencia }) => ({
     url: `${SITE_URL}${caminho}`,
     lastModified: agora,
     changeFrequency: frequencia,
     priority: prioridade,
   }));
+  const textos = await getPublishedPosts();
+  if (textos.length === 0) return paginas;
+  return [
+    ...paginas,
+    {
+      url: `${SITE_URL}/postulado`,
+      lastModified: textos[0].published_at,
+      changeFrequency: "weekly",
+      priority: 0.7,
+    },
+    ...textos.map(({ slug, published_at }) => ({
+      url: `${SITE_URL}/postulado/${slug}`,
+      lastModified: published_at,
+    })),
+  ];
 }

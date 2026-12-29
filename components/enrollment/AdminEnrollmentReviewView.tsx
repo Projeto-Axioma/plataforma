@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import DocumentsDrivePanel from "@/components/enrollment/DocumentsDrivePanel";
 import {
   ApiError,
   confirmEnrollment,
@@ -139,6 +140,8 @@ export default function AdminEnrollmentReviewView() {
           promover automaticamente a conta do candidato para Aluno.
         </p>
       </section>
+
+      <DocumentsDrivePanel />
 
       {hiddenCount > 0 && (
         <div

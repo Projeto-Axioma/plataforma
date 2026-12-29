@@ -18,7 +18,7 @@ const DADOS_COLETADOS: Array<{ momento: string; dados: string }> = [
   {
     momento: "Inscrição no processo seletivo",
     dados:
-      "dados escolares (nome da escola, tipo de escola e ano em que você estuda), data de nascimento, cursos escolhidos e, para quem é menor de idade, nome e e-mail do responsável. Também ficam guardadas as respostas e a nota da prova online.",
+      "município e bairro onde você mora, se pode vir aos sábados, dados escolares (nome da escola, tipo de escola e ano em que você estuda), data de nascimento, cursos escolhidos e, para quem é menor de idade, nome e e-mail do responsável. Se você quiser informar, também conquistas acadêmicas e instituição parceira. Ficam guardadas ainda as respostas e a nota da prova online.",
   },
   {
     momento: "Matrícula",
@@ -28,7 +28,7 @@ const DADOS_COLETADOS: Array<{ momento: string; dados: string }> = [
   {
     momento: "Aulas",
     dados:
-      "frequência (presenças e faltas, inclusive o registro por QR Code) e notas dos testes e das provas.",
+      "frequência (presenças e faltas), notas dos testes e das provas, suas respostas nas atividades feitas pelo site e o que você escreve no fórum de dúvidas da turma. Se você marca a presença pelo celular, guardamos o tipo do aparelho e uma chave que só serve para reconhecê-lo neste site. A sua digital, o seu rosto e a senha da tela não saem do celular.",
   },
 ];
 
@@ -39,6 +39,11 @@ const FINALIDADES = [
       "Conferir quem pode se inscrever, aplicar e corrigir a prova e montar as turmas.",
   },
   {
+    titulo: "Alcance do projeto",
+    texto:
+      "Contar quantos alunos vêm de cada município e bairro, para decidir onde divulgar o projeto. Depois que as aulas começam, a página inicial mostra esse resultado em um mapa, sem nomes nem endereços.",
+  },
+  {
     titulo: "Matrícula",
     texto:
       "Confirmar a identidade e a escolaridade e registrar a autorização dos responsáveis.",
@@ -46,7 +51,7 @@ const FINALIDADES = [
   {
     titulo: "Acompanhamento",
     texto:
-      "Registrar frequência e notas para que a equipe acompanhe o seu progresso nas aulas.",
+      "Registrar frequência e notas para que a equipe acompanhe o seu progresso nas aulas, corrigir as atividades e responder às dúvidas da turma.",
   },
   {
     titulo: "Certificado de participação",
@@ -213,7 +218,18 @@ export default function PrivacyNotice() {
                 </li>
                 <li>
                   Os demais integrantes da equipe veem apenas o necessário para as
-                  aulas, como a lista da turma, a frequência e as notas.
+                  aulas, como a lista da turma, a frequência, as notas e as respostas
+                  das atividades.
+                </li>
+                <li>
+                  O que você escreve no fórum de dúvidas aparece, com o seu nome, para
+                  os colegas da sua turma e para a equipe, que pode remover mensagens.
+                  As suas respostas nas atividades e as suas notas não aparecem para os
+                  colegas.
+                </li>
+                <li>
+                  No blog, o nome de quem assina um texto é público. Quem é menor de
+                  idade só assina com a autorização do responsável.
                 </li>
                 <li>
                   Não repassamos os dados a pessoas de fora da equipe do projeto.

@@ -95,7 +95,6 @@ class Settings(BaseSettings):
     supervisor_emails: str = ""
     membro_emails: str = ""
 
-    upload_dir: str = "./storage"
     max_upload_bytes: int = 5 * 1024 * 1024
 
     google_service_account_json: str | None = None

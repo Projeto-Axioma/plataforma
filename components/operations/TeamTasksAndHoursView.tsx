@@ -100,6 +100,9 @@ function todayIso(): string {
   return `${y}-${m}-${d}`;
 }
 
+/** O mesmo limite que a API confere, por pessoa, somando os registros da data. */
+const DAILY_HOURS_LIMIT = 12;
+
 function formatHours(value: number): string {
   const rounded = Math.round(value * 100) / 100;
   return `${String(rounded).replace(".", ",")} h`;
@@ -187,6 +190,8 @@ export default function TeamTasksAndHoursView({
   const [sheetsRefreshToken, setSheetsRefreshToken] = useState(0);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Fica dentro do formulário de horas: no celular, o topo da página está fora da tela.
+  const [hoursError, setHoursError] = useState<string | null>(null);
 
   const refreshData = useCallback(
     async (editionOverride?: string) => {
@@ -449,13 +454,18 @@ export default function TeamTasksAndHoursView({
     }
   }
 
+  function openTab(tab: "tarefas" | "horas") {
+    setHoursError(null);
+    setActiveTab(tab);
+  }
+
   function openCompleteWithHours(task: TeamTaskPublic) {
     setCompleteTaskId(task.id);
     setCompleteCategory(TASK_TO_HOUR_CATEGORY[task.category]);
     setCompleteHours("1");
     setCompleteDate(todayIso());
     setCompleteNotes(task.title);
-    setErrorMessage(null);
+    setHoursError(null);
   }
 
   async function handleConfirmCompleteWithHours(
@@ -466,10 +476,11 @@ export default function TeamTasksAndHoursView({
     if (readOnly) return;
     const numericHours = Number(completeHours);
     if (!Number.isFinite(numericHours) || numericHours <= 0) {
-      setErrorMessage("Informe uma quantidade de horas maior que 0.");
+      setHoursError("Informe uma quantidade de horas maior que 0.");
       return;
     }
-    setErrorMessage(null);
+    setHoursError(null);
+    setFeedback(null);
     setBusyKey(`complete:${task.id}`);
     try {
       if (task.status !== "concluido") {
@@ -491,7 +502,7 @@ export default function TeamTasksAndHoursView({
       );
     } catch (error) {
       await refreshData().catch(() => undefined);
-      setErrorMessage(
+      setHoursError(
         error instanceof ApiError
           ? error.message
           : "Não foi possível concluir e registrar as horas.",
@@ -506,10 +517,11 @@ export default function TeamTasksAndHoursView({
     if (readOnly) return;
     const numericHours = Number(hourAmount);
     if (!Number.isFinite(numericHours) || numericHours <= 0) {
-      setErrorMessage("Informe uma quantidade de horas maior que 0.");
+      setHoursError("Informe uma quantidade de horas maior que 0.");
       return;
     }
-    setErrorMessage(null);
+    setHoursError(null);
+    setFeedback(null);
     setBusyKey("create-hours");
     try {
       const linkedTask = tasks.find((item) => item.id === hourTaskId);
@@ -534,7 +546,7 @@ export default function TeamTasksAndHoursView({
       setSheetsRefreshToken((prev) => prev + 1);
       setFeedback("Horas de extensão registradas.");
     } catch (error) {
-      setErrorMessage(
+      setHoursError(
         error instanceof ApiError
           ? error.message
           : "Não foi possível registrar as horas.",
@@ -665,7 +677,7 @@ export default function TeamTasksAndHoursView({
             type="button"
             role="tab"
             aria-selected={activeTab === "tarefas"}
-            onClick={() => setActiveTab("tarefas")}
+            onClick={() => openTab("tarefas")}
             className={`rounded-tl-[0.95rem] px-4 py-2 text-sm font-display font-medium transition-colors ${
               activeTab === "tarefas"
                 ? "bg-surface text-secondary"
@@ -678,7 +690,7 @@ export default function TeamTasksAndHoursView({
             type="button"
             role="tab"
             aria-selected={activeTab === "horas"}
-            onClick={() => setActiveTab("horas")}
+            onClick={() => openTab("horas")}
             className={`rounded-tl-[0.95rem] px-4 py-2 text-sm font-display font-medium transition-colors ${
               activeTab === "horas"
                 ? "bg-surface text-secondary"
@@ -1060,6 +1072,7 @@ export default function TeamTasksAndHoursView({
                             completeCategory={completeCategory}
                             completeDate={completeDate}
                             completeNotes={completeNotes}
+                            completeError={hoursError}
                             onStatusChange={handleStatusChange}
                             onEdit={openEditTaskForm}
                             onDelete={handleDeleteTask}
@@ -1093,6 +1106,7 @@ export default function TeamTasksAndHoursView({
                   completeCategory={completeCategory}
                   completeDate={completeDate}
                   completeNotes={completeNotes}
+                  completeError={hoursError}
                   onStatusChange={handleStatusChange}
                   onEdit={openEditTaskForm}
                   onDelete={handleDeleteTask}
@@ -1121,7 +1135,9 @@ export default function TeamTasksAndHoursView({
                 </h3>
                 <p className="mt-1 text-sm text-text/75">
                   Lance aulas, monitorias, reuniões ou preparação de material
-                  com vínculo opcional a uma tarefa.
+                  com vínculo opcional a uma tarefa. São no máximo{" "}
+                  {DAILY_HOURS_LIMIT} horas por pessoa por dia, somando tudo o
+                  que está registrado na data.
                 </p>
               </div>
 
@@ -1191,6 +1207,7 @@ export default function TeamTasksAndHoursView({
                     required
                     step="0.25"
                     min="0.25"
+                    max={DAILY_HOURS_LIMIT}
                     value={hourAmount}
                     onChange={(event) => setHourAmount(event.target.value)}
                     className={inputClass}
@@ -1225,6 +1242,8 @@ export default function TeamTasksAndHoursView({
                   />
                 </label>
               </div>
+
+              {hoursError && <HoursError message={hoursError} />}
 
               <button
                 type="submit"
@@ -1447,6 +1466,19 @@ export default function TeamTasksAndHoursView({
   );
 }
 
+function bringIntoView(node: HTMLElement | null) {
+  node?.scrollIntoView({ block: "nearest" });
+}
+
+/** Por que as horas não entraram. A tarefa concluída muda de coluna: a tela a acompanha. */
+function HoursError({ message }: { message: string }) {
+  return (
+    <p ref={bringIntoView} role="alert" className="aviso aviso-erro scroll-my-24">
+      {message}
+    </p>
+  );
+}
+
 interface TaskCardProps {
   task: TeamTaskPublic;
   today: string;
@@ -1458,6 +1490,7 @@ interface TaskCardProps {
   completeCategory: ExtensionActivityCategory;
   completeDate: string;
   completeNotes: string;
+  completeError: string | null;
   onStatusChange: (task: TeamTaskPublic, nextStatus: TaskStatus) => void;
   onEdit: (task: TeamTaskPublic) => void;
   onDelete: (task: TeamTaskPublic) => void;
@@ -1481,6 +1514,7 @@ function TaskCard({
   completeCategory,
   completeDate,
   completeNotes,
+  completeError,
   onStatusChange,
   onEdit,
   onDelete,
@@ -1630,12 +1664,13 @@ function TaskCard({
               <div className="grid gap-2 sm:grid-cols-2">
                 <label className="space-y-1">
                   <span className="block text-sm font-semibold text-secondary">
-                    Horas
+                    Horas (até {DAILY_HOURS_LIMIT} por dia)
                   </span>
                   <input
                     type="number"
                     step="0.25"
                     min="0.25"
+                    max={DAILY_HOURS_LIMIT}
                     required
                     value={completeHours}
                     onChange={(event) =>
@@ -1697,6 +1732,7 @@ function TaskCard({
                   />
                 </label>
               </div>
+              {completeError && <HoursError message={completeError} />}
               <div className="flex flex-wrap gap-2">
                 <button
                   type="submit"

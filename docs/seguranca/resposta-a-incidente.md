@@ -179,7 +179,7 @@ Confira também nesta aba: `APP_ENV=production`, `DEV_AUTH_BYPASS=false`, `COOKI
 | `VERCEL_TOKEN` (usado pelo GitHub Actions) | Em **Account Settings > Tokens**, apague o token e crie outro. Atualize o segredo no GitHub (5.5) |
 | Variáveis de ambiente do projeto | O site não guarda segredo próprio: `NEXT_PUBLIC_API_URL` e `API_INTERNAL_URL` são endereços. Se alguma variável nova tiver sido criada, marque como sensível e troque o valor |
 | Acesso | Revise os membros do time e a proteção de deploys (Deployment Protection) dos previews |
-| Deploy indevido | Em **Deployments**, promova o último deploy bom ("Promote to Production" ou "Instant Rollback") |
+| Deploy indevido | Siga [Voltar à versão anterior](../deploy-nuvem.md#voltar-à-versão-anterior), que serve também para a API no Render |
 
 ### 5.3 Neon (PostgreSQL)
 
@@ -195,7 +195,7 @@ Confira também nesta aba: `APP_ENV=production`, `DEV_AUTH_BYPASS=false`, `COOKI
 | Segredo do cliente OAuth (login institucional) | **APIs e serviços > Credenciais**, abra o cliente Web, adicione um segredo novo, atualize o Render e apague o antigo |
 | Chave da conta de serviço (Sheets, Forms, Drive) | **IAM e administrador > Contas de serviço > Chaves**: crie uma chave JSON nova, atualize o Render e **apague a chave antiga** |
 | Acesso ao Drive pelo GitHub Actions | Não há chave de longa duração (usa Workload Identity). Revise a condição do provedor: só o repositório `Projeto-Axioma/plataforma` e, de preferência, só a branch `main` |
-| Compartilhamento | Confira com quem cada planilha de notas e de horas está compartilhada. Nenhuma deve estar como "qualquer pessoa com o link". Veja o histórico de versões das planilhas |
+| Compartilhamento | Confira com quem cada planilha de notas, de horas e de inscrições está compartilhada. A de inscrições tem dados de menores e fica restrita à coordenação e à conta de serviço, assim como o drive compartilhado dos documentos de matrícula. Nada disso deve estar como "qualquer pessoa com o link". Veja o histórico de versões das planilhas |
 | Contas institucionais | Se uma conta `@impatech.edu.br` foi comprometida, peça ao administrador do Workspace para encerrar as sessões e redefinir a senha |
 
 ### 5.5 GitHub (organização `Projeto-Axioma`)
@@ -211,7 +211,7 @@ Confira também nesta aba: `APP_ENV=production`, `DEV_AUTH_BYPASS=false`, `COOKI
 ### 5.6 Senhas de candidatos e alunos
 
 - As senhas estão guardadas com Argon2: um vazamento do banco não as revela de imediato, mas senhas fracas podem ser quebradas.
-- Se a tabela `users` pode ter sido lida, invalide as sessões (já feito pelo kill switch) e peça a troca de senha. **Atenção:** a recuperação de senha por e-mail ainda não funciona fora do modo de desenvolvimento (achado AUT-07). Até isso ser resolvido, a troca precisa ser conduzida pela equipe, caso a caso.
+- Se a tabela `users` pode ter sido lida, invalide as sessões (já feito pelo kill switch) e peça a troca de senha. Cada pessoa pede o link em `/recuperar-senha`, e um ADM o gera e manda para o e-mail da conta, pelo painel, em "Senhas esquecidas". Os links saem um a um: antes de avisar muita gente, combine quem vai atender os pedidos.
 
 ## 6. Investigar
 

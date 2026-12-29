@@ -9,6 +9,7 @@ import {
   getCurrentSession,
   listAdminUsers,
   listEditions,
+  listWaitingPasswordResets,
   logoutAllSessions,
   logoutSession,
   syncTeamProfileAccounts,
@@ -17,7 +18,9 @@ import {
   type AuthUser,
   type EditionPublic,
   type UserRole,
+  type WaitingPasswordReset,
 } from "@/lib/api";
+import ClassNotices from "@/components/ClassNotices";
 import Peca from "@/components/Peca";
 import {
   CabecalhoPainel,
@@ -25,7 +28,11 @@ import {
   PainelCarregando,
   PainelPagina,
 } from "@/components/painel/PainelUI";
+import PasswordResetsPanel from "@/components/painel/PasswordResetsPanel";
+import { EDITION_CONFIG } from "@/config/edition";
 import { ROLE_LABELS } from "@/config/navigation";
+import { listEditorPosts, type EditorPostItem } from "@/lib/blog";
+import { buildRegistrationBadge } from "@/lib/edition-badge";
 
 const ALL_ROLES: UserRole[] = [
   "ADM",
@@ -50,7 +57,7 @@ const ROLE_DESCRIPTION: Record<
       "Gerencia perfis RBAC, contas, processo seletivo, turmas, notas, indicadores estatísticos, auditoria e chaves MCP do ecossistema.",
     nextModules: [
       "Fase 3 concluída (Blocos 3A, 3B e 3C ativos): tarefas, horas de extensão, dashboard estatístico, auditoria e servidor axioma-mcp.",
-      "Blocos 2B e 2C ativos: seleção, matrículas, presença QR, notas, Sheets e perfis da equipe.",
+      "Blocos 2B e 2C ativos: seleção, matrículas, presença pelo celular, notas, Sheets e perfis da equipe.",
     ],
     actions: [
       { label: "Dashboard Estatístico", href: "/painel/dashboard" },
@@ -61,6 +68,9 @@ const ROLE_DESCRIPTION: Record<
       { label: "Tarefas e Horas", href: "/painel/tarefas" },
       { label: "Perfis da Equipe", href: "/painel/equipe" },
       { label: "Lançamento de Notas", href: "/painel/notas" },
+      { label: "Atividades Online", href: "/painel/atividades" },
+      { label: "Dúvidas das Turmas", href: "/painel/duvidas" },
+      { label: "Postulado, o Blog", href: "/painel/postulado" },
     ],
   },
   SUPERVISOR: {
@@ -76,22 +86,27 @@ const ROLE_DESCRIPTION: Record<
       { label: "Chaves de API / MCP", href: "/painel/chaves" },
       { label: "Acompanhar Seleção 2027.1", href: "/painel/selecao" },
       { label: "Consultar Turmas", href: "/painel/turmas" },
+      { label: "Dúvidas das Turmas", href: "/painel/duvidas" },
     ],
   },
   MEMBRO: {
     title: "Equipe e Docentes do Axioma",
     summary:
-      "Operação diária das turmas, chamada rápida com QR, notas, tarefas, horas de extensão e chaves MCP.",
+      "Operação diária das turmas, chamada pelo celular e à mão, notas, tarefas, horas de extensão e chaves MCP.",
     nextModules: [
       "Fase 3 ativa: quadro de tarefas, registro de horas de extensão e emissão de chaves pessoais para o servidor axioma-mcp.",
-      "Bloco 2C ativo: chamada 1-toque + QR Code rotativo, notas por questão, sync com Sheets e alerta de 2 faltas.",
+      "Bloco 2C ativo: chamada pelo celular dos alunos e à mão na mesma lista, notas por questão, sync com Sheets e alerta de 2 faltas.",
+      "Atividades online (opcional) com correção automática ligada à planilha de notas e fórum de dúvidas de cada turma.",
     ],
     actions: [
       { label: "Abrir Chamada", href: "/painel/chamada" },
       { label: "Lançar Notas & Sheets", href: "/painel/notas" },
+      { label: "Atividades Online", href: "/painel/atividades" },
+      { label: "Dúvidas das Turmas", href: "/painel/duvidas" },
       { label: "Tarefas e Horas", href: "/painel/tarefas" },
       { label: "Chaves de API / MCP", href: "/painel/chaves" },
       { label: "Gerir Turmas", href: "/painel/turmas" },
+      { label: "Postulado, o Blog", href: "/painel/postulado" },
     ],
   },
   ALUNO: {
@@ -99,12 +114,15 @@ const ROLE_DESCRIPTION: Record<
     summary:
       "Acompanhamento individual de frequência, boletim detalhado e materiais da turma.",
     nextModules: [
-      "Bloco 2C ativo: check-in por QR aos sábados, notas detalhadas e materiais liberados.",
+      "Bloco 2C ativo: presença pelo celular aos sábados, notas detalhadas e materiais liberados.",
+      "Atividades online, quando o professor usar, e fórum de dúvidas da turma.",
       "Escolha opcional para exibir ou omitir sua nota média no certificado de participação.",
     ],
     actions: [
-      { label: "Check-in QR & Frequência", href: "/painel/presenca" },
+      { label: "Presença e Frequência", href: "/painel/presenca" },
+      { label: "Atividades Online", href: "/painel/atividades" },
       { label: "Boletim & Certificado", href: "/painel/notas" },
+      { label: "Dúvidas da Turma", href: "/painel/duvidas" },
       { label: "Materiais da Turma", href: "/painel/materiais" },
       { label: "Ver minha Matrícula", href: "/painel/matricula" },
     ],
@@ -130,6 +148,10 @@ export default function PortalShell() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [editions, setEditions] = useState<EditionPublic[]>([]);
   const [adminUsers, setAdminUsers] = useState<AdminUserItem[]>([]);
+  const [passwordResets, setPasswordResets] = useState<
+    WaitingPasswordReset[] | null
+  >(null);
+  const [blogPosts, setBlogPosts] = useState<EditorPostItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
@@ -163,6 +185,14 @@ export default function PortalShell() {
       const usersRequest =
         session.user.role === "ADM" ? listAdminUsers() : null;
       usersRequest?.catch(() => undefined);
+      // Se só esta consulta falhar, o quadro das senhas avisa e o resto abre.
+      const resetsRequest =
+        session.user.role === "ADM"
+          ? listWaitingPasswordResets().catch(() => null)
+          : null;
+      const postsRequest = ["ADM", "MEMBRO"].includes(session.user.role)
+        ? listEditorPosts().catch(() => [])
+        : [];
 
       const editionList = await editionsRequest;
       setEditions(editionList);
@@ -171,6 +201,8 @@ export default function PortalShell() {
         const usersResp = await usersRequest;
         setAdminUsers(usersResp.items);
       }
+      setPasswordResets(await resetsRequest);
+      setBlogPosts(await postsRequest);
     } catch (error) {
       if (
         error instanceof ApiError &&
@@ -325,6 +357,14 @@ export default function PortalShell() {
   }
 
   const roleMeta = ROLE_DESCRIPTION[user.role];
+  const postsToReview =
+    user.role === "ADM"
+      ? blogPosts.filter(({ status }) => status === "em_revisao").length
+      : 0;
+  const returnedPosts = blogPosts.filter(
+    ({ review_note, created_by_id }) =>
+      review_note && created_by_id === user.id,
+  );
   const currentEdition = editions[0] ?? null;
 
   return (
@@ -357,6 +397,39 @@ export default function PortalShell() {
           {feedbackMessage}
         </div>
       )}
+
+      {user.role !== "PUBLICO" && <ClassNotices />}
+
+      {passwordResets !== null && passwordResets.length > 0 && (
+        <p className="aviso aviso-atencao mb-6">
+          {passwordResets.length === 1
+            ? "Uma pessoa esqueceu a senha e espera um link."
+            : `${passwordResets.length} pessoas esqueceram a senha e esperam um link.`}{" "}
+          <a href="#senhas-esquecidas" className="link-texto">
+            Ver pedidos
+          </a>
+        </p>
+      )}
+
+      {postsToReview > 0 && (
+        <p className="aviso aviso-atencao mb-6">
+          {postsToReview === 1
+            ? "Um texto do blog espera revisão."
+            : `${postsToReview} textos do blog esperam revisão.`}{" "}
+          <Link href="/painel/postulado" className="link-texto">
+            Ver no Postulado
+          </Link>
+        </p>
+      )}
+
+      {returnedPosts.map(({ id, title }) => (
+        <p key={id} className="aviso aviso-atencao mb-6">
+          O seu texto do blog voltou da revisão com um recado:{" "}
+          <Link href={`/painel/postulado/${id}`} className="link-texto">
+            {title}
+          </Link>
+        </p>
+      ))}
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <section className="cartao p-6 sm:p-8 lg:col-span-7">
@@ -408,12 +481,11 @@ export default function PortalShell() {
             <h2 className="font-display text-3xl font-semibold leading-tight text-white">
               {currentEdition ? currentEdition.title : "Ciclo 2027.1"}
             </h2>
-            <p className="mt-3 text-base text-white/85">
-              Edição atual, situação:{" "}
-              <span className="text-alternative">
-                {(currentEdition?.status ?? "planejada").replace(/_/g, " ")}
-              </span>
-            </p>
+            {currentEdition && (
+              <p className="mt-3 text-base text-alternative">
+                {buildRegistrationBadge(currentEdition, EDITION_CONFIG)}
+              </p>
+            )}
           </div>
 
           <dl className="mt-8 grid grid-cols-2 gap-4 border-t border-white/20 pt-5">
@@ -432,6 +504,17 @@ export default function PortalShell() {
           </dl>
         </section>
       </div>
+
+      {user.role === "ADM" && (
+        <PasswordResetsPanel
+          requests={passwordResets}
+          onIssued={(email) =>
+            setPasswordResets(
+              (prev) => prev && prev.filter((item) => item.email !== email),
+            )
+          }
+        />
+      )}
 
       {user.role === "ADM" && (
         <section

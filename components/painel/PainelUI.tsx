@@ -33,6 +33,8 @@ interface CabecalhoPainelProps {
   descricao?: ReactNode;
   /** Perfil de quem está logado: mostra o link de volta à visão geral. */
   papel?: UserRole;
+  /** Página de onde esta saiu, em telas de um item só. */
+  acima?: { href: string; texto: string };
   /** Ações ou indicadores à direita do título. */
   direita?: ReactNode;
   /** Variante do friso (muda a ordem e as cores das peças). */
@@ -43,15 +45,23 @@ export function CabecalhoPainel({
   titulo,
   descricao,
   papel,
+  acima,
   direita,
   friso = 0,
 }: CabecalhoPainelProps) {
   return (
     <header className="mb-10 border-b-2 border-secondary pb-8">
       {papel ? (
-        <Link href="/painel" className="link-texto text-base">
-          Visão geral ({ROLE_LABELS[papel]})
-        </Link>
+        <p className="flex flex-wrap gap-x-6 gap-y-3 text-base">
+          <Link href="/painel" className="link-texto">
+            Visão geral ({ROLE_LABELS[papel]})
+          </Link>
+          {acima ? (
+            <Link href={acima.href} className="link-texto">
+              {acima.texto}
+            </Link>
+          ) : null}
+        </p>
       ) : null}
       <div className="mt-8 flex flex-wrap items-end justify-between gap-6">
         <div className="min-w-0 max-w-4xl">
@@ -144,5 +154,34 @@ export function PainelRestrito({ papel, titulo, detalhe }: PainelRestritoProps) 
         </Link>
       </div>
     </PainelPagina>
+  );
+}
+
+interface ParteCarregandoProps {
+  /** Motivo de não ter carregado; sem ele, ainda está carregando. */
+  erro: string | null;
+  aoTentar: () => void;
+}
+
+/** Lugar de uma parte da tela que ainda não chegou, ou que não carregou. */
+export function ParteCarregando({ erro, aoTentar }: ParteCarregandoProps) {
+  if (!erro) {
+    return (
+      <p role="status" className="text-base text-secondary">
+        Carregando...
+      </p>
+    );
+  }
+  return (
+    <div role="alert" className="aviso aviso-erro">
+      <p>{erro}</p>
+      <button
+        type="button"
+        onClick={aoTentar}
+        className="botao-mini botao-contorno mt-3"
+      >
+        Tentar de novo
+      </button>
+    </div>
   );
 }

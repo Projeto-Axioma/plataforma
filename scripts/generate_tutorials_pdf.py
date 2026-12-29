@@ -454,13 +454,13 @@ def build_site_tutorial_html() -> str:
             <td><span class="badge">Aluno</span></td>
             <td>Estudantes matriculados (após validação pelo ADM)</td>
             <td>Mesma conta de candidato</td>
-            <td>Check-in QR aos sábados, frequência contínua, notas, gabaritos, materiais e escolha sobre exibir média/CR no certificado</td>
+            <td>Presença pelo celular aos sábados, frequência contínua, notas, gabaritos, materiais e escolha sobre exibir média/CR no certificado</td>
           </tr>
           <tr>
             <td><span class="badge">Membro</span></td>
             <td>Professores, monitores e colaboradores</td>
             <td>Google OAuth com conta <code>@impatech.edu.br</code></td>
-            <td>Turmas, chamada 1-toque/QR, notas &amp; Sheets (configuração de planilha/GitHub em leitura), tarefas, suas próprias horas de extensão e chaves MCP</td>
+            <td>Turmas, chamada pelo celular e à mão, notas &amp; Sheets (configuração de planilha/GitHub em leitura), tarefas, suas próprias horas de extensão e chaves MCP</td>
           </tr>
           <tr>
             <td><span class="badge">Supervisor</span></td>
@@ -492,6 +492,7 @@ def build_site_tutorial_html() -> str:
       <li><strong>Catálogo de Cursos (<code>/catalogo</code>):</strong> lista os <strong>19 minicursos</strong> e os <strong>3 cursos longos</strong> (incluindo <em>Probabilidade e Cálculo</em>) sincronizados com o acervo <code>Projeto-Axioma/aulas</code>, grade anual por ciclo, formatos de aula e indicador acessível de abstração de 0 a 10.</li>
       <li><strong>Equipe (<code>/equipe</code>):</strong> apresenta as seções verticais (<em>Coordenação</em>, <em>Professores</em>, <em>Organização</em>, <em>Equipe fundadora</em> e <em>Ex-integrantes</em>) com retratos padronizados em <code>3:4</code> e descrição curta. As publicações feitas pela coordenação atualizam a página imediatamente.</li>
       <li><strong>Seleção (<code>/selecao</code>) e Contato (<code>/contato</code>):</strong> regras vigentes da Chamada 2027.1 (25 vagas por minicurso, 10 por curso longo) e canal oficial <code>extensao@impatech.edu.br</code>.</li>
+      <li><strong>Postulado, o blog (<code>/postulado</code>):</strong> textos curtos sobre matemática, computação, dados e física. A aba só aparece no menu depois do primeiro texto publicado.</li>
       <li><strong>Aviso de Privacidade (<code>/privacidade</code>):</strong> diretrizes de tratamento de dados, uso de registros de auditoria e direitos dos titulares.</li>
     </ul>
 
@@ -511,7 +512,7 @@ def build_site_tutorial_html() -> str:
     <div class="two-col">
       <div class="card">
         <h3>Presença aos Sábados (<code>/painel/presenca</code>)</h3>
-        <p>Durante a janela da aula, escaneie o <strong>QR Code rotativo</strong> projetado na sala (validade de 5 minutos, renovação automática a cada 30 segundos) ou informe o código curto já logado no celular. O painel mostra sua frequência contínua, na qual faltas justificadas contam positivamente: <code>(P + J) / total</code>.</p>
+        <p>Cadastre o seu celular uma vez, de preferência antes da primeira aula. Em sala, aponte a câmera para o <strong>QR Code</strong> projetado e confirme com a digital, o rosto ou a senha da tela. Na primeira vez, mostre o celular à equipe, que o confirma. O painel mostra sua frequência contínua, na qual faltas justificadas contam positivamente: <code>(P + J) / total</code>.</p>
       </div>
       <div class="card">
         <h3>Notas e Materiais (<code>/painel/notas</code> e <code>/painel/materiais</code>)</h3>
@@ -521,11 +522,12 @@ def build_site_tutorial_html() -> str:
 
     <div class="page-break"></div>
     <h2>3. Operação Diária da Equipe (<code>MEMBRO</code>)</h2>
-    <h3>3.1 Turmas e Chamada Rápida em 1 Minuto (<code>/painel/turmas</code> e <code>/painel/chamada</code>)</h3>
+    <h3>3.1 Turmas e Chamada (<code>/painel/turmas</code> e <code>/painel/chamada</code>)</h3>
     <ul>
-      <li>Abra um encontro para a data da aula e projete o <strong>QR Code rotativo</strong> na sala (validade de 5 minutos, com renovação automática a cada 30 segundos).</li>
-      <li>Para quem estiver sem celular ou internet, toque em <strong>Presente</strong>, <strong>Falta</strong> ou <strong>Justificada</strong> na lista alfabética da turma (otimizada para celular).</li>
-      <li>Ao clicar em <strong>Encerrar chamada</strong>, alunos sem registro recebem falta automaticamente e a plataforma destaca os <strong>alertas de evasão</strong> (faltas seguidas ou baixa frequência).</li>
+      <li>Crie a aula do dia e clique em <strong>Mostrar o QR Code</strong> no computador ligado ao projetor. O código muda a cada 10 segundos.</li>
+      <li>Na primeira aula, confira cada celular novo em <strong>Celulares para confirmar</strong>, com o aluno na sua frente. A presença dele entra junto.</li>
+      <li>Para quem estiver sem celular ou internet, toque em <strong>Presente</strong>, <strong>Falta</strong> ou <strong>Justificada</strong>. A lista é a mesma das presenças do celular e se atualiza sozinha.</li>
+      <li>Em <strong>Encerrar chamada</strong>, informe quantos alunos estão na sala: se o número não bater, o site pede para conferir. Quem não tem registro fica com falta, e a plataforma destaca os <strong>alertas de evasão</strong>.</li>
       <li><strong>Botão de 1 clique:</strong> direto do cartão de alerta de evasão, crie uma tarefa em <code>/painel/tarefas</code> para acompanhamento do estudante. Em <code>/painel/turmas</code>, o <code>MEMBRO</code> também consulta em modo leitura o vínculo da planilha e do repositório GitHub configurados pelo <code>ADM</code>.</li>
     </ul>
 
@@ -537,8 +539,14 @@ def build_site_tutorial_html() -> str:
     </ul>
 
     <h3>3.3 Tarefas e Horas de Extensão (<code>/painel/tarefas</code>)</h3>
-    <p>Gerencie demandas em modo <strong>Kanban</strong> ou <strong>Lista</strong> com categorias, prazos, prioridades, responsáveis e links para Drive/GitHub. Ao mover uma tarefa para <em>Concluído</em>, o fluxo permite registrar as <strong>horas de extensão</strong> na mesma operação (também há lançamento avulso, <strong>sem teto rígido de 24h</strong> por registro). Cada <code>MEMBRO</code> visualiza, soma e remove <strong>apenas suas próprias horas</strong>; <code>ADM</code> e <code>SUPERVISOR</code> veem a consolidação completa da equipe e exportam o CSV para o CIE.</p>
+    <p>Gerencie demandas em modo <strong>Kanban</strong> ou <strong>Lista</strong> com categorias, prazos, prioridades, responsáveis e links para Drive/GitHub. Ao mover uma tarefa para <em>Concluído</em>, o fluxo permite registrar as <strong>horas de extensão</strong> na mesma operação (também há lançamento avulso, com <strong>no máximo 12 horas por pessoa por dia</strong>). Cada <code>MEMBRO</code> visualiza, soma e remove <strong>apenas suas próprias horas</strong>; <code>ADM</code> e <code>SUPERVISOR</code> veem a consolidação completa da equipe e exportam o CSV para o CIE.</p>
     <p><strong>Espelho no Google Sheets por edição (<code>Plataforma → Google Sheets</code>):</strong> quando vinculado na pasta <code>03_Equipe_e_Horas/</code> do Drive, a plataforma mantém automaticamente duas abas — <code>Página1</code> (formato em pares de colunas por integrante) e <code>Resumo</code> (consolidado normalizado por integrante e categoria) — com sincronização em segundo plano a cada lançamento/exclusão e botão manual de reenvio.</p>
+
+    <h3>3.4 Textos do Blog (<code>/painel/postulado</code>)</h3>
+    <ul>
+      <li><strong>Escrever:</strong> <code>ADM</code> e <code>MEMBRO</code> escrevem os próprios textos e publicam os de alunos e convidados, com o nome deles em <strong>Quem assina</strong>. Se a pessoa for menor de idade, combine antes com o responsável. O editor aceita fórmulas e imagens e mostra ao lado como a página vai ficar.</li>
+      <li><strong>Publicar:</strong> com o texto pronto, clique em <strong>Enviar para revisão</strong>. Um <code>ADM</code> lê e publica, ou devolve com um recado. Depois de publicado, só um <code>ADM</code> muda o texto ou o tira do ar.</li>
+    </ul>
 
     <div class="page-break"></div>
     <h2>4. Coordenação, Supervisão e Auditoria (<code>SUPERVISOR</code> e <code>ADM</code>)</h2>
@@ -846,7 +854,7 @@ uv sync</pre>
           <td><code>registrar_horas_extensao</code></td>
           <td><code>read_write</code></td>
           <td><code>category</code>, <code>hours</code>, <code>activity_date</code>, <code>notes?</code>, <code>task_id?</code>, <code>edition_id?</code></td>
-          <td>Lança horas (<code>&gt; 0</code> até <code>999.99</code> h, sem teto de 24h) e aciona sync em segundo plano com a planilha se configurada.</td>
+          <td>Lança horas (no máximo 12 por dia, somando o que já está registrado na data) e aciona sync em segundo plano com a planilha se configurada.</td>
         </tr>
         <tr>
           <td><code>resumo_horas_extensao</code></td>

@@ -3,7 +3,6 @@ import re
 import zlib
 from collections.abc import Iterator
 from pathlib import Path
-from uuid import uuid4
 
 from fastapi import HTTPException, status
 from PIL import Image, ImageOps
@@ -191,7 +190,7 @@ _PDF_UNSCANNABLE_FILTER_NAMES = frozenset(
     }
 )
 
-_EXTENSION_BY_MIME: dict[str, str] = {
+EXTENSION_BY_MIME: dict[str, str] = {
     "application/pdf": ".pdf",
     "image/png": ".png",
     "image/jpeg": ".jpg",
@@ -242,7 +241,7 @@ def download_filename(original_filename: str | None, content_type: str) -> str:
     if suffix in accepted:
         return safe_name
     stem = Path(safe_name).stem.strip(". ") or "documento"
-    return f"{stem}{_EXTENSION_BY_MIME[content_type]}"
+    return f"{stem}{EXTENSION_BY_MIME[content_type]}"
 
 
 def _unescape_pdf_name(name: bytes) -> bytes:
@@ -488,31 +487,23 @@ def _encode_clean_image(image: Image.Image, mime_type: str, settings: Settings) 
     raise _too_large(settings)
 
 
-def _enrollments_dir(settings: Settings) -> Path:
-    root = Path(settings.upload_dir).resolve()
-    target = (root / "enrollments").resolve()
-    target.mkdir(parents=True, exist_ok=True)
-    return target
-
-
-def save_enrollment_file(
+def prepare_enrollment_file(
     data: bytes,
     original_filename: str | None,
     settings: Settings,
-) -> tuple[str, str, str, int]:
-    """Valida e grava arquivo privado de matrícula fora de public/.
+) -> tuple[bytes, str, str]:
+    """Valida o arquivo de matrícula e devolve o conteúdo a guardar, o nome e o tipo.
 
     O tipo vem do conteúdo (PDF, PNG ou JPEG). PNG e JPEG são regravados sem metadados
-    (`sanitize_image`) e PDFs com scripts ou anexos são recusados. O tamanho devolvido é
-    o do arquivo gravado, que pode diferir do enviado.
+    (`sanitize_image`), então o conteúdo pode diferir do enviado, e PDFs com scripts ou
+    anexos são recusados.
     """
-    size_bytes = len(data)
-    if size_bytes == 0:
+    if not data:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="O arquivo enviado está vazio.",
         )
-    if size_bytes > settings.max_upload_bytes:
+    if len(data) > settings.max_upload_bytes:
         raise _too_large(settings)
 
     mime_type = detect_allowed_mime(data)
@@ -524,44 +515,4 @@ def save_enrollment_file(
     else:
         # Imagens são regravadas só com os pixels; o arquivo guardado é o regravado.
         data = sanitize_image(data, mime_type, settings)
-        size_bytes = len(data)
-
-    ext = _EXTENSION_BY_MIME[mime_type]
-    safe_original = sanitize_filename(original_filename)
-    storage_key = f"{uuid4().hex}{ext}"
-
-    target_dir = _enrollments_dir(settings)
-    destination = (target_dir / storage_key).resolve()
-    if destination.parent != target_dir:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Nome de arquivo inválido.",
-        )
-
-    destination.write_bytes(data)
-    return storage_key, safe_original, mime_type, size_bytes
-
-
-def resolve_enrollment_file(storage_key: str, settings: Settings) -> Path:
-    target_dir = _enrollments_dir(settings)
-    if not storage_key or Path(storage_key).name != storage_key:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Arquivo de matrícula não encontrado.",
-        )
-    candidate = (target_dir / storage_key).resolve()
-    if candidate.parent != target_dir or not candidate.is_file():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Arquivo de matrícula não encontrado.",
-        )
-    return candidate
-
-
-def delete_enrollment_file(storage_key: str, settings: Settings) -> None:
-    target_dir = _enrollments_dir(settings)
-    if not storage_key or Path(storage_key).name != storage_key:
-        return
-    candidate = (target_dir / storage_key).resolve()
-    if candidate.parent == target_dir and candidate.is_file():
-        candidate.unlink(missing_ok=True)
+    return data, sanitize_filename(original_filename), mime_type

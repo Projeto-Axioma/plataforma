@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import ClassesStartPanel from "@/components/academic/ClassesStartPanel";
 import PortalSectionFrame from "@/components/academic/PortalSectionFrame";
 import {
   ApiError,
@@ -141,6 +142,8 @@ function CoursesContent({ user }: { user: AuthUser }) {
         </div>
       )}
 
+      {isAdm && <ClassesStartPanel />}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {courses.map((course) => {
           const isSelected = course.id === selectedCourseId;
@@ -197,10 +200,10 @@ function CoursesContent({ user }: { user: AuthUser }) {
               {!isSupervisor && (
                 <div className="flex flex-wrap gap-2">
                   <Link
-                    href="/painel/chamada"
+                    href={`/painel/chamada?turma=${roster.course.id}`}
                     className="font-display rounded-tl-[0.95rem] bg-secondary px-3.5 py-2 text-sm font-medium text-white hover:bg-text transition-colors"
                   >
-                    Fazer chamada & QR
+                    Fazer chamada
                   </Link>
                   <Link
                     href="/painel/notas"

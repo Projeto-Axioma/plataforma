@@ -128,8 +128,8 @@ class ClassSessionPublic(StrictORMResponse):
     session_date: date
     topic: str
     status: SessionStatus
-    qr_short_code: str | None
     qr_expires_at: datetime | None
+    head_count: int | None
     created_at: datetime
 
 
@@ -144,25 +144,30 @@ class ClassSessionCreateRequest(StrictSchema):
 
 
 class QRSessionOpenRequest(StrictSchema):
-    # Validade do QR da aula a partir desta abertura ou renovação. Valores acima de 5
-    # minutos ainda são aceitos (clientes antigos mandam 20), mas o servidor os reduz a
-    # 5 minutos: a tela da equipe renova o código a cada 30 segundos.
-    ttl_minutes: int = Field(default=5, ge=1, le=240)
-    # A renovação automática da tela da equipe manda `true`: ela só prorroga um QR que a
-    # equipe abriu e ainda não desativou. Depois de "Desativar QR" (ou numa aula sem QR) a
-    # resposta é 409 em vez de reabrir o QR. Abrir manualmente continua sendo `false`.
+    # A tela que já mostra o QR pede os próximos códigos com `true`, e recebe 409 se alguém
+    # tiver fechado o QR em outro aparelho. Abrir é sempre um clique, com `false`.
     renew: bool = False
 
 
+class QRFramePublic(StrictORMResponse):
+    svg_data_uri: str
+    seconds: float
+
+
 class QRSessionResponse(StrictSchema):
-    session_id: UUID
-    short_code: str
-    expires_at: datetime
-    # Segundos até `expires_at` segundo o relógio do servidor: a tela da equipe conta o
-    # vencimento a partir daqui, sem comparar `expires_at` com o relógio do computador.
-    remaining_seconds: int = Field(default=0, ge=0)
-    checkin_url: str
-    qr_svg_data_uri: str
+    # Os próximos códigos, na ordem, e quanto tempo cada um fica na tela.
+    frames: list[QRFramePublic]
+
+
+class RosterPhone(StrictSchema):
+    id: UUID
+    label: str
+    registered_at: datetime
+
+
+class WaitingPhone(RosterPhone):
+    # Leu o QR desta aula: a pessoa deve estar na sala, com o celular na mão.
+    scanned_here: bool
 
 
 class AttendanceRowItem(StrictSchema):
@@ -171,6 +176,11 @@ class AttendanceRowItem(StrictSchema):
     email: EmailStr
     status: AttendanceStatus | None
     method: AttendanceMethod | None
+    marked_at: datetime | None
+    # O aluno leu o QR, mas a equipe já tinha lançado falta ou justificativa.
+    refused_checkin_at: datetime | None
+    phone: RosterPhone | None
+    waiting_phone: WaitingPhone | None
     note: str | None
     frequency_pct: float
     eligible_certificate: bool
@@ -197,26 +207,17 @@ class AttendanceBulkUpdateRequest(StrictSchema):
     records: list[AttendanceBulkItem] = Field(min_length=1, max_length=MAX_ATTENDANCE_RECORDS)
 
 
+class SessionCloseRequest(StrictSchema):
+    # Alunos na sala. Nulo se quem encerra não contou.
+    head_count: int | None = Field(default=None, ge=0, le=999)
+    # Encerra mesmo que a contagem não bata com as presenças.
+    despite_difference: bool = False
+
+
 class SessionCloseResponse(StrictSchema):
     session: ClassSessionPublic
     absentees_marked: int
     dropout_alerts: list[CourseRosterStudent]
-
-
-class StudentQRCheckinRequest(StrictSchema):
-    token: str | None = Field(default=None, max_length=128)
-    short_code: str | None = Field(default=None, max_length=16)
-
-    @field_validator("token", "short_code", mode="before")
-    @classmethod
-    def clean_codes(cls, value: object) -> object:
-        return _clean_opt_str(value)
-
-    @model_validator(mode="after")
-    def require_token_or_code(self) -> "StudentQRCheckinRequest":
-        if not self.token and not self.short_code:
-            raise ValueError("Informe o token do QR ou o código curto de 6 caracteres.")
-        return self
 
 
 class StudentAttendanceSessionItem(StrictSchema):
@@ -259,6 +260,8 @@ class AssessmentPublic(StrictORMResponse):
     due_date: date | None
     answer_key_url: str | None
     answer_key_released: bool
+    # Atividade online que preenche a coluna.
+    activity_id: UUID | None
     created_at: datetime
 
 
@@ -372,6 +375,9 @@ class StudentAssessmentGradeItem(StrictSchema):
     score: float | None
     question_scores_json: dict[str, float]
     feedback: str | None
+    # Atividade online publicada, e se a nota dela ainda não foi liberada para o aluno.
+    activity_id: UUID | None
+    score_withheld: bool
 
 
 class StudentCourseGradesResponse(StrictSchema):

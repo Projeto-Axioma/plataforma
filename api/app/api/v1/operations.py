@@ -73,6 +73,9 @@ PAGE_LIMIT_MAX = 1000
 PageLimit = Annotated[int, Query(ge=1, le=PAGE_LIMIT_MAX)]
 PageOffset = Annotated[int, Query(ge=0)]
 
+# Horas de extensão que uma pessoa pode ter em um dia, somando todos os registros da data.
+DAILY_HOURS_LIMIT = Decimal(12)
+
 # Tamanho máximo de um texto gravado como "valor anterior" na trilha de auditoria.
 _AUDIT_TEXT_LIMIT = 120
 
@@ -619,6 +622,36 @@ async def list_extension_hours(
     )
 
 
+def _hours_text(hours: Decimal) -> str:
+    return f"{hours.normalize():f}".replace(".", ",")
+
+
+async def _enforce_daily_limit(
+    db: AsyncSession, member_id: UUID, activity_date: date, hours: Decimal
+) -> None:
+    # A trava na conta faz dois registros simultâneos somarem um depois do outro.
+    await db.execute(select(User.id).where(User.id == member_id).with_for_update(key_share=True))
+    logged = await db.scalar(
+        select(func.coalesce(func.sum(ExtensionHourLog.hours), 0)).where(
+            *_hours_conditions(
+                member_id=member_id, date_from=activity_date, date_to=activity_date
+            )
+        )
+    )
+    if logged + hours <= DAILY_HOURS_LIMIT:
+        return
+    if logged:
+        room = DAILY_HOURS_LIMIT - logged
+        hint = f"Em {activity_date:%d/%m/%Y} já há {_hours_text(logged)} h registradas"
+        hint += f" (espaço para mais {_hours_text(room)} h)." if room > 0 else "."
+    else:
+        hint = "Se o trabalho tomou vários dias, registre cada um na sua data."
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail=f"O limite é de {DAILY_HOURS_LIMIT} horas de extensão por dia. {hint}",
+    )
+
+
 @hours_router.post("", response_model=ExtensionHourPublic, status_code=status.HTTP_201_CREATED)
 async def create_extension_hour(
     payload: ExtensionHourCreateRequest,
@@ -660,6 +693,7 @@ async def create_extension_hour(
         payload.edition_id or (linked_task.edition_id if linked_task else None)
     )
     edition = await _resolve_edition(db, resolved_edition_id)
+    await _enforce_daily_limit(db, target_member.id, payload.activity_date, payload.hours)
 
     entry = ExtensionHourLog(
         edition_id=edition.id,

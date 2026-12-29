@@ -1,8 +1,5 @@
 import base64
 import json
-from datetime import timedelta
-from urllib.parse import parse_qs, urlparse
-from uuid import UUID
 
 import httpx
 import pytest
@@ -11,9 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.models.academic import ClassSession
 from app.models.audit import AuditLog
-from app.models.base import utc_now
 from app.models.user import UserRole
 from app.services import sheets_sync
 
@@ -30,113 +25,50 @@ async def _get_courses(client: AsyncClient) -> dict[str, dict[str, object]]:
     return {item["slug"]: item for item in resp.json()}
 
 
-async def test_attendance_manual_qr_expiry_75_rule_and_two_absence_dropout_alert(
-    client: AsyncClient,
-    db_session: AsyncSession,
-) -> None:
+async def test_attendance_75_rule_and_two_absence_dropout_alert(client: AsyncClient) -> None:
     aluno = await _dev_login(client, UserRole.ALUNO)
     aluno_id = str(aluno["id"])
 
     await _dev_login(client, UserRole.MEMBRO)
     courses = await _get_courses(client)
     calc_id = str(courses["calculo-probabilidade"]["id"])
-    mini_id = str(courses["minicursos"]["id"])
 
-    # Aluno seed começa com 1 aula encerrada (presente) e 1 aberta em Cálculo
-    # Cria mais uma aula e gera QR rotativo
+    async def mark(session_id: str, status: str) -> dict[str, object]:
+        resp = await client.put(
+            f"/api/v1/academic/sessions/{session_id}/attendance",
+            json={"records": [{"student_user_id": aluno_id, "status": status}]},
+        )
+        assert resp.status_code == 200, resp.text
+        return resp.json()["rows"][0]
+
+    # O aluno do seed começa com 1 aula encerrada (presente) e 1 aberta em Cálculo.
     s3_resp = await client.post(
         f"/api/v1/academic/courses/{calc_id}/sessions",
-        json={"session_date": "2027-03-20", "topic": "Aula QR ao vivo"},
+        json={"session_date": "2027-03-20", "topic": "Aula de teste"},
     )
     assert s3_resp.status_code == 201, s3_resp.text
     s3_id = s3_resp.json()["id"]
+    await mark(s3_id, "presente")
 
-    qr_resp = await client.post(
-        f"/api/v1/academic/sessions/{s3_id}/qr/open",
-        json={"ttl_minutes": 15},
-    )
-    assert qr_resp.status_code == 200, qr_resp.text
-    qr_data = qr_resp.json()
-    assert qr_data["qr_svg_data_uri"].startswith("data:image/svg+xml")
-    assert len(qr_data["short_code"]) == 6
-    token = parse_qs(urlparse(qr_data["checkin_url"]).query)["token"][0]
-
-    # Cria uma sessão na turma de Minicursos com QR aberto (aluno não está matriculado nela)
-    s_mini = (
-        await client.post(
-            f"/api/v1/academic/courses/{mini_id}/sessions",
-            json={"session_date": "2027-03-20", "topic": "Minicurso Outra Turma"},
-        )
-    ).json()
-    qr_mini = (
-        await client.post(
-            f"/api/v1/academic/sessions/{s_mini['id']}/qr/open",
-            json={"ttl_minutes": 15},
-        )
-    ).json()
-
-    # Aluno faz check-in por QR na própria turma -> sucesso!
     await _dev_login(client, UserRole.ALUNO)
-    ok_checkin = await client.post(
-        "/api/v1/academic/attendance/qr-checkin",
-        json={"token": token},
-    )
-    assert ok_checkin.status_code == 200, ok_checkin.text
-    calc_summary = ok_checkin.json()["courses"][0]
+    calc_summary = (await client.get("/api/v1/academic/attendance/me")).json()["courses"][0]
     assert calc_summary["present_count"] == 2
     assert calc_summary["frequency_pct"] == 100.0
     assert calc_summary["eligible_certificate"] is True
     assert calc_summary["dropout_alert"] is False
 
-    # Tentativa de check-in na turma errada retorna 403
-    wrong_course = await client.post(
-        "/api/v1/academic/attendance/qr-checkin",
-        json={"short_code": qr_mini["short_code"]},
-    )
-    assert wrong_course.status_code == 403
-
-    # Simula expiração do QR na turma errada/outra sessão -> retorna 400
+    # MEMBRO encerra o Encontro 2 (sem registro para o aluno, vira falta) e marca falta
+    # também no Encontro 3: 2 faltas seguidas disparam o alerta de evasão e derrubam a
+    # frequência abaixo de 75% (1 presença em 3 aulas = 33,3%).
     await _dev_login(client, UserRole.MEMBRO)
-    sessions_calc = (
-        await client.get(f"/api/v1/academic/courses/{calc_id}/sessions")
-    ).json()
+    sessions_calc = (await client.get(f"/api/v1/academic/courses/{calc_id}/sessions")).json()
     s2 = next(s for s in sessions_calc if "Encontro 2" in s["topic"])
-    qr_s2 = (
-        await client.post(
-            f"/api/v1/academic/sessions/{s2['id']}/qr/open",
-            json={"ttl_minutes": 10},
-        )
-    ).json()
-    db_s2 = (
-        await db_session.execute(
-            select(ClassSession).where(ClassSession.id == UUID(s2["id"]))
-        )
-    ).scalar_one()
-    db_s2.qr_expires_at = utc_now() - timedelta(minutes=1)
-    await db_session.commit()
-
-    await _dev_login(client, UserRole.ALUNO)
-    expired_checkin = await client.post(
-        "/api/v1/academic/attendance/qr-checkin",
-        json={"short_code": qr_s2["short_code"]},
-    )
-    assert expired_checkin.status_code == 400
-
-    # MEMBRO fecha Encontro 2 (sem registro para o aluno -> vira falta) e marca
-    # falta também em Encontro 3 -> 2 faltas seguidas disparam alerta de evasão
-    # e derrubam a frequência abaixo de 75% (1 presente, 2 faltas = 33.3%)!
-    await _dev_login(client, UserRole.MEMBRO)
     close_s2 = await client.post(f"/api/v1/academic/sessions/{s2['id']}/close")
     assert close_s2.status_code == 200
     assert close_s2.json()["absentees_marked"] == 1
     assert close_s2.json()["dropout_alerts"] == []
 
-    mark_absent_s3 = await client.put(
-        f"/api/v1/academic/sessions/{s3_id}/attendance",
-        json={"records": [{"student_user_id": aluno_id, "status": "falta"}]},
-    )
-    assert mark_absent_s3.status_code == 200
-    row_after = mark_absent_s3.json()["rows"][0]
+    row_after = await mark(s3_id, "falta")
     assert row_after["frequency_pct"] == 33.3
     assert row_after["eligible_certificate"] is False
     assert row_after["dropout_alert"] is True

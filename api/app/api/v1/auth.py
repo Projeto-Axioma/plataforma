@@ -1,10 +1,12 @@
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
+from typing import Annotated
 from urllib.parse import urlencode
 
 import httpx
 import jwt
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -32,7 +34,6 @@ from app.core.security import (
     decode_oauth_exchange_ticket,
     ensure_utc,
     generate_oauth_browser_binding,
-    generate_reset_token,
     hash_password,
     hash_reset_token,
     oauth_browser_binding_matches,
@@ -50,13 +51,13 @@ from app.schemas.auth import (
     MessageResponse,
     PasswordResetConfirmRequest,
     PasswordResetRequest,
-    PasswordResetRequestResponse,
     RegisterRequest,
     SessionStatusResponse,
     UserPublic,
 )
 from app.services.audit import record_audit
 from app.services.incident import get_session_epoch
+from app.services.password_reset import has_local_password, register_request
 from app.services.seed import DEV_SEED_ACCOUNTS, seed_dev_users
 
 logger = logging.getLogger("axioma.auth")
@@ -85,33 +86,67 @@ REGISTER_MAX_CONFLICTS_PER_IP = 10
 REGISTER_MAX_ATTEMPTS_PER_IP = 30
 
 
-def _set_session_cookie(response: Response, token: str, settings: Settings) -> None:
+# Folga do login depois do fim de uma prova: dá para entregar e ver o resultado.
+EXAM_LOGIN_MARGIN = timedelta(minutes=15)
+
+
+def _set_session_cookie(
+    response: Response, token: str, settings: Settings, lifetime: timedelta
+) -> None:
     response.set_cookie(
         key=settings.cookie_name,
         value=token,
         httponly=True,
         path="/",
-        max_age=settings.jwt_expire_minutes * 60,
+        max_age=int(lifetime.total_seconds()),
         secure=settings.effective_cookie_secure,
         samesite=settings.effective_cookie_samesite,
     )
 
 
-async def _issue_session(
+async def issue_session(
     response: Response,
     user: User,
     db: AsyncSession,
     settings: Settings,
+    *,
+    lifetime: timedelta | None = None,
 ) -> None:
     """Emite o JWT já com a versão de sessão do usuário e a época global vigentes."""
+    lifetime = lifetime or timedelta(minutes=settings.jwt_expire_minutes)
     token = create_access_token(
         user.id,
         user.role,
         settings,
         session_version=user.session_version,
         session_epoch=await get_session_epoch(db),
+        lifetime=lifetime,
     )
-    _set_session_cookie(response, token, settings)
+    _set_session_cookie(response, token, settings, lifetime)
+
+
+def _login_keeper(
+    request: Request,
+    response: Response,
+    db: DbSession,
+    settings: AppSettings,
+    user: CurrentUser,
+) -> Callable[[int | None], Awaitable[None]]:
+    async def keep(seconds_left: int | None) -> None:
+        if settings.cookie_name not in request.cookies:
+            return
+        lifetime = timedelta(minutes=settings.jwt_expire_minutes)
+        if seconds_left is not None:
+            lifetime = max(lifetime, timedelta(seconds=seconds_left) + EXAM_LOGIN_MARGIN)
+        await issue_session(response, user, db, settings, lifetime=lifetime)
+
+    return keep
+
+
+# Mantém o login de quem está fazendo uma prova, que pode durar mais do que ele. A função
+# recebe os segundos que faltam para a prova acabar. Nulo, se ela não tem hora para acabar ou
+# já foi entregue: o login volta à duração comum e recomeça a contar.
+KeepLogin = Annotated[Callable[[int | None], Awaitable[None]], Depends(_login_keeper)]
 
 
 # Hash Argon2 de uma senha descartável: quando o e-mail não existe, a verificação é
@@ -304,7 +339,7 @@ async def register(
         raise email_taken() from None
     await db.refresh(user)
 
-    await _issue_session(response, user, db, settings)
+    await issue_session(response, user, db, settings)
     return AuthSessionResponse(user=UserPublic.model_validate(user))
 
 
@@ -378,7 +413,7 @@ async def login(
     )
     await db.commit()
 
-    await _issue_session(response, user, db, settings)
+    await issue_session(response, user, db, settings)
     return AuthSessionResponse(user=UserPublic.model_validate(user))
 
 
@@ -444,13 +479,14 @@ async def session_status(
     )
 
 
-@router.post("/password-reset/request", response_model=PasswordResetRequestResponse)
+@router.post("/password-reset/request", response_model=MessageResponse)
 async def request_password_reset(
     payload: PasswordResetRequest,
     request: Request,
     db: DbSession,
     settings: AppSettings,
-) -> PasswordResetRequestResponse:
+) -> MessageResponse:
+    """Registra o pedido para um ADM. A resposta é a mesma, exista ou não a conta."""
     if _is_institutional_email(payload.email, settings):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -468,44 +504,23 @@ async def request_password_reset(
     if not reset_state.allowed:
         raise _too_many_attempts(reset_state.retry_after_seconds)
 
-    result = await db.execute(select(User).where(User.email == payload.email))
-    user = result.scalar_one_or_none()
-
-    dev_token: str | None = None
-    now = utc_now()
-
-    if user is not None and user.is_active and user.auth_provider == AuthProvider.LOCAL:
-        await db.execute(
-            update(PasswordResetToken)
-            .where(
-                PasswordResetToken.user_id == user.id,
-                PasswordResetToken.used_at.is_(None),
-            )
-            .values(used_at=now)
-        )
-        raw_token, token_digest = generate_reset_token()
-        db.add(
-            PasswordResetToken(
-                user_id=user.id,
-                token_hash=token_digest,
-                expires_at=now + timedelta(minutes=30),
-            )
-        )
+    user = await db.scalar(select(User).where(User.email == payload.email))
+    if (
+        user is not None
+        and user.is_active
+        and has_local_password(user)
+        and await register_request(db, user)
+    ):
         await record_audit(
-            db,
-            actor_id=user.id,
-            action="auth.password_reset_request",
-            target=str(user.id),
+            db, actor_id=user.id, action="auth.password_reset_request", target=str(user.id)
         )
         await db.commit()
 
-        if settings.dev_bypass_enabled:
-            dev_token = raw_token
-            logger.info("Token de recuperação (dev) gerado para usuário %s.", user.id)
-
-    return PasswordResetRequestResponse(
-        message="Se o e-mail estiver cadastrado, enviaremos instruções para redefinir a senha.",
-        dev_reset_token=dev_token,
+    return MessageResponse(
+        message=(
+            "Pedido recebido. Se houver uma conta com este e-mail, a equipe do Axioma vai "
+            "mandar para ele um link para criar uma senha nova."
+        )
     )
 
 
@@ -528,7 +543,7 @@ async def confirm_password_reset(
     ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Token de recuperação inválido ou expirado.",
+            detail="Este link não vale mais. Peça um novo.",
         )
 
     user_result = await db.execute(select(User).where(User.id == reset_entry.user_id))
@@ -542,7 +557,12 @@ async def confirm_password_reset(
     user.password_hash = hash_password(payload.new_password)
     # Trocar a senha encerra as sessões já abertas (por exemplo, a de quem a roubou).
     user.session_version = user.session_version + 1
-    reset_entry.used_at = now
+    # A senha mudou: os outros pedidos e links desta conta também deixam de valer.
+    await db.execute(
+        update(PasswordResetToken)
+        .where(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None))
+        .values(used_at=now)
+    )
     await record_audit(
         db,
         actor_id=user.id,
@@ -585,7 +605,7 @@ async def dev_login(
     )
     await db.commit()
 
-    await _issue_session(response, user, db, settings)
+    await issue_session(response, user, db, settings)
     return AuthSessionResponse(user=UserPublic.model_validate(user))
 
 
@@ -798,6 +818,6 @@ async def google_oauth_exchange(
         status_code=status.HTTP_302_FOUND,
         headers={"Cache-Control": "no-store"},
     )
-    await _issue_session(redirect, user, db, settings)
+    await issue_session(redirect, user, db, settings)
     _clear_oauth_binding_cookie(redirect, settings)
     return redirect

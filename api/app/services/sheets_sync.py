@@ -4,6 +4,7 @@ import io
 import math
 import re
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
@@ -19,10 +20,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.models.academic import Assessment, AttendanceRecord, ClassSession, Grade
 from app.models.base import utc_now
-from app.models.selection import Application, ApplicationStatus, Course
+from app.models.selection import Application, Course
 from app.models.user import User
 from app.schemas.academic import is_valid_spreadsheet_id
+from app.services.activities import settle_activities
 from app.services.attendance import compute_student_attendance_summary
+from app.services.classes import enrolled_in
 from app.services.grades import compute_weighted_average
 
 _SHEETS_SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
@@ -104,10 +107,10 @@ def require_valid_spreadsheet_id(course: Course) -> str:
     return course.sheets_spreadsheet_id
 
 
-def _refresh_sa_token_sync(sa_info: dict[str, Any]) -> str:
+def _refresh_sa_token_sync(sa_info: dict[str, Any], scopes: Sequence[str]) -> str:
     creds = service_account.Credentials.from_service_account_info(
         sa_info,
-        scopes=_SHEETS_SCOPES,
+        scopes=scopes,
     )
     creds.refresh(GoogleAuthRequest())
     if not creds.token:
@@ -115,7 +118,9 @@ def _refresh_sa_token_sync(sa_info: dict[str, Any]) -> str:
     return str(creds.token)
 
 
-async def get_sheets_access_token(settings: Settings) -> tuple[str, str]:
+async def get_sheets_access_token(
+    settings: Settings, scopes: Sequence[str] = _SHEETS_SCOPES
+) -> tuple[str, str]:
     sa_info = settings.load_service_account_info()
     if sa_info is None:
         raise HTTPException(
@@ -127,7 +132,7 @@ async def get_sheets_access_token(settings: Settings) -> tuple[str, str]:
         )
     client_email = str(sa_info.get("client_email", ""))
     try:
-        token = await asyncio.to_thread(_refresh_sa_token_sync, sa_info)
+        token = await asyncio.to_thread(_refresh_sa_token_sync, sa_info, scopes)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -165,14 +170,12 @@ async def build_course_table(
     db: AsyncSession,
     course: Course,
 ) -> tuple[list[list[str]], list[Assessment]]:
+    await settle_activities(db, [course.id])
     roster_rows = (
         await db.execute(
             select(Application, User)
             .join(User, Application.user_id == User.id)
-            .where(
-                Application.assigned_course_id == course.id,
-                Application.status == ApplicationStatus.MATRICULADO,
-            )
+            .where(enrolled_in(course.id))
             .order_by(User.full_name.asc())
         )
     ).all()
@@ -432,10 +435,7 @@ async def build_grades_import_diff(
         await db.execute(
             select(User)
             .join(Application, Application.user_id == User.id)
-            .where(
-                Application.assigned_course_id == course.id,
-                Application.status == ApplicationStatus.MATRICULADO,
-            )
+            .where(enrolled_in(course.id))
         )
     ).scalars().all()
     students_by_email = {u.email.lower(): u for u in roster}
@@ -568,10 +568,7 @@ async def apply_grades_import_diff(
     roster_ids = set(
         (
             await db.execute(
-                select(Application.user_id).where(
-                    Application.assigned_course_id == course.id,
-                    Application.status == ApplicationStatus.MATRICULADO,
-                )
+                select(Application.user_id).where(enrolled_in(course.id))
             )
         )
         .scalars()
@@ -636,6 +633,9 @@ async def apply_grades_import_diff(
                 )
             )
         else:
+            if rounded != old_score:
+                # Ajustada na planilha do Google: a atividade online não a troca mais.
+                existing.from_activity = False
             existing.score = rounded
             existing.updated_by_id = actor_id
         audit_changes.append(

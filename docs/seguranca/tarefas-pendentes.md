@@ -22,7 +22,6 @@ As tarefas têm conjuntos de arquivos disjuntos, com estas exceções, que devem
 
 | Sequência | Arquivo em comum |
 |---|---|
-| T-04, depois T-05 | `api/app/services/storage.py`, `api/app/api/v1/enrollments.py` |
 | T-06, depois T-07 | `api/app/api/v1/academic.py`, `api/app/schemas/academic.py` |
 | T-12, depois T-21 | `api/app/api/v1/auth.py` |
 | T-12, depois o item 2 de T-16 | `api/app/api/v1/auth.py`, `api/app/schemas/auth.py` |
@@ -32,9 +31,7 @@ As tarefas têm conjuntos de arquivos disjuntos, com estas exceções, que devem
 Arquivos tocados por mais de uma tarefa em blocos diferentes (o merge é trivial, mas integre uma de cada vez):
 
 - `lib/api.ts`: T-03 (tipos de seleção), T-06 (acadêmico), T-08 (edições) e T-16 (chaves);
-- `api/app/core/config.py`: T-13 (padrões e validação), T-05 (variáveis de armazenamento) e T-21 (variáveis de e-mail);
-- `render.yaml`: T-05 e T-21;
-- `api/app/models/selection.py`: T-03 (inscrição e prova) e T-05 (documentos).
+- `api/app/core/config.py`: T-13 (padrões e validação) e T-21 (variáveis de e-mail).
 
 ## Resumo
 
@@ -44,7 +41,7 @@ Arquivos tocados por mais de uma tarefa em blocos diferentes (o merge é trivial
 | T-02 | Atualizar Starlette e travas Python | DEP-02 | baixa | P | Haiku |
 | T-03 | Prova e seleção (API) | EXM-01 a EXM-04, AUZ-02, EXM-06 | alta | G | **modelo mais forte** |
 | T-04 | Matrícula e documentos | AUZ-01, AUZ-08, UPL-01, UPL-02, EXM-06 | média | M | Sonnet |
-| T-05 | Armazenamento persistente dos documentos | UPL-03 | média | G | **modelo mais forte**, com decisão humana |
+| T-05 | Exclusão dos documentos no fim do prazo de guarda | UPL-03 | média | M | Sonnet, com decisão humana |
 | T-06 | Acadêmico e Sheets | AUZ-03, AUZ-04, AUZ-05, INJ-03, INJ-04 | média | M | Sonnet |
 | T-07 | Presença por QR | EXM-05, WEB-08 | média | M | **modelo mais forte** |
 | T-08 | Edições e health públicos | AUZ-04, INF-03 | média | P | Haiku |
@@ -109,12 +106,12 @@ Tarefas que só uma pessoa com acesso aos painéis pode fazer estão no fim (H-0
 - **Arquivos:** `api/app/api/v1/enrollments.py`, `api/app/services/storage.py`, `api/tests/test_enrollment_security.py` (novo), `components/enrollment/AdminEnrollmentReviewView.tsx` (só se a resposta reduzida exigir).
 - **Cuidado:** os testes atuais usam arquivos mínimos como `b"%PDF-1.4 ..."`; a validação nova não pode recusar PDFs válidos e simples.
 
-### T-05 · Armazenamento persistente dos documentos
+### T-05 · Exclusão dos documentos no fim do prazo de guarda
 - **Achados:** UPL-03.
-- **Depende de:** T-04 e de uma decisão humana (H-02): disco persistente no Render, armazenamento de objetos, ou coluna binária no PostgreSQL (limite de 3 × 5 MB por inscrição, como já se faz com as fotos da equipe).
-- **Escopo:** implementar a opção escolhida atrás da interface de `storage.py`; criptografia em repouso; rotina de retenção e exclusão ao fim da edição; script de migração dos arquivos existentes.
-- **Arquivos:** `api/app/services/storage.py`, `api/app/api/v1/enrollments.py`, `api/app/models/selection.py`, `api/alembic/versions/0010_enrollment_document_storage.py` (novo), `api/app/core/config.py` (só as variáveis novas de armazenamento), `render.yaml`, `api/tests/test_document_storage.py` (novo).
-- **Por que modelo mais forte:** envolve dados sensíveis de menores, migração de dados e uma escolha de infraestrutura.
+- **Já feito:** os arquivos entram no banco e seguem para um drive compartilhado (`api/app/services/enrollment_files.py`, migration `0015_documentos_no_drive`).
+- **Escopo:** rotina que apaga os documentos quando acabam os 5 anos de guarda da página de privacidade, no banco e no drive compartilhado, com registro na auditoria.
+- **Depende de:** drive compartilhado criado e vinculado (H-02). Com o papel de Colaborador, a conta do site não apaga arquivos lá: decidir se ela sobe para Administrador de conteúdo ou se a coordenação apaga à mão.
+- **Arquivos:** `api/app/services/enrollment_files.py`, `api/app/services/google_drive.py`, `api/tests/test_documentos_drive.py`.
 
 ### T-06 · Acadêmico e Sheets
 - **Achados:** AUZ-03, AUZ-04 (parte do aluno), AUZ-05, INJ-03, INJ-04.
@@ -130,6 +127,7 @@ Tarefas que só uma pessoa com acesso aos painéis pode fazer estão no fim (H-0
 - **Não toque** em `api/app/schemas/operations.py` (é de T-09): a validação do identificador da planilha de horas fica lá.
 
 ### T-07 · Presença por QR
+- **Situação:** feita com um desenho mais forte que o do escopo abaixo. O código vale segundos, não há mais código digitado e quem marca é o celular cadastrado do aluno. Ver [chamada pelo celular](../chamada-pelo-celular.md).
 - **Achados:** EXM-05, WEB-08.
 - **Depende de:** T-06 (mesmos arquivos da API).
 - **Escopo:** validade máxima do código de cerca de 5 minutos; renovar o código na tela da equipe a cada 30 a 60 segundos; o check-in por QR não sobrescreve registro lançado à mão; limite de tentativas por aluno; token no fragmento da URL (`#token=`) com limpeza por `history.replaceState`.
@@ -147,7 +145,7 @@ Tarefas que só uma pessoa com acesso aos painéis pode fazer estão no fim (H-0
 - **Escopo:**
   1. MEMBRO vê só as próprias horas na lista e no resumo (mesmo filtro do CSV); sem `email` nas respostas quando o canal é `mcp`.
   2. Auditoria da edição de tarefa com o valor anterior, truncado.
-  3. Limites para horas: valor máximo por lançamento e data dentro da edição e não futura. **Pergunte à coordenação antes:** o limite de 24 horas foi removido de propósito no commit `85af2f8`.
+  3. Data das horas dentro da edição e não futura. **Pergunte à coordenação antes.** O limite de 12 horas por pessoa por dia já existe.
   4. `csv.QUOTE_ALL` nas exportações.
   5. Validar o identificador da planilha de horas (mesma expressão de T-06).
   6. Espelhamento no Sheets fora da requisição, com uma trava por edição e reaproveitamento do token.
@@ -241,8 +239,9 @@ Tarefas que só uma pessoa com acesso aos painéis pode fazer estão no fim (H-0
 ### T-21 · E-mail transacional e verificação de e-mail
 - **Achados:** AUT-07, AUT-04, EXM-01, PRV-04.
 - **Depende de:** T-12 (mesmo arquivo) e de decisão humana: qual serviço de e-mail e qual remetente institucional.
-- **Escopo:** envio do link de recuperação de senha; verificação de e-mail no registro (a conta só se inscreve e só inicia a prova depois de confirmar); registro que responde sempre "se o e-mail for válido, enviamos uma mensagem"; confirmação do responsável por e-mail para menores.
-- **Arquivos:** `api/app/api/v1/auth.py`, `api/app/services/email.py` (novo), `api/app/core/config.py` (só as variáveis de e-mail), `api/app/models/user.py`, `api/alembic/versions/0012_email_verification.py` (novo), `api/tests/test_email_flows.py` (novo), `components/RegisterForm.tsx`, `components/ResetPasswordForm.tsx`, `render.yaml`.
+- **Escopo:** envio automático do link de senha que hoje um ADM manda pelo painel (o link sai de `issue_code`, em `api/app/services/password_reset.py`); verificação de e-mail no registro (a conta só se inscreve e só inicia a prova depois de confirmar); registro que responde sempre "se o e-mail for válido, enviamos uma mensagem"; confirmação do responsável por e-mail para menores.
+- **Arquivos:** `api/app/api/v1/auth.py`, `api/app/services/email.py` (novo), `api/app/core/config.py` (só as variáveis de e-mail), `api/app/models/user.py`, `api/alembic/versions/0012_email_verification.py` (novo), `api/tests/test_email_flows.py` (novo), `components/RegisterForm.tsx`, `components/PasswordResetRequestForm.tsx`, `render.yaml`.
+- **Cuidado:** o plano grátis do Render [bloqueia as portas de SMTP](https://render.com/docs/outbound-connections) (25, 465 e 587). O serviço escolhido precisa aceitar envio por API HTTP.
 - **Por que modelo mais forte:** fluxo de conta de menores, com dependência externa e impacto direto na inscrição.
 
 ### T-22 · Tela da prova: cronômetro
@@ -269,7 +268,7 @@ Nenhuma delas pode ser feita por agente: mexem em configuração de produção o
 2. Descobrir o valor certo de `TRUSTED_PROXY_HOPS`: emitir uma chave de teste, chamar a API de um IP conhecido, abrir "Ver detalhes" da chave no painel e aumentar o valor (0, 1, 2) até o IP mostrado ser o do cliente. Nunca pôr um valor maior que o necessário.
 3. Decidir se `API_KEY_ANOMALY_ACTION` fica em `alert` ou passa a `revoke`.
 4. Apagar `GITHUB_READONLY_TOKEN` e revogar o token no GitHub.
-5. Decidir o armazenamento dos documentos de matrícula (T-05).
+5. Criar o drive compartilhado dos documentos de matrícula e vincular a pasta em Painel > Matrículas, antes da convocação ([passo a passo](../integracao-drive.md#documentos-de-matrícula)).
 6. Depois do deploy desta branch: conferir que `/docs` responde 404 e que `GET /health` responde 200.
 
 ### H-03 · Vercel: previews e variáveis (INF-02)

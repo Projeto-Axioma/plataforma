@@ -4,7 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AppSettings, DbSession, require_roles
@@ -39,6 +39,7 @@ from app.schemas.mcp_read import (
     McpEligibilityRefItem,
 )
 from app.services.attendance import compute_student_attendance_summary
+from app.services.classes import assigned_courses
 from app.services.grades import compute_weighted_average
 from app.services.selection_helpers import get_current_edition
 
@@ -95,14 +96,17 @@ async def _load_courses_context(
     apps = (
         await db.execute(
             select(Application).where(
-                Application.assigned_course_id.in_(course_ids),
+                or_(
+                    Application.assigned_course_id.in_(course_ids),
+                    Application.assigned_second_course_id.in_(course_ids),
+                ),
                 Application.status == ApplicationStatus.MATRICULADO,
             )
         )
     ).scalars().all()
     for app in apps:
-        if app.assigned_course_id is not None:
-            enrolled_by_course[app.assigned_course_id].append(app)
+        for course_id in assigned_courses(app):
+            enrolled_by_course[course_id].append(app)
 
     sessions = (
         await db.execute(

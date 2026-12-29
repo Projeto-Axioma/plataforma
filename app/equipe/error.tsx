@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import Footer from "@/components/Footer";
+import FooterContent from "@/components/FooterContent";
 
 interface EquipeErrorProps {
   error: Error & { digest?: string };
@@ -39,7 +39,8 @@ export default function EquipeError({ reset }: EquipeErrorProps) {
           </div>
         </div>
       </main>
-      <Footer />
+      {/* A tela de erro roda no navegador, onde não dá para consultar o blog. */}
+      <FooterContent showBlog={false} />
     </>
   );
 }

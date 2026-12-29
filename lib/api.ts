@@ -84,11 +84,6 @@ export function notifyAuthChanged(): void {
   }
 }
 
-export interface PasswordResetRequestResponse {
-  message: string;
-  dev_reset_token: string | null;
-}
-
 export interface AdminUserItem extends AuthUser {
   is_protected_owner: boolean;
 }
@@ -153,6 +148,12 @@ export interface ApplicationCreateInput {
   school_type: SchoolType;
   grade_level: GradeLevel;
   birth_date: string;
+  /** Município e bairro onde o candidato mora. */
+  city: string;
+  neighborhood: string;
+  available_saturdays: boolean;
+  partner_institution?: string | null;
+  achievements?: string | null;
   guardian_name?: string | null;
   guardian_email?: string | null;
   previous_edition_note?: string | null;
@@ -182,6 +183,12 @@ export interface ApplicationPublic {
   school_type: SchoolType;
   grade_level: GradeLevel;
   birth_date: string;
+  /** Nulos nas inscrições anteriores a essas perguntas. */
+  city: string | null;
+  neighborhood: string | null;
+  available_saturdays: boolean | null;
+  partner_institution: string | null;
+  achievements: string | null;
   guardian_name: string | null;
   guardian_email: string | null;
   previous_edition_note: string | null;
@@ -432,20 +439,28 @@ export interface ClassSessionPublic {
   session_date: string;
   topic: string;
   status: SessionStatus;
-  qr_short_code: string | null;
   qr_expires_at: string | null;
+  /** Alunos contados na sala por quem encerrou a chamada. */
+  head_count: number | null;
   created_at: string;
 }
 
-export interface QRSessionResponse {
-  session_id: string;
-  short_code: string;
-  expires_at: string;
-  // Segundos até expires_at pelo relógio do servidor: a tela da equipe conta o
-  // vencimento a partir daqui, sem depender do relógio do computador.
-  remaining_seconds: number;
-  checkin_url: string;
-  qr_svg_data_uri: string;
+/** Um código do QR da sala e quanto tempo ele fica na tela. */
+export interface QRFrame {
+  svg_data_uri: string;
+  seconds: number;
+}
+
+/** Celular com que o aluno marca a própria presença. */
+export interface RosterPhone {
+  id: string;
+  label: string;
+  registered_at: string;
+}
+
+export interface WaitingPhone extends RosterPhone {
+  /** O aluno leu o QR desta aula com ele. */
+  scanned_here: boolean;
 }
 
 export interface AttendanceRowItem {
@@ -454,6 +469,11 @@ export interface AttendanceRowItem {
   email: string;
   status: AttendanceStatus | null;
   method: AttendanceMethod | null;
+  marked_at: string | null;
+  /** Quando o aluno leu o QR depois de a equipe já ter lançado outra coisa. */
+  refused_checkin_at: string | null;
+  phone: RosterPhone | null;
+  waiting_phone: WaitingPhone | null;
   note: string | null;
   frequency_pct: number;
   eligible_certificate: boolean;
@@ -511,6 +531,8 @@ export interface AssessmentPublic {
   due_date: string | null;
   answer_key_url: string | null;
   answer_key_released: boolean;
+  /** Atividade online que preenche a coluna. */
+  activity_id: string | null;
   created_at: string;
 }
 
@@ -550,6 +572,9 @@ export interface StudentAssessmentGradeItem {
   score: number | null;
   question_scores_json: Record<string, number>;
   feedback: string | null;
+  /** Atividade online da nota, e se o professor ainda não a liberou. */
+  activity_id: string | null;
+  score_withheld: boolean;
 }
 
 export interface StudentCourseGradesResponse {
@@ -621,6 +646,17 @@ export class ApiError extends Error {
   }
 }
 
+/** O que dizer à pessoa quando uma chamada falha. */
+export function errorText(error: unknown): string {
+  if (error instanceof ApiError && error.status !== 0) return error.message;
+  return "Não foi possível falar com o site. Confira a internet e tente de novo.";
+}
+
+/** Opções de uma chamada que manda dados em JSON. */
+export function jsonBody(method: "POST" | "PUT", body: unknown): RequestInit {
+  return { method, body: JSON.stringify(body) };
+}
+
 export function getApiBaseUrl(): string {
   return "/api/backend";
 }
@@ -635,7 +671,11 @@ function extractErrorMessage(payload: unknown, fallback: string): string {
   if (Array.isArray(detail) && detail.length > 0) {
     const first = detail[0];
     if (first && typeof first === "object" && "msg" in first) {
-      return String((first as Record<string, unknown>).msg);
+      // O Pydantic põe "Value error, " antes das mensagens escritas na API.
+      return String((first as Record<string, unknown>).msg).replace(
+        /^Value error, /,
+        "",
+      );
     }
   }
   return fallback;
@@ -674,7 +714,10 @@ export function aguardarRedeAssentar(
   });
 }
 
-async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiRequest<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
   chamadasEmAndamento += 1;
   ultimaAtividade = Date.now();
   try {
@@ -793,14 +836,42 @@ export async function logoutAllSessions(): Promise<{ message: string }> {
 
 export function requestPasswordReset(
   email: string,
-): Promise<PasswordResetRequestResponse> {
-  return apiRequest<PasswordResetRequestResponse>(
-    "/api/v1/auth/password-reset/request",
-    {
-      method: "POST",
-      body: JSON.stringify({ email }),
-    },
-  );
+): Promise<{ message: string }> {
+  return apiRequest<{ message: string }>("/api/v1/auth/password-reset/request", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+/** Pedido de senha nova à espera de um ADM. */
+export interface WaitingPasswordReset {
+  email: string;
+  full_name: string;
+  requested_at: string;
+}
+
+export interface PasswordResetLink {
+  email: string;
+  full_name: string;
+  /** Vai no link. A API não o mostra de novo. */
+  code: string;
+  expires_at: string;
+}
+
+export function listWaitingPasswordResets(): Promise<WaitingPasswordReset[]> {
+  return apiRequest<WaitingPasswordReset[]>("/api/v1/admin/password-resets", {
+    cache: "no-store",
+  });
+}
+
+/** Gera o link e cancela os anteriores da mesma conta. */
+export function issuePasswordResetLink(
+  email: string,
+): Promise<PasswordResetLink> {
+  return apiRequest<PasswordResetLink>("/api/v1/admin/password-resets", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
 }
 
 export function confirmPasswordReset(input: {
@@ -945,6 +1016,9 @@ export function updateAdminApplication(
     /** Segundo curso longo; `null` retira. */
     assigned_second_course_id?: string | null;
     admin_notes?: string | null;
+    /** Correção de onde o aluno mora. */
+    city?: string;
+    neighborhood?: string;
   },
 ): Promise<AdminApplicationItem> {
   return apiRequest<AdminApplicationItem>(
@@ -967,6 +1041,134 @@ export function runEditionRanking(
       body: JSON.stringify({}),
     },
   );
+}
+
+/** Vínculo da edição atual com uma planilha ou uma pasta do Drive (só ADM). */
+export interface DriveLinkResponse {
+  edition_code: string;
+  configured: boolean;
+  service_account_email: string | null;
+  url: string | null;
+  /** Preenchido ao conferir o acesso; false: o Google não deixou ver. */
+  sharing_checked: boolean | null;
+}
+
+export interface ApplicationsSheetsResponse extends DriveLinkResponse {
+  tab_name: string;
+  last_synced_at: string | null;
+  /** Preenchido só na resposta de um envio. */
+  applications_count: number | null;
+}
+
+export interface DocumentsDriveResponse extends DriveLinkResponse {
+  /** Arquivos que ainda esperam no banco de dados do site. */
+  waiting_count: number;
+}
+
+const APPLICATIONS_SHEET_PATH = "/api/v1/admin/selection/sheets";
+
+export function getApplicationsSheet(): Promise<ApplicationsSheetsResponse> {
+  return apiRequest<ApplicationsSheetsResponse>(APPLICATIONS_SHEET_PATH, {
+    cache: "no-store",
+  });
+}
+
+/** Vincula a planilha e já envia as inscrições; `null` desfaz o vínculo. */
+export function linkApplicationsSheet(
+  spreadsheet: string | null,
+): Promise<ApplicationsSheetsResponse> {
+  return apiRequest<ApplicationsSheetsResponse>(APPLICATIONS_SHEET_PATH, {
+    method: "PATCH",
+    body: JSON.stringify({ spreadsheet_id: spreadsheet }),
+  });
+}
+
+export function pushApplicationsSheet(): Promise<ApplicationsSheetsResponse> {
+  return apiRequest<ApplicationsSheetsResponse>(
+    `${APPLICATIONS_SHEET_PATH}/push`,
+    { method: "POST" },
+  );
+}
+
+const DOCUMENTS_FOLDER_PATH = "/api/v1/admin/enrollments/drive";
+
+export function getDocumentsFolder(): Promise<DocumentsDriveResponse> {
+  return apiRequest<DocumentsDriveResponse>(DOCUMENTS_FOLDER_PATH, {
+    cache: "no-store",
+  });
+}
+
+/** Vincula a pasta dos documentos de matrícula; `null` desfaz o vínculo. */
+export function linkDocumentsFolder(
+  folder: string | null,
+): Promise<DocumentsDriveResponse> {
+  return apiRequest<DocumentsDriveResponse>(DOCUMENTS_FOLDER_PATH, {
+    method: "PATCH",
+    body: JSON.stringify({ folder_id: folder }),
+  });
+}
+
+export function pushWaitingDocuments(): Promise<DocumentsDriveResponse> {
+  return apiRequest<DocumentsDriveResponse>(`${DOCUMENTS_FOLDER_PATH}/push`, {
+    method: "POST",
+  });
+}
+
+export type OriginRegion =
+  | "centro"
+  | "zona-sul"
+  | "zona-norte"
+  | "zona-sudoeste"
+  | "zona-oeste"
+  | "baixada"
+  | "leste"
+  | "interior";
+
+/** Quantos alunos vêm de um lugar, em faixas. A API não publica o número exato. */
+export type OriginRange = "1-2" | "3-5" | "6+";
+
+export interface OriginPlace {
+  /** Bairro do Rio ou outro município. */
+  name: string;
+  region: OriginRegion;
+  /** Quilômetros a partir do IMPA Tech: x para leste, y para o sul. */
+  x: number;
+  y: number;
+  students: OriginRange;
+}
+
+/** De onde vêm os alunos matriculados, na versão que o site publica. */
+export interface StudentOrigins {
+  edition_code: string;
+  rio_neighborhoods: number;
+  other_municipalities: number;
+  /** Média, em linha reta, até o IMPA Tech. */
+  average_km: number;
+  /** Da região com mais alunos para a que tem menos; `null` quando são um ou dois. */
+  regions: Array<{ region: OriginRegion; students: number | null }>;
+  places: OriginPlace[];
+}
+
+export interface AdminStudentOrigins {
+  edition_id: string;
+  edition_code: string;
+  classes_started: boolean;
+  enrolled: number;
+  /** Matriculados cujo lugar não foi reconhecido. */
+  unplaced: Array<{
+    application_id: string;
+    name: string;
+    city: string | null;
+    neighborhood: string | null;
+  }>;
+  /** O que o site mostra (ou vai mostrar); `null` com alunos de menos no mapa. */
+  preview: StudentOrigins | null;
+}
+
+export function getAdminStudentOrigins(): Promise<AdminStudentOrigins> {
+  return apiRequest<AdminStudentOrigins>("/api/v1/admin/student-origins", {
+    cache: "no-store",
+  });
 }
 
 export function getExamRequirement(
@@ -1180,24 +1382,17 @@ export function updateSessionAttendance(
 }
 
 /**
- * Abre o QR da aula. Com `renew`, só prorroga um QR que a equipe já abriu: se ele
- * foi desativado, a API responde 409 em vez de reabri-lo (renovação automática).
+ * Abre o QR da aula e devolve os próximos códigos, na ordem.
+ *
+ * Com `renew`, só continua um QR já aberto: se alguém o fechou, a API responde 409.
  */
 export function openSessionQr(
   sessionId: string,
-  ttlMinutes = 20,
-  renew = false,
-): Promise<QRSessionResponse> {
-  return apiRequest<QRSessionResponse>(
+  renew: boolean,
+): Promise<{ frames: QRFrame[] }> {
+  return apiRequest(
     `/api/v1/academic/sessions/${sessionId}/qr/open`,
-    {
-      method: "POST",
-      body: JSON.stringify(
-        renew
-          ? { ttl_minutes: ttlMinutes, renew: true }
-          : { ttl_minutes: ttlMinutes },
-      ),
-    },
+    jsonBody("POST", { renew }),
   );
 }
 
@@ -1210,12 +1405,35 @@ export function closeSessionQr(
   );
 }
 
+/** Confirma que o celular é do aluno. Se ele já leu o QR da aula, a presença entra junto. */
+export function confirmPhone(phoneId: string): Promise<void> {
+  return apiRequest(`/api/v1/academic/phones/${phoneId}/confirm`, {
+    method: "POST",
+  });
+}
+
+/** Recusa um celular à espera ou descadastra um já confirmado. */
+export function removePhone(phoneId: string): Promise<void> {
+  return apiRequest(`/api/v1/academic/phones/${phoneId}`, {
+    method: "DELETE",
+  });
+}
+
+/**
+ * Encerra a chamada. Se a contagem da sala não bate com as presenças, a API responde 409, a
+ * menos que `despiteDifference` diga para encerrar assim mesmo.
+ */
 export function closeClassSession(
   sessionId: string,
+  headCount: number | null,
+  despiteDifference: boolean,
 ): Promise<SessionCloseResponse> {
   return apiRequest<SessionCloseResponse>(
     `/api/v1/academic/sessions/${sessionId}/close`,
-    { method: "POST" },
+    jsonBody("POST", {
+      head_count: headCount,
+      despite_difference: despiteDifference,
+    }),
   );
 }
 
@@ -1223,19 +1441,6 @@ export function getMyAttendance(): Promise<StudentAttendanceMeResponse> {
   return apiRequest<StudentAttendanceMeResponse>(
     "/api/v1/academic/attendance/me",
     { cache: "no-store" },
-  );
-}
-
-export function qrCheckin(input: {
-  token?: string;
-  short_code?: string;
-}): Promise<StudentAttendanceMeResponse> {
-  return apiRequest<StudentAttendanceMeResponse>(
-    "/api/v1/academic/attendance/qr-checkin",
-    {
-      method: "POST",
-      body: JSON.stringify(input),
-    },
   );
 }
 
@@ -2330,7 +2535,14 @@ export function revokeApiKey(keyId: string): Promise<ApiKeyPublic> {
   });
 }
 
-export type RevalidatablePublicPath = "/equipe" | "/" | "/selecao";
+/** "/*" é o site inteiro, menu incluído (app/api/revalidate). */
+export type RevalidatablePublicPath =
+  | "/equipe"
+  | "/"
+  | "/selecao"
+  | "/postulado"
+  | `/postulado/${string}`
+  | "/*";
 
 export async function revalidatePublicPaths(
   paths: RevalidatablePublicPath[],

@@ -1,10 +1,19 @@
 from collections import defaultdict
 from typing import Annotated
+from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +24,7 @@ from app.api.deps import AppSettings, CurrentUser, DbSession, require_roles
 from app.core.config import Settings
 from app.core.rate_limit import document_upload_limiter
 from app.models.base import utc_now
+from app.models.edition import Edition
 from app.models.selection import (
     Application,
     ApplicationStatus,
@@ -31,7 +41,13 @@ from app.schemas.selection import (
     EnrollmentMeResponse,
     ReviewDocumentRequest,
 )
+from app.services.applications_sheets import schedule_applications_sync
 from app.services.audit import record_audit
+from app.services.enrollment_files import (
+    read_document_file,
+    schedule_waiting_files,
+    store_document_file,
+)
 from app.services.selection_helpers import (
     REQUIRED_ENROLLMENT_DOC_TYPES,
     get_courses_map,
@@ -40,12 +56,7 @@ from app.services.selection_helpers import (
     serialize_admin_application,
     serialize_application,
 )
-from app.services.storage import (
-    delete_enrollment_file,
-    download_filename,
-    resolve_enrollment_file,
-    save_enrollment_file,
-)
+from app.services.storage import download_filename, prepare_enrollment_file
 
 router = APIRouter(tags=["matrícula"])
 
@@ -55,7 +66,7 @@ router = APIRouter(tags=["matrícula"])
 EnrollmentReviewers = Annotated[User, Depends(require_roles(UserRole.ADM))]
 
 # O formulário de envio tem um campo de texto (`doc_type`) e um arquivo. Limites baixos
-# evitam que alguém mande centenas de partes para gastar memória e disco do servidor.
+# evitam que alguém mande centenas de partes para gastar memória do servidor.
 _UPLOAD_MAX_FILES = 1
 _UPLOAD_MAX_FIELDS = 2
 _UPLOAD_MAX_FIELD_BYTES = 1024
@@ -231,6 +242,7 @@ async def upload_my_enrollment_document(
     db: DbSession,
     current_user: RateLimitedUploader,
     settings: AppSettings,
+    background_tasks: BackgroundTasks,
 ) -> EnrollmentDocumentResponse:
     edition = await get_current_edition(db)
     app_res = await db.execute(
@@ -261,11 +273,10 @@ async def upload_my_enrollment_document(
     _ensure_can_replace(application, await _get_document(db, application.id, doc_type))
 
     # Validar e regravar a imagem gasta processador: fora do laço de eventos.
-    storage_key, safe_name, mime_type, size_bytes = await run_in_threadpool(
-        save_enrollment_file, raw_bytes, filename, settings
+    data, safe_name, mime_type = await run_in_threadpool(
+        prepare_enrollment_file, raw_bytes, filename, settings
     )
 
-    old_storage_key: str | None = None
     try:
         # Trava a inscrição e o documento: envio, revisão e confirmação não se cruzam.
         application = (
@@ -289,25 +300,23 @@ async def upload_my_enrollment_document(
             document = EnrollmentDocument(
                 application_id=application.id,
                 doc_type=doc_type,
-                storage_key=storage_key,
                 original_filename=safe_name,
                 content_type=mime_type,
-                size_bytes=size_bytes,
+                size_bytes=len(data),
                 review_status=DocumentReviewStatus.PENDENTE,
             )
             db.add(document)
         else:
-            old_storage_key = document.storage_key
-            document.storage_key = storage_key
             document.original_filename = safe_name
             document.content_type = mime_type
-            document.size_bytes = size_bytes
+            document.size_bytes = len(data)
             document.review_status = DocumentReviewStatus.PENDENTE
             document.review_note = None
             document.reviewed_by_id = None
             document.reviewed_at = None
 
         await db.flush()
+        await store_document_file(db, document, data)
         await record_audit(
             db,
             actor_id=current_user.id,
@@ -316,27 +325,20 @@ async def upload_my_enrollment_document(
             metadata={
                 "doc_type": doc_type.value,
                 "content_type": mime_type,
-                "size_bytes": size_bytes,
+                "size_bytes": len(data),
             },
         )
         await db.commit()
     except IntegrityError as exc:
         # Dois envios do mesmo documento ao mesmo tempo: o outro chegou primeiro.
         await db.rollback()
-        delete_enrollment_file(storage_key, settings)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Outro envio deste documento estava em andamento. Tente novamente.",
         ) from exc
-    except BaseException:
-        # Qualquer falha antes do commit (inclusive cancelamento): o arquivo novo sobra.
-        delete_enrollment_file(storage_key, settings)
-        raise
 
     await db.refresh(document)
-
-    if old_storage_key and old_storage_key != storage_key:
-        delete_enrollment_file(old_storage_key, settings)
+    schedule_waiting_files(background_tasks, db, edition, settings, actor_id=current_user.id)
 
     return EnrollmentDocumentResponse.model_validate(document)
 
@@ -347,7 +349,7 @@ async def download_enrollment_document(
     db: DbSession,
     current_user: CurrentUser,
     settings: AppSettings,
-) -> FileResponse:
+) -> Response:
     res = await db.execute(
         select(EnrollmentDocument, Application)
         .join(Application, EnrollmentDocument.application_id == Application.id)
@@ -369,7 +371,7 @@ async def download_enrollment_document(
             detail="Você não tem permissão para acessar este documento.",
         )
 
-    file_path = resolve_enrollment_file(document.storage_key, settings)
+    data = await read_document_file(db, document, settings)
 
     # Só identificadores: o conteúdo e os nomes ficam fora da trilha de auditoria.
     await record_audit(
@@ -386,11 +388,12 @@ async def download_enrollment_document(
     )
     await db.commit()
 
-    return FileResponse(
-        path=file_path,
+    filename = quote(download_filename(document.original_filename, document.content_type))
+    return Response(
+        content=data,
         media_type=document.content_type,
-        filename=download_filename(document.original_filename, document.content_type),
         headers={
+            "Content-Disposition": f"attachment; filename*=utf-8''{filename}",
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "private, no-store",
         },
@@ -551,6 +554,8 @@ async def confirm_enrollment(
     application_id: UUID,
     db: DbSession,
     reviewer: EnrollmentReviewers,
+    settings: AppSettings,
+    background_tasks: BackgroundTasks,
 ) -> AdminEnrollmentItemResponse:
     # Trava a inscrição: um envio de documento em andamento termina antes da conferência.
     res = await db.execute(
@@ -615,6 +620,8 @@ async def confirm_enrollment(
     await db.commit()
     await db.refresh(application)
     await db.refresh(target_user)
+    edition = await db.get_one(Edition, application.edition_id)
+    schedule_applications_sync(background_tasks, db, edition, settings, actor_id=reviewer.id)
 
     courses_by_id = await get_courses_map(db, application.edition_id)
     return _admin_item(application, target_user, courses_by_id, docs)

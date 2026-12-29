@@ -9,11 +9,23 @@ from app.models.academic import (
     Grade,
     MaterialCategory,
     SessionStatus,
+    StudentPhone,
+)
+from app.models.activity import (
+    Activity,
+    ActivityAnswer,
+    ActivityAttempt,
+    ActivityGrading,
+    ActivityQuestion,
+    FeedbackMoment,
+    QuestionKind,
 )
 from app.models.api_key import ApiKey, ApiKeyScope, ApiKeyUsage
 from app.models.audit import AuditLog
 from app.models.base import Base
+from app.models.blog import BlogArea, BlogImage, BlogPost, BlogPostStatus
 from app.models.edition import Edition
+from app.models.forum import ForumPost
 from app.models.operations import (
     ExtensionActivityCategory,
     ExtensionHourLog,
@@ -32,6 +44,7 @@ from app.models.selection import (
     DocumentReviewStatus,
     EnrollmentDocType,
     EnrollmentDocument,
+    EnrollmentDocumentFile,
     ExamAnswer,
     ExamAttempt,
     ExamAttemptStatus,
@@ -50,6 +63,11 @@ from app.models.team import (
 from app.models.user import AuthProvider, PasswordResetToken, User, UserRole
 
 __all__ = [
+    "Activity",
+    "ActivityAnswer",
+    "ActivityAttempt",
+    "ActivityGrading",
+    "ActivityQuestion",
     "ApiKey",
     "ApiKeyScope",
     "ApiKeyUsage",
@@ -61,6 +79,10 @@ __all__ = [
     "AttendanceRecord",
     "AttendanceStatus",
     "AuditLog",
+    "BlogArea",
+    "BlogImage",
+    "BlogPost",
+    "BlogPostStatus",
     "AuthProvider",
     "Base",
     "ClassSession",
@@ -71,19 +93,24 @@ __all__ = [
     "Edition",
     "EnrollmentDocType",
     "EnrollmentDocument",
+    "EnrollmentDocumentFile",
     "ExamAnswer",
     "ExamAttempt",
     "ExamAttemptStatus",
     "ExamQuestion",
     "ExtensionActivityCategory",
     "ExtensionHourLog",
+    "FeedbackMoment",
+    "ForumPost",
     "Grade",
     "GradeLevel",
     "MaterialCategory",
     "PasswordResetToken",
+    "QuestionKind",
     "SchoolType",
     "SecurityState",
     "SessionStatus",
+    "StudentPhone",
     "TaskCategory",
     "TaskPriority",
     "TaskStatus",

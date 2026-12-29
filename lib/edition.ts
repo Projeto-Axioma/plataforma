@@ -18,7 +18,7 @@ export interface PublicEditionView {
   fromApi: boolean;
 }
 
-function getServerApiOrigin(): string | null {
+export function getServerApiOrigin(): string | null {
   const configured =
     process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL;
   if (configured) return configured.replace(/\/+$/, "");

@@ -12,6 +12,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -176,6 +177,14 @@ class Application(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
     )
     birth_date: Mapped[date] = mapped_column(Date, nullable=False)
+    # Onde o candidato mora, para saber de onde vêm os alunos (só em totais), e as
+    # perguntas que vieram do formulário de 2026: disponibilidade, indicação de parceiro
+    # e conquistas. Inscrições anteriores à migração 0013 ficam com nulo.
+    city: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    neighborhood: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    available_saturdays: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    partner_institution: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    achievements: Mapped[str | None] = mapped_column(String(2000), nullable=True)
     guardian_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
     guardian_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     previous_edition_note: Mapped[str | None] = mapped_column(String(240), nullable=True)
@@ -319,7 +328,10 @@ class EnrollmentDocument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         _str_enum(EnrollmentDocType, length=32),
         nullable=False,
     )
-    storage_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    # Id do arquivo no Drive. Vazio enquanto ele só está em `enrollment_document_files`.
+    drive_file_id: Mapped[str] = mapped_column(
+        "storage_key", String(120), nullable=False, default=""
+    )
     original_filename: Mapped[str] = mapped_column(String(180), nullable=False)
     content_type: Mapped[str] = mapped_column(String(80), nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -339,3 +351,21 @@ class EnrollmentDocument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
     application: Mapped[Application] = relationship(back_populates="documents")
+
+
+class EnrollmentDocumentFile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Arquivo que ainda não foi para o Drive; a linha some quando o Drive confirma.
+
+    Um envio novo do mesmo documento troca a linha, e não o conteúdo dela: assim, quem
+    estava enviando a versão anterior não dá a nova por enviada.
+    """
+
+    __tablename__ = "enrollment_document_files"
+
+    document_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("enrollment_documents.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)

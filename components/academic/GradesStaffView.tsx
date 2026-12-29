@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import SheetsSyncPanel from "@/components/academic/SheetsSyncPanel";
 import { ASSESSMENT_KIND_LABELS } from "@/lib/academic-labels";
@@ -14,6 +15,7 @@ import {
   type AssessmentKind,
   type CourseGradebookResponse,
 } from "@/lib/api";
+import { numberText } from "@/lib/text";
 
 export default function GradesStaffView() {
   const [courses, setCourses] = useState<AcademicCourseSummary[]>([]);
@@ -107,8 +109,13 @@ export default function GradesStaffView() {
         const list = await listAcademicCourses();
         if (!active) return;
         setCourses(list);
+        // Quem vem de uma atividade online cai na turma dela.
+        const wanted = new URLSearchParams(window.location.search).get("turma");
         const initial =
-          list.find((c) => c.enrolled_count > 0) ?? list[0] ?? null;
+          list.find((c) => c.id === wanted) ??
+          list.find((c) => c.enrolled_count > 0) ??
+          list[0] ??
+          null;
         if (initial) {
           setSelectedCourseId(initial.id);
           await loadGradebook(initial.id);
@@ -336,6 +343,9 @@ export default function GradesStaffView() {
                       {gradebook.assessments.map((assess) => (
                         <th key={assess.id} className="py-2.5 pr-4">
                           {assess.title}
+                          {assess.activity_id && (
+                            <span className="block font-normal">online</span>
+                          )}
                         </th>
                       ))}
                     </tr>
@@ -354,7 +364,7 @@ export default function GradesStaffView() {
                           className="py-2.5 pr-4 font-semibold tabular-nums text-secondary"
                         >
                           {row.weighted_average !== null
-                            ? row.weighted_average.toFixed(2)
+                            ? numberText(row.weighted_average)
                             : "—"}
                         </td>
                         {gradebook.assessments.map((assess) => {
@@ -365,7 +375,7 @@ export default function GradesStaffView() {
                               data-rotulo={assess.title}
                               className="py-2.5 pr-4 tabular-nums"
                             >
-                              {g ? g.score.toFixed(1) : "—"}
+                              {g ? numberText(g.score) : "—"}
                             </td>
                           );
                         })}
@@ -398,24 +408,34 @@ export default function GradesStaffView() {
                       >
                         Editar: {assess.title}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleToggleAnswerKey(
-                            assess.id,
-                            !assess.answer_key_released,
-                          )
-                        }
-                        className={`ml-1 rounded-tl-[0.6rem] px-2 py-0.5 text-sm font-medium ${
-                          assess.answer_key_released
-                            ? "bg-computacao/15 text-secondary"
-                            : "bg-surface text-secondary/75"
-                        }`}
-                      >
-                        {assess.answer_key_released
-                          ? "Gabarito público"
-                          : "Gabarito oculto"}
-                      </button>
+                      {assess.activity_id ? (
+                        // O gabarito de uma atividade online segue as regras dela.
+                        <Link
+                          href={`/painel/atividades/${assess.activity_id}`}
+                          className="link-texto ml-1 text-sm"
+                        >
+                          Abrir atividade
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleToggleAnswerKey(
+                              assess.id,
+                              !assess.answer_key_released,
+                            )
+                          }
+                          className={`ml-1 rounded-tl-[0.6rem] px-2 py-0.5 text-sm font-medium ${
+                            assess.answer_key_released
+                              ? "bg-computacao/15 text-secondary"
+                              : "bg-surface text-secondary/75"
+                          }`}
+                        >
+                          {assess.answer_key_released
+                            ? "Gabarito público"
+                            : "Gabarito oculto"}
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -430,11 +450,18 @@ export default function GradesStaffView() {
             >
               <h3 className="font-display text-xl font-semibold text-text">
                 {editingAssessment.title} (máximo{" "}
-                {editingAssessment.max_score.toFixed(1)} pts)
+                {numberText(editingAssessment.max_score)} pts)
               </h3>
               <p className="mt-1 text-sm text-secondary">
                 Lançamento · {ASSESSMENT_KIND_LABELS[editingAssessment.kind]}
               </p>
+              {editingAssessment.activity_id && (
+                <p className="aviso aviso-atencao mt-3">
+                  O site preenche esta coluna com o resultado da atividade online. Se
+                  você mudar uma nota aqui, ela fica como você deixou, e a atividade
+                  não a troca mais.
+                </p>
+              )}
 
               <div className="mt-4 space-y-3">
                 {gradebook.students.map((student) => {
@@ -483,7 +510,7 @@ export default function GradesStaffView() {
                             Nota:
                             <input
                               type="number"
-                              step="0.1"
+                              step="0.01"
                               min={0}
                               max={editingAssessment.max_score}
                               value={scoreInputs[uid] ?? ""}
@@ -541,6 +568,17 @@ export default function GradesStaffView() {
             <h3 className="font-display text-lg font-semibold text-text">
               Cadastrar nova avaliação em {gradebook.course.name}
             </h3>
+            <p className="mt-1 text-sm text-text">
+              Para notas que você lança à mão. Se quiser que a turma responda pelo
+              site, crie uma{" "}
+              <Link
+                href={`/painel/atividades?turma=${gradebook.course.id}`}
+                className="link-texto"
+              >
+                atividade online
+              </Link>
+              .
+            </p>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="sm:col-span-2">
                 <label

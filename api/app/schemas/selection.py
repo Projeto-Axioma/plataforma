@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
@@ -17,8 +18,14 @@ from app.models.selection import (
 from app.models.user import UserRole
 from app.schemas.admin import EditionPublic
 from app.schemas.common import StrictORMResponse, StrictSchema
+from app.schemas.operations import SPREADSHEET_ID_RE, SPREADSHEET_URL_RE
 
 REQUIRED_OPTION_KEYS = ("A", "B", "C", "D", "E")
+
+# O código entra no caminho das chamadas ao Google. O de um drive compartilhado tem 19
+# caracteres; o de uma pasta, 33.
+_DRIVE_FOLDER_URL_RE = re.compile(r"/folders/([A-Za-z0-9_-]+)")
+_DRIVE_FOLDER_ID_RE = re.compile(r"[A-Za-z0-9_-]{15,100}")
 
 # Regulamento do Projeto Axioma: idade mínima na data da inscrição (seção 1).
 MIN_APPLICANT_AGE = 12
@@ -91,6 +98,13 @@ class ApplicationCreateRequest(StrictSchema):
     school_type: SchoolType
     grade_level: GradeLevel
     birth_date: date
+    # Onde o candidato mora.
+    city: str = Field(min_length=2, max_length=80)
+    neighborhood: str = Field(min_length=2, max_length=120)
+    # Pode ir às aulas aos sábados? A resposta "não" é aceita e fica para a equipe ver.
+    available_saturdays: bool
+    partner_institution: str | None = Field(default=None, max_length=180)
+    achievements: str | None = Field(default=None, max_length=2000)
     guardian_name: str | None = Field(default=None, max_length=180)
     guardian_email: EmailStr | None = None
     previous_edition_note: str | None = Field(default=None, max_length=240)
@@ -104,7 +118,18 @@ class ApplicationCreateRequest(StrictSchema):
     def strip_school_name(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
 
-    @field_validator("guardian_name", "previous_edition_note", mode="before")
+    @field_validator("city", "neighborhood", mode="before")
+    @classmethod
+    def collapse_place_spaces(cls, value: object) -> object:
+        return " ".join(value.split()) if isinstance(value, str) else value
+
+    @field_validator(
+        "guardian_name",
+        "previous_edition_note",
+        "partner_institution",
+        "achievements",
+        mode="before",
+    )
     @classmethod
     def clean_optional_texts(cls, value: object) -> object:
         return _clean_optional_str(value)
@@ -204,6 +229,12 @@ class ApplicationResponse(StrictORMResponse):
     school_type: SchoolType
     grade_level: GradeLevel
     birth_date: date
+    # Nulos nas inscrições anteriores à migração 0013.
+    city: str | None = None
+    neighborhood: str | None = None
+    available_saturdays: bool | None = None
+    partner_institution: str | None = None
+    achievements: str | None = None
     guardian_name: str | None
     guardian_email: EmailStr | None
     previous_edition_note: str | None
@@ -240,8 +271,9 @@ class AdminApplicationsListResponse(StrictSchema):
 class SupervisorApplicationItemResponse(StrictSchema):
     """Inscrição vista por quem não é ADM (Regulamento, seção 10).
 
-    Sem dados pessoais (data de nascimento, escola, responsável, e-mail), sem anotações
-    internas e sem informação de documentos: isso fica só com a coordenação (ADM).
+    Sem dados pessoais (data de nascimento, endereço, escola, conquistas, responsável,
+    e-mail), sem anotações internas e sem informação de documentos: isso fica só com a
+    coordenação (ADM).
     """
 
     id: UUID
@@ -329,11 +361,89 @@ class AdminApplicationUpdateRequest(StrictSchema):
     # Segundo curso longo (dupla matrícula). Para retirar, envie o campo com `null`.
     assigned_second_course_id: UUID | None = None
     admin_notes: str | None = Field(default=None, max_length=500)
+    # Correção de onde o aluno mora, quando o que ele escreveu não aparece no mapa.
+    city: str | None = Field(default=None, min_length=2, max_length=80)
+    neighborhood: str | None = Field(default=None, min_length=2, max_length=120)
 
     @field_validator("admin_notes", mode="before")
     @classmethod
     def clean_admin_notes(cls, value: object) -> object:
         return _clean_optional_str(value)
+
+    @field_validator("city", "neighborhood", mode="before")
+    @classmethod
+    def collapse_place_spaces(cls, value: object) -> object:
+        return " ".join(value.split()) if isinstance(value, str) else value
+
+
+class ApplicationsSheetsLinkRequest(StrictSchema):
+    # Endereço ou código da planilha; `null` desfaz o vínculo.
+    spreadsheet_id: str | None = Field(max_length=240)
+
+    @field_validator("spreadsheet_id", mode="before")
+    @classmethod
+    def extract_spreadsheet_id(cls, value: object) -> object:
+        cleaned = _clean_optional_str(value)
+        if not isinstance(cleaned, str):
+            return cleaned
+        match = SPREADSHEET_URL_RE.search(cleaned)
+        return match.group(1) if match else cleaned
+
+    @field_validator("spreadsheet_id")
+    @classmethod
+    def validate_spreadsheet_id(cls, value: str | None) -> str | None:
+        if value is not None and SPREADSHEET_ID_RE.fullmatch(value) is None:
+            raise ValueError("Cole o endereço completo da planilha do Google.")
+        return value
+
+
+class DriveLinkResponse(StrictSchema):
+    """Vínculo da edição com um arquivo ou uma pasta do Drive (só ADM)."""
+
+    edition_code: str
+    configured: bool
+    service_account_email: str | None
+    url: str | None
+    # Preenchido quando o acesso foi conferido agora: `False` se o Google não deixou ver.
+    sharing_checked: bool | None = None
+
+
+class ApplicationsSheetsResponse(DriveLinkResponse):
+    tab_name: str
+    last_synced_at: datetime | None
+    # Preenchido só na resposta de um envio.
+    applications_count: int | None = None
+
+    @field_validator("last_synced_at")
+    @classmethod
+    def synced_at_as_utc(cls, value: datetime | None) -> datetime | None:
+        return ensure_utc(value) if value is not None else None
+
+
+class DocumentsDriveLinkRequest(StrictSchema):
+    # Endereço ou código da pasta; `null` desfaz o vínculo.
+    folder_id: str | None = Field(max_length=240)
+
+    @field_validator("folder_id", mode="before")
+    @classmethod
+    def extract_folder_id(cls, value: object) -> object:
+        cleaned = _clean_optional_str(value)
+        if not isinstance(cleaned, str):
+            return cleaned
+        match = _DRIVE_FOLDER_URL_RE.search(cleaned)
+        return match.group(1) if match else cleaned
+
+    @field_validator("folder_id")
+    @classmethod
+    def validate_folder_id(cls, value: str | None) -> str | None:
+        if value is not None and _DRIVE_FOLDER_ID_RE.fullmatch(value) is None:
+            raise ValueError("Cole o endereço completo da pasta do Google Drive.")
+        return value
+
+
+class DocumentsDriveResponse(DriveLinkResponse):
+    # Arquivos que ainda esperam no banco de dados.
+    waiting_count: int
 
 
 class RankingRunRequest(StrictSchema):

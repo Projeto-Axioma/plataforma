@@ -1,18 +1,24 @@
 import type { Metadata } from "next";
-import Footer from "@/components/Footer";
+import { Suspense } from "react";
 import AttendanceStaffWorkspace from "@/components/academic/AttendanceStaffWorkspace";
+import Footer from "@/components/Footer";
+import { PainelCarregando } from "@/components/painel/PainelUI";
 
 export const metadata: Metadata = {
-  title: "Chamada e QR Rotativo — Projeto Axioma",
+  title: "Chamada — Projeto Axioma",
   description:
-    "Chamada rápida 1-toque, geração de QR Code rotativo e alerta automático de faltas.",
+    "Chamada de cada turma, pelo celular dos alunos e à mão, na mesma lista.",
 };
 
 export default function PainelChamadaPage() {
   return (
     <>
       <main id="conteudo-principal" className="flex-1 bg-surface text-text">
-        <AttendanceStaffWorkspace />
+        <Suspense
+          fallback={<PainelCarregando texto="Carregando a chamada..." />}
+        >
+          <AttendanceStaffWorkspace />
+        </Suspense>
       </main>
       <Footer />
     </>

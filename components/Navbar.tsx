@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import NavigationLink from "@/components/NavigationLink";
+import PostuladoMark from "@/components/blog/PostuladoMark";
 import { usePathname, useRouter } from "next/navigation";
 import {
   useCallback,
@@ -13,9 +14,11 @@ import {
   type ToggleEvent,
 } from "react";
 import {
-  PUBLIC_NAV_LINKS,
+  BLOG_NAV_LINK,
+  publicNavLinks,
   ROLE_LABELS,
   ROLE_NAV_LINKS,
+  type NavItem,
 } from "@/config/navigation";
 import { EDITION_CONFIG } from "@/config/edition";
 import {
@@ -27,6 +30,11 @@ import {
 } from "@/lib/api";
 
 const semAssinatura = () => () => {};
+
+/** O blog aparece no menu com o desenho do nome; as outras páginas, em texto. */
+function rotuloDoMenu(item: NavItem) {
+  return item === BLOG_NAV_LINK ? <PostuladoMark withLegend /> : item.label;
+}
 
 /** O navegador tem a API de popover (Baseline 2025)? Sem ela, vale o caminho antigo. */
 function navegadorTemPopover(): boolean {
@@ -42,6 +50,11 @@ function fecharPopover(elemento: HTMLElement | null) {
   }
 }
 
+interface NavbarProps {
+  /** Já há texto publicado no blog? */
+  showBlog: boolean;
+}
+
 /*
  * Os dois menus (o do celular e o da conta) são `popover="auto"` abertos pelo
  * próprio botão (`popovertarget`). O navegador fecha ao tocar fora, com Esc e
@@ -53,7 +66,7 @@ function fecharPopover(elemento: HTMLElement | null) {
  * O HTML do servidor já abre a navegação pública sem JavaScript. Em navegador
  * sem popover vale o caminho antigo, com estado, depois da hidratação.
  */
-export default function Navbar() {
+export default function Navbar({ showBlog }: NavbarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const usaPopover = useSyncExternalStore(
@@ -231,7 +244,7 @@ export default function Navbar() {
 
   const activeLinks = sessionUser
     ? ROLE_NAV_LINKS[sessionUser.role]
-    : PUBLIC_NAV_LINKS;
+    : publicNavLinks(showBlog);
 
   const conteudoDaConta = sessionUser ? (
     <>
@@ -291,7 +304,7 @@ export default function Navbar() {
                     : "text-text"
                 }`}
               >
-                {item.label}
+                {rotuloDoMenu(item)}
               </NavigationLink>
             </li>
           );
@@ -379,7 +392,7 @@ export default function Navbar() {
                 aria-current={isActive ? "page" : undefined}
                 className="link-menu whitespace-nowrap text-[1.0625rem]"
               >
-                {item.label}
+                {rotuloDoMenu(item)}
               </NavigationLink>
             );
           })}

@@ -36,6 +36,8 @@ A arquitetura da Fase 2 foi preparada no padrão 12-Factor para rodar **localmen
 > **Observação:** em `APP_ENV=production`, a rota `/api/v1/auth/dev-login` retorna `404` automaticamente e os cookies usam `Secure=True; SameSite=Lax` (o padrão, também fixado em `render.yaml`). `Lax` basta porque o navegador fala com a API pelo proxy `/api/backend` do próprio site na Vercel, então o cookie é do mesmo site e vale também no retorno do login com o Google. Não use `SameSite=None`: ele faria o navegador enviar o cookie de sessão também em requisições vindas de outros sites.
 >
 > **Login com o Google:** ele precisa começar no mesmo host de `FRONTEND_URL`. A API grava um cookie de vínculo no host em que a pessoa clicou em "Entrar com Google" e, na volta do Google, sempre conclui o login em `FRONTEND_URL`. Se o site for aberto por outro endereço (um segundo domínio de `ALLOWED_ORIGINS`, ou `127.0.0.1` em vez de `localhost` no desenvolvimento), o login termina em `erro=oauth_estado_invalido`. Divulgue e use só o endereço de `FRONTEND_URL` (ou redirecione os outros domínios para ele).
+
+> **Chamada pelo celular:** o cadastro do celular de cada aluno vale só para o domínio de `FRONTEND_URL`. Mudar o domínio depois da primeira aula obriga a turma toda a cadastrar de novo ([chamada-pelo-celular.md](chamada-pelo-celular.md)).
 >
 > `APP_ENV` sem valor equivale a `production`. Para rodar a API fora do `docker compose` em desenvolvimento (por exemplo `uv run uvicorn` ou `alembic upgrade head` na sua máquina), defina `APP_ENV=development`; o `docker-compose.yml` já faz isso.
 
@@ -46,6 +48,22 @@ A arquitetura da Fase 2 foi preparada no padrão 12-Factor para rodar **localmen
 1. No projeto da Vercel (`axioma-impatech`), acesse **Settings > Environment Variables**.
 2. Adicione `NEXT_PUBLIC_API_URL` com a URL HTTPS da API no Render (`https://<sua-api>.onrender.com`, sem barra no final).
 3. Dispare um redeploy na Vercel para que o frontend passe a apontar para a API em produção.
+
+---
+
+## Voltar à versão anterior
+
+Se a API nova não responder em `/health`, o Render descarta o deploy sozinho e mantém a versão que estava no ar. O passo a passo abaixo é para quando ela sobe e o problema aparece depois.
+
+**API, no Render.** Se a versão nova tem migração, o botão **Rollback** não resolve: ele traz de volta também as variáveis de ambiente daquele deploy, e a versão antiga não inicia quando encontra no banco uma migração que não conhece (`Can't locate revision`).
+
+1. Em **Environment**, crie `RUN_MIGRATIONS_ON_START` com o valor `false`.
+2. Em **Manual Deploy > Deploy a specific commit**, informe o último commit da `main` antes do merge.
+3. Com o problema corrigido, apague a variável antes de publicar a versão nova.
+
+O banco não volta. A versão anterior funciona com ele porque as migrações novas só acrescentam colunas e tabelas: uma que apague ou renomeie algo impede essa volta.
+
+**Site, na Vercel.** Em **Deployments**, use **Instant Rollback** para o deploy anterior. Enquanto ele estiver valendo, um merge na `main` não muda o site: para voltar ao normal, clique em **Manage** e promova o deploy novo.
 
 ---
 

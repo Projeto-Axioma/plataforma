@@ -7,7 +7,7 @@ const ETAPAS = [
   {
     titulo: "Inscrição online",
     descricao:
-      "Preencha o formulário e indique a 1ª e a 2ª opção de curso longo para ajudar a equipe a distribuir as vagas. Quem já participou pode pedir reingresso.",
+      "Preencha o formulário e escolha entre os minicursos e um curso longo. No curso longo, indique também uma 2ª opção, para o caso de não haver vaga na primeira. Quem já participou pode pedir reingresso.",
     fundo: "text-secondary",
     numero: "text-white",
   },

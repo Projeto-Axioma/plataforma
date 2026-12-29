@@ -1,28 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
+import ApplicationForm from "@/components/selection/ApplicationForm";
 import OnlineExamRunner from "@/components/selection/OnlineExamRunner";
 import {
-  ApiError,
-  createApplication,
   getMyExamAttempt,
   type ApplicationPublic,
-  type CourseModality,
   type ExamAttemptStateResponse,
-  type GradeLevel,
-  type SchoolType,
   type SelectionCurrentResponse,
 } from "@/lib/api";
 import {
   APPLICATION_STATUS_META,
-  GRADE_LEVEL_LABELS,
-  MIN_APPLICANT_AGE,
   MODALITY_LABELS,
-  REGULATION_TITLE,
-  SCHOOL_TYPE_LABELS,
   examRequirementLabel,
-  isMinorFromBirthDate,
 } from "@/lib/selection-labels";
 
 function formatExamWindowDate(iso: string): string {
@@ -34,6 +25,7 @@ function formatExamWindowDate(iso: string): string {
 
 interface CandidateSelectionViewProps {
   selection: SelectionCurrentResponse;
+  accountEmail: string;
   application: ApplicationPublic | null;
   onApplicationChange: (app: ApplicationPublic) => void;
   onRefreshApplication: () => void;
@@ -41,37 +33,11 @@ interface CandidateSelectionViewProps {
 
 export default function CandidateSelectionView({
   selection,
+  accountEmail,
   application,
   onApplicationChange,
   onRefreshApplication,
 }: CandidateSelectionViewProps) {
-  const extensivoCourses = selection.courses.filter(
-    (c) => c.modality === "extensivo",
-  );
-
-  const [modality, setModality] = useState<CourseModality>("extensivo");
-  const [isReturning, setIsReturning] = useState(false);
-  const [firstChoiceId, setFirstChoiceId] = useState(
-    extensivoCourses[0]?.id ?? "",
-  );
-  const [secondChoiceId, setSecondChoiceId] = useState(
-    extensivoCourses[1]?.id ?? extensivoCourses[0]?.id ?? "",
-  );
-  const [schoolName, setSchoolName] = useState("");
-  const [schoolType, setSchoolType] = useState<SchoolType>("publica");
-  const [gradeLevel, setGradeLevel] = useState<GradeLevel>("2_em");
-  const [birthDate, setBirthDate] = useState("2008-05-15");
-  const [guardianName, setGuardianName] = useState("");
-  const [guardianEmail, setGuardianEmail] = useState("");
-  const [previousEditionNote, setPreviousEditionNote] = useState("");
-  const [wantsBoth, setWantsBoth] = useState(false);
-  const [acceptsRegulation, setAcceptsRegulation] = useState(false);
-  const [guardianConsent, setGuardianConsent] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const isMinor = isMinorFromBirthDate(birthDate);
-
   const resultsPublished = selection.edition.results_published;
   // Seção 3.3: a modalidade pode ter sido dispensada da prova ao fim das inscrições.
   const modalityExamRequired = application
@@ -112,62 +78,6 @@ export default function CandidateSelectionView({
     onRefreshApplication();
   }, [onRefreshApplication, refreshExamState]);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setErrorMessage(null);
-
-    if (modality === "extensivo" && firstChoiceId === secondChoiceId) {
-      setErrorMessage(
-        "Nos cursos longos, escolha cursos diferentes para 1ª e 2ª opção.",
-      );
-      return;
-    }
-    if (!acceptsRegulation) {
-      setErrorMessage(
-        "Para se inscrever, declare que leu e concorda com o Regulamento e a Chamada.",
-      );
-      return;
-    }
-    if (isMinor && !guardianConsent) {
-      setErrorMessage(
-        "Para menores de 18 anos, declare que o responsável legal está ciente e de acordo com a inscrição.",
-      );
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const created = await createApplication({
-        modality,
-        is_returning_student: isReturning,
-        first_choice_course_id: modality === "extensivo" ? firstChoiceId : null,
-        second_choice_course_id:
-          modality === "extensivo" ? secondChoiceId : null,
-        wants_both_courses: modality === "extensivo" && wantsBoth,
-        school_name: schoolName,
-        school_type: schoolType,
-        grade_level: gradeLevel,
-        birth_date: birthDate,
-        guardian_name: guardianName.trim() || null,
-        guardian_email: guardianEmail.trim() || null,
-        previous_edition_note: isReturning
-          ? previousEditionNote.trim() || null
-          : null,
-        accepts_regulation: acceptsRegulation,
-        guardian_consent: isMinor && guardianConsent,
-      });
-      onApplicationChange(created);
-    } catch (error) {
-      setErrorMessage(
-        error instanceof ApiError
-          ? error.message
-          : "Não foi possível registrar sua inscrição.",
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
   if (!application) {
     return (
       <div className="space-y-6">
@@ -199,381 +109,11 @@ export default function CandidateSelectionView({
           </div>
         </section>
 
-        <form
-          onSubmit={handleSubmit}
-          className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-8"
-        >
-          <h2 className="font-display text-2xl font-semibold text-text">
-            Formulário de inscrição ({selection.edition.code})
-          </h2>
-          <p className="mt-1 text-sm text-text">
-            Preencha seus dados escolares e escolha a modalidade desejada.
-          </p>
-
-          {!selection.edition.registration_open && (
-            <div
-              role="status"
-              className="mt-4 rounded-tr-[1.25rem] border border-dados/45 bg-dados/15 px-4 py-3 text-sm font-medium text-secondary"
-            >
-              As inscrições desta edição estão encerradas no momento.
-            </div>
-          )}
-
-          {errorMessage && (
-            <div
-              role="alert"
-              className="mt-4 rounded-tr-[1.25rem] border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
-            >
-              {errorMessage}
-            </div>
-          )}
-
-          <div className="mt-6 space-y-5">
-            <div>
-              <span className="block text-sm font-semibold text-secondary">
-                Modalidade
-              </span>
-              <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {(["extensivo", "minicurso"] as CourseModality[]).map((mod) => {
-                  const selected = modality === mod;
-                  return (
-                    <button
-                      key={mod}
-                      type="button"
-                      onClick={() => setModality(mod)}
-                      className={`font-display rounded-tr-[1.25rem] border p-4 text-left transition-colors ${
-                        selected
-                          ? "border-primary bg-primary/12 text-secondary"
-                          : "border-secondary/15 bg-surface text-text hover:border-secondary"
-                      }`}
-                    >
-                      <span className="block font-display text-base font-semibold text-secondary">
-                        {MODALITY_LABELS[mod]}
-                      </span>
-                      <span className="mt-1 block text-sm text-text">
-                        {mod === "extensivo"
-                          ? "Escolha a 1ª e a 2ª opção entre os três cursos longos: Álgebra; Análise; Probabilidade e Cálculo."
-                          : `${selection.edition.minicursos_vacancies} vagas para sábados com tópicos diversos e independentes.`}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {modality === "extensivo" && (
-              <div className="grid grid-cols-1 gap-4 rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="first-choice"
-                    className="block text-sm font-semibold text-secondary"
-                  >
-                    1ª opção de curso longo
-                  </label>
-                  <select
-                    id="first-choice"
-                    value={firstChoiceId}
-                    onChange={(event) => setFirstChoiceId(event.target.value)}
-                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2.5 text-sm text-text focus:border-secondary"
-                  >
-                    {extensivoCourses.map((course) => (
-                      <option key={course.id} value={course.id}>
-                        {course.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="second-choice"
-                    className="block text-sm font-semibold text-secondary"
-                  >
-                    2ª opção de curso longo
-                  </label>
-                  <select
-                    id="second-choice"
-                    value={secondChoiceId}
-                    onChange={(event) => setSecondChoiceId(event.target.value)}
-                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2.5 text-sm text-text focus:border-secondary"
-                  >
-                    {extensivoCourses.map((course) => (
-                      <option key={course.id} value={course.id}>
-                        {course.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="flex cursor-pointer items-start gap-3">
-                    <input
-                      type="checkbox"
-                      checked={wantsBoth}
-                      onChange={(event) => setWantsBoth(event.target.checked)}
-                      className="mt-1 h-4 w-4 accent-primary"
-                    />
-                    <span className="text-sm text-secondary">
-                      <strong className="block">
-                        Quero cursar a 1ª e a 2ª opção simultaneamente
-                      </strong>
-                      <span className="text-sm text-text">
-                        Se, na sua vez, os dois cursos tiverem vaga, você fica
-                        com uma vaga em cada um; se não, vale a regra de um
-                        curso só.
-                      </span>
-                    </span>
-                  </label>
-                  {wantsBoth && (
-                    <p className="aviso aviso-atencao mt-3">
-                      A matrícula em dois cursos longos depende da
-                      compatibilidade de horários, que será definida no
-                      calendário dos cursos longos. Não há garantia de que essa
-                      possibilidade exista neste período.
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <div className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4">
-              <label className="flex cursor-pointer items-start gap-3">
-                <input
-                  type="checkbox"
-                  checked={isReturning}
-                  onChange={(event) => setIsReturning(event.target.checked)}
-                  className="mt-1 h-4 w-4 accent-primary"
-                />
-                <span className="text-sm text-secondary">
-                  <strong className="block">
-                    Solicitar reingresso (egresso do Projeto Axioma)
-                  </strong>
-                  <span className="text-sm text-text">
-                    Para quem já esteve matriculado em qualquer edição anterior
-                    (inclusive o ciclo piloto): não faz a prova online, ocupa
-                    vaga à parte e pode escolher qualquer curso, inclusive dois
-                    cursos longos, se houver compatibilidade de horários.
-                  </span>
-                </span>
-              </label>
-
-              {isReturning && (
-                <div className="mt-3">
-                  <label
-                    htmlFor="previous-edition-note"
-                    className="block text-sm font-semibold text-secondary"
-                  >
-                    Edição e turma cursadas anteriormente
-                  </label>
-                  <input
-                    id="previous-edition-note"
-                    type="text"
-                    maxLength={240}
-                    value={previousEditionNote}
-                    onChange={(event) =>
-                      setPreviousEditionNote(event.target.value)
-                    }
-                    placeholder="Ex.: Ciclo 2026.2 — Álgebra"
-                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2 text-sm text-text focus:border-secondary"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="school-name"
-                  className="block text-sm font-semibold text-secondary"
-                >
-                  Nome da escola atual
-                </label>
-                <input
-                  id="school-name"
-                  type="text"
-                  required
-                  minLength={2}
-                  maxLength={180}
-                  value={schoolName}
-                  onChange={(event) => setSchoolName(event.target.value)}
-                  placeholder="Ex.: Colégio Estadual / CAp / Instituto Federal"
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2.5 text-sm text-text focus:border-secondary"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="school-type"
-                  className="block text-sm font-semibold text-secondary"
-                >
-                  Rede de ensino
-                </label>
-                <select
-                  id="school-type"
-                  value={schoolType}
-                  onChange={(event) =>
-                    setSchoolType(event.target.value as SchoolType)
-                  }
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2.5 text-sm text-text focus:border-secondary"
-                >
-                  {(["publica", "privada"] as SchoolType[]).map((type) => (
-                    <option key={type} value={type}>
-                      {SCHOOL_TYPE_LABELS[type]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="grade-level"
-                  className="block text-sm font-semibold text-secondary"
-                >
-                  Série atual
-                </label>
-                <select
-                  id="grade-level"
-                  value={gradeLevel}
-                  onChange={(event) =>
-                    setGradeLevel(event.target.value as GradeLevel)
-                  }
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3 py-2.5 text-sm text-text focus:border-secondary"
-                >
-                  {(["8_ef", "9_ef", "1_em", "2_em", "3_em"] as GradeLevel[]).map(
-                    (grade) => (
-                      <option key={grade} value={grade}>
-                        {GRADE_LEVEL_LABELS[grade]}
-                      </option>
-                    ),
-                  )}
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="birth-date"
-                  className="block text-sm font-semibold text-secondary"
-                >
-                  Data de nascimento
-                </label>
-                <input
-                  id="birth-date"
-                  type="date"
-                  required
-                  value={birthDate}
-                  onChange={(event) => setBirthDate(event.target.value)}
-                  aria-describedby="birth-date-hint"
-                  className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2.5 text-sm text-text focus:border-secondary"
-                />
-                <p id="birth-date-hint" className="mt-1 text-sm text-text">
-                  Idade mínima de {MIN_APPLICANT_AGE} anos na data da inscrição.
-                </p>
-              </div>
-            </div>
-
-            {isMinor && (
-              <div className="grid grid-cols-1 gap-4 rounded-tr-[1.25rem] border border-dados/45 bg-dados/12 p-4 sm:grid-cols-2">
-                <p className="text-sm font-medium text-secondary sm:col-span-2">
-                  Como você é menor de 18 anos, informe os dados do responsável
-                  legal (também exigido no termo de autorização):
-                </p>
-                <div>
-                  <label
-                    htmlFor="guardian-name"
-                    className="block text-sm font-semibold text-secondary"
-                  >
-                    Nome do responsável legal
-                  </label>
-                  <input
-                    id="guardian-name"
-                    type="text"
-                    required
-                    minLength={2}
-                    maxLength={180}
-                    value={guardianName}
-                    onChange={(event) => setGuardianName(event.target.value)}
-                    placeholder="Nome completo"
-                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2 text-sm text-text focus:border-secondary"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="guardian-email"
-                    className="block text-sm font-semibold text-secondary"
-                  >
-                    E-mail do responsável
-                  </label>
-                  <input
-                    id="guardian-email"
-                    type="email"
-                    required
-                    value={guardianEmail}
-                    onChange={(event) => setGuardianEmail(event.target.value)}
-                    placeholder="responsavel@exemplo.org"
-                    className="mt-1.5 w-full rounded-tr-[0.95rem] border-2 border-secondary/45 bg-surface px-3.5 py-2 text-sm text-text focus:border-secondary"
-                  />
-                </div>
-              </div>
-            )}
-
-            <fieldset className="cartao-item space-y-3 p-4">
-              <legend className="rotulo-campo px-1">Declarações</legend>
-              <p className="text-sm text-text">
-                Leia o <strong>{REGULATION_TITLE}</strong> e a Chamada desta
-                edição antes de enviar. Seus dados são tratados conforme a{" "}
-                <Link href="/privacidade" className="font-medium underline">
-                  política de privacidade
-                </Link>
-                .
-              </p>
-              <label className="flex cursor-pointer items-start gap-3">
-                <input
-                  type="checkbox"
-                  required
-                  checked={acceptsRegulation}
-                  onChange={(event) =>
-                    setAcceptsRegulation(event.target.checked)
-                  }
-                  className="mt-1 h-4 w-4 accent-primary"
-                />
-                <span className="text-sm font-medium text-secondary">
-                  Li e concordo com o Regulamento e a Chamada.
-                </span>
-              </label>
-              {isMinor && (
-                <label className="flex cursor-pointer items-start gap-3">
-                  <input
-                    type="checkbox"
-                    required
-                    checked={guardianConsent}
-                    onChange={(event) =>
-                      setGuardianConsent(event.target.checked)
-                    }
-                    className="mt-1 h-4 w-4 accent-primary"
-                  />
-                  <span className="text-sm font-medium text-secondary">
-                    Declaro que meu responsável legal leu o Regulamento e a
-                    Chamada, está ciente desta inscrição e concorda com ela.
-                  </span>
-                </label>
-              )}
-              <p className="text-sm text-text">
-                A data e a hora de cada declaração ficam registradas com a
-                inscrição.
-              </p>
-            </fieldset>
-          </div>
-
-          <button
-            type="submit"
-            disabled={submitting || !selection.edition.registration_open}
-            className="mt-6 rounded-tl-[0.95rem] bg-secondary px-6 py-3 text-sm font-display font-medium text-white transition-colors hover:bg-text disabled:cursor-not-allowed disabled:opacity-55"
-          >
-            {submitting
-              ? "Registrando inscrição..."
-              : `Enviar inscrição na Chamada ${selection.edition.code}`}
-          </button>
-        </form>
+        <ApplicationForm
+          selection={selection}
+          accountEmail={accountEmail}
+          onCreated={onApplicationChange}
+        />
       </div>
     );
   }

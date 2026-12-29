@@ -14,13 +14,23 @@ export interface PortalModuleSpec {
   plannedFeatures: string[];
 }
 
-export const PUBLIC_NAV_LINKS: NavItem[] = [
+const PUBLIC_NAV_LINKS: NavItem[] = [
   { label: "Sobre", href: "/sobre" },
   { label: "Cursos", href: "/catalogo" },
   { label: "Equipe", href: "/equipe" },
   { label: "Seleção", href: "/selecao" },
   { label: "Contato", href: "/contato" },
 ];
+
+export const BLOG_NAV_LINK: NavItem = {
+  label: "Postulado, o blog",
+  href: "/postulado",
+};
+
+/** O blog só entra quando há texto publicado (`hasPublishedPosts`, em lib/blog-public.ts). */
+export function publicNavLinks(showBlog: boolean): NavItem[] {
+  return showBlog ? [...PUBLIC_NAV_LINKS, BLOG_NAV_LINK] : PUBLIC_NAV_LINKS;
+}
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   ADM: "ADM",
@@ -38,20 +48,25 @@ export const ROLE_NAV_LINKS: Record<UserRole, NavItem[]> = {
   ],
   ALUNO: [
     { label: "Início", href: "/painel" },
-    { label: "Check-in QR", href: "/painel/presenca" },
+    { label: "Presença", href: "/painel/presenca" },
+    { label: "Atividades", href: "/painel/atividades" },
     { label: "Notas", href: "/painel/notas" },
+    { label: "Dúvidas", href: "/painel/duvidas" },
     { label: "Materiais", href: "/painel/materiais" },
   ],
   MEMBRO: [
     { label: "Turmas", href: "/painel/turmas" },
     { label: "Chamada", href: "/painel/chamada" },
+    { label: "Atividades", href: "/painel/atividades" },
     { label: "Notas", href: "/painel/notas" },
+    { label: "Dúvidas", href: "/painel/duvidas" },
     { label: "Tarefas", href: "/painel/tarefas" },
   ],
   SUPERVISOR: [
     { label: "Dashboard", href: "/painel/dashboard" },
     { label: "Seleção", href: "/painel/selecao" },
     { label: "Turmas", href: "/painel/turmas" },
+    { label: "Dúvidas", href: "/painel/duvidas" },
     { label: "Tarefas", href: "/painel/tarefas" },
     { label: "Chaves MCP", href: "/painel/chaves" },
   ],
@@ -106,13 +121,13 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
   },
   presenca: {
     slug: "presenca",
-    title: "Check-in por QR Code e Frequência",
+    title: "Presença",
     phaseLabel: "Bloco 2C · Ativo",
     allowedRoles: ["ALUNO", "ADM"],
     summary:
-      "Registro rápido de presença aos sábados por QR Code rotativo e acompanhamento da frequência.",
+      "Presença aos sábados pelo celular cadastrado do aluno, com o QR Code da sala, e acompanhamento da frequência.",
     plannedFeatures: [
-      "Leitura de QR Code temporário projetado em sala durante a janela da aula.",
+      "Cadastro do celular uma vez, confirmado pela equipe na primeira aula.",
       "Histórico individual de encontros presentes, faltas e justificativas.",
     ],
   },
@@ -155,14 +170,14 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
   },
   chamada: {
     slug: "chamada",
-    title: "Chamada Rápida e QR Rotativo",
+    title: "Chamada",
     phaseLabel: "Bloco 2C · Ativo",
     allowedRoles: ["MEMBRO", "ADM"],
     summary:
-      "Chamada presencial de sábado pensada para durar menos de 1 minuto, combinando marcação 1-toque no celular e QR Code projetado.",
+      "Chamada de sábado em uma lista só: os alunos marcam pelo celular, com o QR Code da sala, e a equipe lança à mão quem precisar.",
     plannedFeatures: [
-      "Alternância instantânea (Presente / Falta / Justificada) mesmo sem internet do aluno.",
-      "Ativação de QR Code rotativo em sala com conferência em tempo real.",
+      "Lançamento à mão (Presente, Justificada ou Falta) para quem está sem celular ou sem internet.",
+      "Celulares dos alunos confirmados pela equipe e contagem da sala ao encerrar.",
       "Alerta automático de evasão ao detectar 2 sábados seguidos de ausência.",
     ],
   },

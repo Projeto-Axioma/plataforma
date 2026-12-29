@@ -24,7 +24,7 @@ from app.models.user import UserRole
 from app.schemas.common import StrictSchema
 from app.services.team_profiles import normalize_url
 
-_SPREADSHEET_URL_RE = re.compile(r"/spreadsheets/d/([a-zA-Z0-9-_]+)")
+SPREADSHEET_URL_RE = re.compile(r"/spreadsheets/d/([a-zA-Z0-9-_]+)")
 # Identificador de planilha do Google: só letras, números, hífen e sublinhado. Ele entra no
 # caminho das chamadas à API do Google, então nada além disso pode passar.
 SPREADSHEET_ID_RE = re.compile(r"[A-Za-z0-9_-]{20,100}")
@@ -223,7 +223,7 @@ class ExtensionHoursSheetsConfigRequest(StrictSchema):
         cleaned = _clean_opt_str(value)
         if not isinstance(cleaned, str):
             return cleaned
-        match = _SPREADSHEET_URL_RE.search(cleaned)
+        match = SPREADSHEET_URL_RE.search(cleaned)
         if match:
             return match.group(1)
         return cleaned

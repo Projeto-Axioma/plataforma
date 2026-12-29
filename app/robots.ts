@@ -7,7 +7,14 @@ const SITE_URL = (
 ).replace(/\/$/, "");
 
 // Áreas logadas e de autenticação ficam fora dos buscadores.
-const PRIVADO = ["/painel", "/api/", "/entrar", "/cadastro", "/recuperar-senha"];
+const PRIVADO = [
+  "/painel",
+  "/api/",
+  "/entrar",
+  "/cadastro",
+  "/recuperar-senha",
+  "/presenca",
+];
 
 // Robôs de busca e de assistentes de IA liberados explicitamente.
 const ROBOS_IA = [

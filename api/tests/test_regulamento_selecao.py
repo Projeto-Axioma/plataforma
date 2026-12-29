@@ -23,6 +23,7 @@ from app.models.selection import (
     SchoolType,
 )
 from app.models.user import User, UserRole
+from tests.application_payload import HOME_AND_SATURDAYS
 
 PASSWORD = "senha-candidato-123"
 
@@ -58,6 +59,7 @@ def _payload(**overrides: object) -> dict[str, object]:
         "modality": "minicurso",
         "is_returning_student": False,
         "school_name": "Escola Estadual",
+        **HOME_AND_SATURDAYS,
         "school_type": "publica",
         "grade_level": "2_em",
         "birth_date": _birth_for_age(20),
@@ -688,6 +690,11 @@ _PERSONAL_FIELDS = (
     "total_docs_count",
     "regulation_accepted_at",
     "guardian_consent_at",
+    "city",
+    "neighborhood",
+    "available_saturdays",
+    "partner_institution",
+    "achievements",
 )
 
 
