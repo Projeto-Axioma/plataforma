@@ -51,6 +51,22 @@ A arquitetura da Fase 2 foi preparada no padrão 12-Factor para rodar **localmen
 
 ---
 
+## Voltar à versão anterior
+
+Se a API nova não responder em `/health`, o Render descarta o deploy sozinho e mantém a versão que estava no ar. O passo a passo abaixo é para quando ela sobe e o problema aparece depois.
+
+**API, no Render.** Se a versão nova tem migração, o botão **Rollback** não resolve: ele traz de volta também as variáveis de ambiente daquele deploy, e a versão antiga não inicia quando encontra no banco uma migração que não conhece (`Can't locate revision`).
+
+1. Em **Environment**, crie `RUN_MIGRATIONS_ON_START` com o valor `false`.
+2. Em **Manual Deploy > Deploy a specific commit**, informe o último commit da `main` antes do merge.
+3. Com o problema corrigido, apague a variável antes de publicar a versão nova.
+
+O banco não volta. A versão anterior funciona com ele porque as migrações novas só acrescentam colunas e tabelas: uma que apague ou renomeie algo impede essa volta.
+
+**Site, na Vercel.** Em **Deployments**, use **Instant Rollback** para o deploy anterior. Enquanto ele estiver valendo, um merge na `main` não muda o site: para voltar ao normal, clique em **Manage** e promova o deploy novo.
+
+---
+
 ## Quando alguém deixa a equipe
 
 As listas `ADM_EMAILS`, `SUPERVISOR_EMAILS` e `MEMBRO_EMAILS` só **promovem** no login com o Google: tirar um e-mail delas não rebaixa uma conta que já existe. Para encerrar o acesso de quem saiu:

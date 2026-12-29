@@ -179,7 +179,7 @@ Confira também nesta aba: `APP_ENV=production`, `DEV_AUTH_BYPASS=false`, `COOKI
 | `VERCEL_TOKEN` (usado pelo GitHub Actions) | Em **Account Settings > Tokens**, apague o token e crie outro. Atualize o segredo no GitHub (5.5) |
 | Variáveis de ambiente do projeto | O site não guarda segredo próprio: `NEXT_PUBLIC_API_URL` e `API_INTERNAL_URL` são endereços. Se alguma variável nova tiver sido criada, marque como sensível e troque o valor |
 | Acesso | Revise os membros do time e a proteção de deploys (Deployment Protection) dos previews |
-| Deploy indevido | Em **Deployments**, promova o último deploy bom ("Promote to Production" ou "Instant Rollback") |
+| Deploy indevido | Siga [Voltar à versão anterior](../deploy-nuvem.md#voltar-à-versão-anterior), que serve também para a API no Render |
 
 ### 5.3 Neon (PostgreSQL)
 
