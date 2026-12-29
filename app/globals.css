@@ -839,6 +839,21 @@ li {
 }
 
 /*
+ * Fórmula em destaque (components/MathText.tsx). Em tela estreita ela quebra depois de um
+ * sinal; se não houver onde quebrar, rola no próprio espaço. O `html` é para vencer a folha
+ * do KaTeX, que carrega depois desta.
+ */
+html .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.25rem;
+}
+
+html .katex-display > .katex {
+  white-space: normal;
+}
+
+/*
  * Mapa de onde vêm os alunos (components/mapa). Posições e tamanhos em `cqw`, centésimos da
  * largura do quadro: o desenho é o mesmo em qualquer tela. O chão e os círculos se movem
  * juntos porque usam a mesma duração e a mesma curva.
