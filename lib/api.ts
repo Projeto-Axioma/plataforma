@@ -518,6 +518,8 @@ export interface AssessmentPublic {
   due_date: string | null;
   answer_key_url: string | null;
   answer_key_released: boolean;
+  /** Atividade online que preenche a coluna. */
+  activity_id: string | null;
   created_at: string;
 }
 
@@ -557,6 +559,9 @@ export interface StudentAssessmentGradeItem {
   score: number | null;
   question_scores_json: Record<string, number>;
   feedback: string | null;
+  /** Atividade online da nota, e se o professor ainda não a liberou. */
+  activity_id: string | null;
+  score_withheld: boolean;
 }
 
 export interface StudentCourseGradesResponse {

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ASSESSMENT_KIND_LABELS } from "@/lib/academic-labels";
 import { safeHttpUrl } from "@/lib/safe-url";
@@ -9,6 +10,7 @@ import {
   updateCertificatePreference,
   type StudentGradesMeResponse,
 } from "@/lib/api";
+import { numberText } from "@/lib/text";
 
 export default function GradesStudentView() {
   const [data, setData] = useState<StudentGradesMeResponse | null>(null);
@@ -153,7 +155,7 @@ export default function GradesStudentView() {
                       </span>
                       <span className="font-display text-xl font-semibold text-secondary">
                         {course.weighted_average !== null
-                          ? course.weighted_average.toFixed(2)
+                          ? numberText(course.weighted_average)
                           : "—"}
                       </span>
                     </div>
@@ -162,7 +164,7 @@ export default function GradesStudentView() {
                         Frequência
                       </span>
                       <span className="font-display text-xl font-semibold text-secondary">
-                        {course.frequency_pct.toFixed(1)}%
+                        {numberText(course.frequency_pct)}%
                       </span>
                     </div>
                   </div>
@@ -197,11 +199,13 @@ export default function GradesStudentView() {
                             <div className="text-right">
                               <span className="font-display text-xl font-semibold text-secondary">
                                 {item.score !== null
-                                  ? item.score.toFixed(1)
-                                  : "Pendente"}
+                                  ? numberText(item.score)
+                                  : item.score_withheld
+                                    ? "Ainda não liberada"
+                                    : "Pendente"}
                               </span>
                               <span className="ml-1 text-sm tabular-nums text-secondary/70">
-                                / {item.max_score.toFixed(1)}
+                                / {numberText(item.max_score)}
                               </span>
                             </div>
                           </div>
@@ -213,7 +217,7 @@ export default function GradesStudentView() {
                                   key={qKey}
                                   className="rounded-tr-[0.95rem] border border-secondary/15 bg-surface px-2.5 py-1 font-mono text-sm text-secondary"
                                 >
-                                  {qKey}: {Number(qScore).toFixed(1)}
+                                  {qKey}: {numberText(Number(qScore))}
                                 </span>
                               ))}
                             </div>
@@ -226,7 +230,14 @@ export default function GradesStudentView() {
                           )}
 
                           <div className="mt-3 border-t border-secondary/10 pt-2.5 text-sm">
-                            {item.answer_key_released && safeHttpUrl(item.answer_key_url) ? (
+                            {item.activity_id ? (
+                              <Link
+                                href={`/painel/atividades/${item.activity_id}`}
+                                className="font-semibold text-secondary underline decoration-secondary/50 underline-offset-4 hover:text-secondary"
+                              >
+                                Abrir a atividade online
+                              </Link>
+                            ) : item.answer_key_released && safeHttpUrl(item.answer_key_url) ? (
                               <a
                                 href={safeHttpUrl(item.answer_key_url)}
                                 target="_blank"
