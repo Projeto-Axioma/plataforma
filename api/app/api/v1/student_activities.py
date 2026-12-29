@@ -7,12 +7,12 @@ from string import ascii_uppercase
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import AppSettings, DbSession, require_roles
-from app.api.v1.auth import issue_session
+from app.api.deps import DbSession, require_roles
+from app.api.v1.auth import KeepLogin
 from app.core.security import ensure_utc
 from app.models.activity import (
     Activity,
@@ -56,18 +56,6 @@ router = APIRouter(prefix="/academic", tags=["atividades"])
 StudentUser = Annotated[User, Depends(require_roles(UserRole.ALUNO))]
 
 
-async def renew_session(
-    request: Request,
-    response: Response,
-    db: DbSession,
-    settings: AppSettings,
-    student: StudentUser,
-) -> None:
-    """Renova o login de quem está respondendo, para ele não acabar no meio da prova."""
-    if settings.cookie_name in request.cookies:
-        await issue_session(response, student, db, settings)
-
-
 async def _get_activity(db: DbSession, activity_id: UUID, student: User) -> Activity:
     """Atividade publicada de uma turma do aluno."""
     activity = await db.get(Activity, activity_id)
@@ -99,6 +87,14 @@ async def _attempts(
 
 def _in_progress(attempts: Sequence[ActivityAttempt]) -> bool:
     return bool(attempts) and attempts[-1].status == ExamAttemptStatus.EM_ANDAMENTO
+
+
+def _seconds_left(activity: Activity, attempt: ActivityAttempt, now: datetime) -> int | None:
+    """Quanto falta de prova; nulo se a atividade não tem tempo marcado."""
+    deadline = attempt_deadline(activity, attempt)
+    if activity.time_limit_minutes is None or deadline is None:
+        return None
+    return max(0, int((deadline - now).total_seconds()))
 
 
 def _item(
@@ -169,15 +165,11 @@ async def _state(db: DbSession, activity: Activity, student: User) -> StudentAct
 
     attempt = attempts[-1]
     corrected = visible and not item.in_progress
-    remaining = None
-    if item.in_progress and activity.time_limit_minutes is not None:
-        deadline = attempt_deadline(activity, attempt)
-        remaining = max(0, int((deadline - now).total_seconds())) if deadline else None
     state.attempt = StudentAttempt(
         number=attempt.number,
         status=attempt.status,
         submitted_at=attempt.submitted_at,
-        remaining_seconds=remaining,
+        remaining_seconds=_seconds_left(activity, attempt, now) if item.in_progress else None,
         points=attempt.points if corrected else None,
     )
     answers = await load_answers(db, attempt.id)
@@ -205,6 +197,16 @@ async def _state(db: DbSession, activity: Activity, student: User) -> StudentAct
                 feedback=feedback,
             )
         )
+    return state
+
+
+async def _open(
+    db: DbSession, activity: Activity, student: User, keep_login: KeepLogin
+) -> StudentActivityState:
+    """O estado para quem abre a página: se está respondendo, o login dura até o fim da prova."""
+    state = await _state(db, activity, student)
+    if state.attempt is not None and state.activity.in_progress:
+        await keep_login(state.attempt.remaining_seconds)
     return state
 
 
@@ -264,24 +266,20 @@ async def list_my_activities(db: DbSession, student: StudentUser) -> list[Studen
 
 @router.get("/student-activities/{activity_id}", response_model=StudentActivityState)
 async def get_my_activity(
-    activity_id: UUID, db: DbSession, student: StudentUser
+    activity_id: UUID, db: DbSession, student: StudentUser, keep_login: KeepLogin
 ) -> StudentActivityState:
     activity = await _get_activity(db, activity_id, student)
     await settle_activities(db, [activity.course_id])
-    return await _state(db, activity, student)
+    return await _open(db, activity, student, keep_login)
 
 
-@router.post(
-    "/student-activities/{activity_id}/attempts",
-    response_model=StudentActivityState,
-    dependencies=[Depends(renew_session)],
-)
+@router.post("/student-activities/{activity_id}/attempts", response_model=StudentActivityState)
 async def start_attempt(
-    activity_id: UUID, db: DbSession, student: StudentUser
+    activity_id: UUID, db: DbSession, student: StudentUser, keep_login: KeepLogin
 ) -> StudentActivityState:
     activity = await _get_activity(db, activity_id, student)
     await settle_activities(db, [activity.course_id])
-    state = await _state(db, activity, student)
+    state = await _open(db, activity, student, keep_login)
     if state.activity.in_progress:
         return state
     if not state.can_start:
@@ -307,7 +305,7 @@ async def start_attempt(
         raise HTTPException(
             status.HTTP_409_CONFLICT, "A atividade já foi iniciada. Atualize a página."
         ) from None
-    return await _state(db, activity, student)
+    return await _open(db, activity, student, keep_login)
 
 
 async def _lock_attempt(db: DbSession, activity: Activity, student: User) -> ActivityAttempt | None:
@@ -326,7 +324,6 @@ async def _lock_attempt(db: DbSession, activity: Activity, student: User) -> Act
 @router.put(
     "/student-activities/{activity_id}/answers/{question_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(renew_session)],
 )
 async def save_answer(
     activity_id: UUID,
@@ -334,6 +331,7 @@ async def save_answer(
     payload: AnswerRequest,
     db: DbSession,
     student: StudentUser,
+    keep_login: KeepLogin,
 ) -> None:
     activity = await _get_activity(db, activity_id, student)
     attempt = await _lock_attempt(db, activity, student)
@@ -373,11 +371,12 @@ async def save_answer(
     else:
         await db.delete(answer)
     await db.commit()
+    await keep_login(_seconds_left(activity, attempt, now))
 
 
 @router.post("/student-activities/{activity_id}/submit", response_model=StudentActivityState)
 async def submit_attempt(
-    activity_id: UUID, db: DbSession, student: StudentUser
+    activity_id: UUID, db: DbSession, student: StudentUser, keep_login: KeepLogin
 ) -> StudentActivityState:
     activity = await _get_activity(db, activity_id, student)
     attempt = await _lock_attempt(db, activity, student)
@@ -393,4 +392,5 @@ async def submit_attempt(
             metadata={"activity_id": str(activity.id), "points": attempt.points},
         )
         await db.commit()
+        await keep_login(None)
     return await _state(db, activity, student)

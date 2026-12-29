@@ -128,7 +128,7 @@ Além dos testes, a API (uvicorn com SQLite migrado pelo Alembic) e o site (`nex
 #### AUT-06 · Logout não invalida a sessão no servidor
 - **Severidade:** baixa · **Esforço:** P · **Verificação:** [C] · **Status:** pendente (T-12, decisão de produto).
 - **Onde:** `api/app/api/v1/auth.py:273`.
-- **Cenário:** igual ao de AUT-01, mas sem troca de senha: quem copiou o cookie continua com acesso até ele expirar (60 minutos).
+- **Cenário:** igual ao de AUT-01, mas sem troca de senha: quem copiou o cookie continua com acesso até ele expirar (60 minutos ou, no meio de uma prova com tempo marcado, até 15 minutos depois do fim dela).
 - **Correção:** incrementar `session_version` no logout, ou oferecer "sair de todos os aparelhos" como ação separada.
 
 #### AUT-07 · Recuperação de senha não entregava o token fora do modo de desenvolvimento

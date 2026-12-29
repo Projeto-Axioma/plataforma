@@ -47,14 +47,16 @@ def create_access_token(
     *,
     session_version: int = 0,
     session_epoch: int = 0,
+    lifetime: timedelta | None = None,
 ) -> str:
-    """Emite o JWT de sessão.
+    """Emite o JWT de sessão, que dura `lifetime` ou, sem ele, `jwt_expire_minutes`.
 
     `sv` (versão de sessão do usuário) e `se` (época global) permitem invalidar sessões
     sem trocar o segredo: `get_current_user` recusa tokens cujos valores não batem com
     o banco. Tokens antigos, sem esses campos, equivalem a `sv = 0` e `se = 0`.
     """
     now = datetime.now(UTC)
+    lifetime = lifetime or timedelta(minutes=settings.jwt_expire_minutes)
     payload: dict[str, Any] = {
         "sub": str(user_id),
         "role": role.value,
@@ -63,7 +65,7 @@ def create_access_token(
         "se": session_epoch,
         "iss": "axioma-api",
         "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(minutes=settings.jwt_expire_minutes)).timestamp()),
+        "exp": int((now + lifetime).timestamp()),
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 

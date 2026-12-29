@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import CurrentUser, DbSession
+from app.api.v1.auth import KeepLogin
 from app.core.rate_limit import exam_start_limiter
 from app.models.base import utc_now
 from app.models.edition import Edition
@@ -107,6 +108,11 @@ async def _finalize_if_expired(
     return True
 
 
+def _seconds_left(attempt: ExamAttempt, edition: Edition) -> int:
+    deadline = attempt_deadline(attempt.expires_at, edition)
+    return max(0, int((deadline - utc_now()).total_seconds()))
+
+
 async def _build_attempt_state(
     db: DbSession,
     attempt: ExamAttempt,
@@ -120,13 +126,7 @@ async def _build_attempt_state(
     )
     answers = list(answers_res.scalars().all())
 
-    remaining = 0
-    if attempt.status == ExamAttemptStatus.EM_ANDAMENTO:
-        remaining = max(
-            0,
-            int((attempt_deadline(attempt.expires_at, edition) - utc_now()).total_seconds()),
-        )
-
+    in_progress = attempt.status == ExamAttemptStatus.EM_ANDAMENTO
     attempt_public = ExamAttemptPublic.model_validate(attempt)
     if not edition.results_published:
         # A nota imediata deixava montar o gabarito com contas extras (EXM-01).
@@ -139,9 +139,18 @@ async def _build_attempt_state(
         ],
         answers=[ExamAnswerPublic.model_validate(a) for a in answers],
         max_score=max_score,
-        remaining_seconds=remaining,
+        remaining_seconds=_seconds_left(attempt, edition) if in_progress else 0,
         results_published=edition.results_published,
     )
+
+
+async def _open_attempt(
+    db: DbSession, attempt: ExamAttempt, edition: Edition, keep_login: KeepLogin
+) -> ExamAttemptStateResponse:
+    """O estado para quem abre a prova: se ela está em andamento, o login dura até o fim dela."""
+    if attempt.status == ExamAttemptStatus.EM_ANDAMENTO:
+        await keep_login(_seconds_left(attempt, edition))
+    return await _build_attempt_state(db, attempt, edition)
 
 
 async def _get_candidate_application(
@@ -171,6 +180,7 @@ async def _get_attempt(
 async def get_my_exam_attempt(
     db: DbSession,
     current_user: CurrentUser,
+    keep_login: KeepLogin,
 ) -> ExamAttemptStateResponse:
     edition = await get_current_edition(db)
     application = await _get_candidate_application(db, edition.id, current_user.id)
@@ -190,13 +200,14 @@ async def get_my_exam_attempt(
         )
 
     await _finalize_if_expired(db, attempt, edition)
-    return await _build_attempt_state(db, attempt, edition)
+    return await _open_attempt(db, attempt, edition, keep_login)
 
 
 @router.post("/attempts/start", response_model=ExamAttemptStateResponse)
 async def start_or_resume_exam(
     db: DbSession,
     current_user: RateLimitedExamUser,
+    keep_login: KeepLogin,
 ) -> ExamAttemptStateResponse:
     edition = await get_current_edition(db)
     application = await _get_candidate_application(db, edition.id, current_user.id)
@@ -225,7 +236,7 @@ async def start_or_resume_exam(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Sua inscrição não está apta a realizar a prova on-line.",
             )
-        return await _build_attempt_state(db, attempt, edition)
+        return await _open_attempt(db, attempt, edition, keep_login)
 
     if application.status not in _EXAM_ELIGIBLE_STATUSES:
         raise HTTPException(
@@ -286,7 +297,7 @@ async def start_or_resume_exam(
             detail="A prova já foi iniciada. Atualize a página para retomá-la.",
         ) from None
     await db.refresh(attempt)
-    return await _build_attempt_state(db, attempt, edition)
+    return await _open_attempt(db, attempt, edition, keep_login)
 
 
 @router.put("/attempts/me/answers/{question_id}", response_model=ExamAnswerPublic)
@@ -295,6 +306,7 @@ async def save_exam_answer(
     payload: SaveExamAnswerRequest,
     db: DbSession,
     current_user: CurrentUser,
+    keep_login: KeepLogin,
 ) -> ExamAnswerPublic:
     edition = await get_current_edition(db)
     application = await _get_candidate_application(db, edition.id, current_user.id)
@@ -379,6 +391,7 @@ async def save_exam_answer(
             detail="Sua resposta foi registrada por outra requisição. Tente novamente.",
         ) from None
     await db.refresh(answer)
+    await keep_login(_seconds_left(attempt, edition))
     return ExamAnswerPublic.model_validate(answer)
 
 
@@ -386,6 +399,7 @@ async def save_exam_answer(
 async def submit_exam_attempt(
     db: DbSession,
     current_user: CurrentUser,
+    keep_login: KeepLogin,
 ) -> ExamAttemptStateResponse:
     edition = await get_current_edition(db)
     application = await _get_candidate_application(db, edition.id, current_user.id)
@@ -418,5 +432,6 @@ async def submit_exam_attempt(
         )
         await db.commit()
         await db.refresh(attempt)
+        await keep_login(None)
 
     return await _build_attempt_state(db, attempt, edition)

@@ -1,9 +1,12 @@
 import logging
+from collections.abc import Awaitable, Callable
+from datetime import timedelta
+from typing import Annotated
 from urllib.parse import urlencode
 
 import httpx
 import jwt
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -83,13 +86,19 @@ REGISTER_MAX_CONFLICTS_PER_IP = 10
 REGISTER_MAX_ATTEMPTS_PER_IP = 30
 
 
-def _set_session_cookie(response: Response, token: str, settings: Settings) -> None:
+# Folga do login depois do fim de uma prova: dá para entregar e ver o resultado.
+EXAM_LOGIN_MARGIN = timedelta(minutes=15)
+
+
+def _set_session_cookie(
+    response: Response, token: str, settings: Settings, lifetime: timedelta
+) -> None:
     response.set_cookie(
         key=settings.cookie_name,
         value=token,
         httponly=True,
         path="/",
-        max_age=settings.jwt_expire_minutes * 60,
+        max_age=int(lifetime.total_seconds()),
         secure=settings.effective_cookie_secure,
         samesite=settings.effective_cookie_samesite,
     )
@@ -100,16 +109,44 @@ async def issue_session(
     user: User,
     db: AsyncSession,
     settings: Settings,
+    *,
+    lifetime: timedelta | None = None,
 ) -> None:
     """Emite o JWT já com a versão de sessão do usuário e a época global vigentes."""
+    lifetime = lifetime or timedelta(minutes=settings.jwt_expire_minutes)
     token = create_access_token(
         user.id,
         user.role,
         settings,
         session_version=user.session_version,
         session_epoch=await get_session_epoch(db),
+        lifetime=lifetime,
     )
-    _set_session_cookie(response, token, settings)
+    _set_session_cookie(response, token, settings, lifetime)
+
+
+def _login_keeper(
+    request: Request,
+    response: Response,
+    db: DbSession,
+    settings: AppSettings,
+    user: CurrentUser,
+) -> Callable[[int | None], Awaitable[None]]:
+    async def keep(seconds_left: int | None) -> None:
+        if settings.cookie_name not in request.cookies:
+            return
+        lifetime = timedelta(minutes=settings.jwt_expire_minutes)
+        if seconds_left is not None:
+            lifetime = max(lifetime, timedelta(seconds=seconds_left) + EXAM_LOGIN_MARGIN)
+        await issue_session(response, user, db, settings, lifetime=lifetime)
+
+    return keep
+
+
+# Mantém o login de quem está fazendo uma prova, que pode durar mais do que ele. A função
+# recebe os segundos que faltam para a prova acabar. Nulo, se ela não tem hora para acabar ou
+# já foi entregue: o login volta à duração comum e recomeça a contar.
+KeepLogin = Annotated[Callable[[int | None], Awaitable[None]], Depends(_login_keeper)]
 
 
 # Hash Argon2 de uma senha descartável: quando o e-mail não existe, a verificação é

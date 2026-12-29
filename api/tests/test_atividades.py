@@ -16,6 +16,7 @@ from app.models.audit import AuditLog
 from app.models.user import UserRole
 from app.services import activities as activities_service
 from app.services.activities import parse_number
+from tests.session_cookie import login_minutes
 from tests.turma import Person, School
 
 ALGEBRA = "algebra"
@@ -738,22 +739,47 @@ async def test_auditoria(api: Api, teacher: Person, ana: Person, db_session: Asy
     ]
 
 
-async def test_responder_renova_o_login(
-    client: AsyncClient, api: Api, teacher: Person, ana: Person, test_settings: Settings
+async def test_o_login_dura_ate_o_fim_da_prova(
+    client: AsyncClient,
+    api: Api,
+    teacher: Person,
+    ana: Person,
+    clock: Clock,
+    test_settings: Settings,
 ) -> None:
-    """Uma prova pode durar mais do que o login: cada resposta salva o renova."""
-    activity = await api.create(teacher, CHOICE)
-    cookie = test_settings.cookie_name
-    ana.headers = {"Cookie": f"{cookie}={ana.headers['Authorization'].removeprefix('Bearer ')}"}
+    """O login dura uma hora, e uma prova pode passar disso."""
+    token = ana.headers["Authorization"].removeprefix("Bearer ")
+    ana.headers = {"Cookie": f"{test_settings.cookie_name}={token}"}
 
-    await api.start(ana, activity)
-    assert client.cookies.pop(cookie)
-    await api.save(ana, activity, 0, "B")
-    renewed = client.cookies.pop(cookie)
-    me = await client.get("/api/v1/auth/me", headers={"Cookie": f"{cookie}={renewed}"})
-    assert me.json()["user"]["id"] == str(ana.id)
+    def renewed() -> int | None:
+        minutes = login_minutes(client, test_settings)
+        client.cookies.clear()
+        return minutes
 
-    # Só ler não renova: quem largou a página aberta perde o login na hora de sempre.
+    exam = await api.create(teacher, CHOICE, kind="prova", time_limit_minutes=100)
     client.cookies.clear()
-    await api.state(ana, activity)
-    assert cookie not in client.cookies
+    await api.start(ana, exam)
+    assert renewed() == 115
+    # Também para quem precisou entrar de novo no meio dela e recarregou a página.
+    clock.now += timedelta(minutes=30)
+    await api.state(ana, exam)
+    assert renewed() == 85
+    clock.now += timedelta(minutes=10)
+    await api.save(ana, exam, 0, "B")
+    assert renewed() == 75
+    # Perto do fim, não fica menor do que um login comum.
+    clock.now += timedelta(minutes=55)
+    await api.save(ana, exam, 0, "C")
+    assert renewed() == 60
+    await api.submit(ana, exam)
+    assert renewed() == 60
+    await api.state(ana, exam)
+    assert renewed() is None
+
+    # Uma lista não tem hora para acabar: a contagem recomeça a cada resposta.
+    clock.now = START
+    homework = await api.create(teacher, CHOICE, title="Lista 2", due_at=TOMORROW.isoformat())
+    await api.start(ana, homework)
+    assert renewed() == 60
+    await api.save(ana, homework, 0, "B")
+    assert renewed() == 60
