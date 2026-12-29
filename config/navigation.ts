@@ -14,13 +14,23 @@ export interface PortalModuleSpec {
   plannedFeatures: string[];
 }
 
-export const PUBLIC_NAV_LINKS: NavItem[] = [
+const PUBLIC_NAV_LINKS: NavItem[] = [
   { label: "Sobre", href: "/sobre" },
   { label: "Cursos", href: "/catalogo" },
   { label: "Equipe", href: "/equipe" },
   { label: "Seleção", href: "/selecao" },
   { label: "Contato", href: "/contato" },
 ];
+
+export const BLOG_NAV_LINK: NavItem = {
+  label: "Postulado, o blog",
+  href: "/postulado",
+};
+
+/** O blog só entra quando há texto publicado (`hasPublishedPosts`, em lib/blog-public.ts). */
+export function publicNavLinks(showBlog: boolean): NavItem[] {
+  return showBlog ? [...PUBLIC_NAV_LINKS, BLOG_NAV_LINK] : PUBLIC_NAV_LINKS;
+}
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   ADM: "ADM",

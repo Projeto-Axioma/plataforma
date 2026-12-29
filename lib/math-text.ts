@@ -37,6 +37,21 @@ export function splitMath(source: string): MathPart[] {
   return parts;
 }
 
+/** Troca cada fórmula pelo que `replace` devolver, sem tocar no resto do texto. */
+export function replaceMath(
+  source: string,
+  replace: (formula: MathPart, whole: string) => string,
+): string {
+  return source.replace(FORMULA, (whole, block?: string, inline?: string) =>
+    replace(
+      block === undefined
+        ? { text: inline, math: "inline" }
+        : { text: block.trim(), math: "block" },
+      whole,
+    ),
+  );
+}
+
 export function hasMath(source: string): boolean {
   return splitMath(source).some((part) => part.math !== null);
 }

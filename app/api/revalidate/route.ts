@@ -1,7 +1,11 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 
-const ALLOWED_PATHS = new Set(["/equipe", "/", "/selecao"]);
+/** Páginas que o painel pode mandar refazer, com os textos e as imagens do blog. */
+const ALLOWED_PATH = /^\/(equipe|selecao|postulado(\/(imagens\/)?[a-z0-9-]+)?)?$/;
+
+/** O site inteiro, para quando o blog entra no menu ou sai dele. */
+const WHOLE_SITE = "/*";
 
 function resolveServerApiOrigin(): string {
   const configured =
@@ -78,14 +82,16 @@ export async function POST(request: NextRequest) {
         new Set(
           requestedPaths.filter(
             (item): item is string =>
-              typeof item === "string" && ALLOWED_PATHS.has(item),
+              typeof item === "string" &&
+              (item === WHOLE_SITE || ALLOWED_PATH.test(item)),
           ),
         ),
       )
     : ["/equipe"];
 
   for (const path of revalidated) {
-    revalidatePath(path);
+    if (path === WHOLE_SITE) revalidatePath("/", "layout");
+    else revalidatePath(path);
   }
 
   return NextResponse.json({ revalidated }, { status: 200 });

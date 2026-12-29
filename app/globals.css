@@ -248,6 +248,60 @@ li {
     background-size: 100% 2px;
   }
 
+  /*
+   * Nome do blog (components/blog/PostuladoMark.tsx). As medidas acompanham o tamanho da
+   * letra: a folga em volta das letras é a mesma no menu e no título da página.
+   */
+  .postulado {
+    position: relative;
+    display: inline-block;
+    white-space: nowrap;
+  }
+
+  .postulado-post,
+  .postulado-ulado {
+    display: inline-block;
+    padding-block: 0.22em;
+    line-height: 0.7;
+  }
+
+  .postulado-post {
+    @apply bg-secondary text-surface;
+    padding-inline: 0.145em 0.15em;
+  }
+
+  .postulado-ulado {
+    @apply bg-alternative text-text;
+    padding-inline: 0.09em 0.175em;
+    border-top-right-radius: 0.38em;
+  }
+
+  .postulado-legenda {
+    @apply font-medium text-secondary;
+    position: absolute;
+    top: 100%;
+    right: 0.02em;
+    margin-top: -0.13em;
+    font-size: 0.66em;
+    line-height: 1;
+  }
+
+  /* O traço da página aberta vai até a legenda, sem passar por baixo dela. */
+  .link-menu:has(.postulado):hover,
+  .link-menu:has(.postulado)[aria-current="page"] {
+    background-size: calc(100% - 2em) 2px;
+  }
+
+  .menu-movel [aria-current="page"] .postulado::after {
+    @apply bg-secondary;
+    content: "";
+    position: absolute;
+    top: calc(100% + 0.25rem);
+    left: 0;
+    width: calc(100% - 2em);
+    height: 2px;
+  }
+
   .botao-pequeno {
     @apply min-h-11 px-5 py-2 text-base;
   }
@@ -856,6 +910,137 @@ html .katex-display {
 
 html .katex-display > .katex {
   white-space: normal;
+}
+
+/* Texto do blog (components/blog/PostBody.tsx), escrito em Markdown no painel. */
+.texto-do-blog {
+  max-width: 44rem;
+  font-size: 1.125rem;
+  line-height: 1.7;
+  overflow-wrap: break-word;
+}
+
+.texto-do-blog > * + * {
+  margin-top: 1.25em;
+}
+
+.texto-do-blog :is(h2, h3) {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.texto-do-blog h2 {
+  margin-top: 2em;
+  font-size: 1.75rem;
+  letter-spacing: -0.015em;
+}
+
+.texto-do-blog h3 {
+  margin-top: 1.75em;
+  font-size: 1.375rem;
+}
+
+.texto-do-blog > :is(h2, h3):first-child {
+  margin-top: 0;
+}
+
+.texto-do-blog :is(h2, h3) + * {
+  margin-top: 0.75em;
+}
+
+.texto-do-blog a {
+  color: var(--color-secondary);
+  text-decoration: underline 2px;
+  text-underline-offset: 0.2em;
+}
+
+.texto-do-blog a:hover {
+  color: var(--color-text);
+}
+
+.texto-do-blog :is(ul, ol) {
+  padding-left: 1.5em;
+  list-style: disc;
+}
+
+.texto-do-blog ol {
+  list-style: decimal;
+}
+
+.texto-do-blog li + li,
+.texto-do-blog li > * + * {
+  margin-top: 0.5em;
+}
+
+.texto-do-blog ::marker {
+  color: var(--color-secondary);
+}
+
+.texto-do-blog blockquote {
+  border-left: 0.25rem solid var(--color-primary);
+  padding-left: 1.25em;
+}
+
+.texto-do-blog blockquote > * + * {
+  margin-top: 0.75em;
+}
+
+.texto-do-blog code {
+  background: var(--color-background);
+  padding: 0.1em 0.3em;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.texto-do-blog pre {
+  overflow-x: auto;
+  background: var(--color-background);
+  padding: 1em 1.25em;
+  border-top-right-radius: 1.25rem;
+  line-height: 1.5;
+}
+
+.texto-do-blog pre code {
+  padding: 0;
+}
+
+.texto-do-blog hr {
+  margin-block: 2.5em;
+  border-top: 2px solid var(--color-secondary);
+}
+
+.texto-do-blog img {
+  height: auto;
+  border-top-right-radius: 2rem;
+}
+
+.texto-do-blog figcaption {
+  margin-top: 0.6em;
+  color: var(--color-secondary);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.texto-do-blog .tabela-larga {
+  overflow-x: auto;
+}
+
+.texto-do-blog table {
+  border-collapse: collapse;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+.texto-do-blog :is(th, td) {
+  border-bottom: 1px solid color-mix(in oklab, var(--color-secondary) 25%, transparent);
+  padding: 0.5em 1.25em 0.5em 0;
+  text-align: left;
+}
+
+.texto-do-blog th {
+  border-bottom: 2px solid var(--color-secondary);
+  font-weight: 600;
 }
 
 /*

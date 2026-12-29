@@ -83,6 +83,16 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // Quem procurar o blog pelo endereço de sempre chega ao Postulado.
+  async redirects() {
+    return [
+      {
+        source: "/blog/:path*",
+        destination: "/postulado/:path*",
+        permanent: false,
+      },
+    ];
+  },
   // Só as rotas da API versionada passam pelo proxy. O resto da API (/docs, /redoc,
   // /openapi.json, /health) não é publicado na origem do site (WEB-01). Todo uso do
   // proxy no código começa por /api/backend/api/v1/ (lib/api.ts, lib/team.ts e o

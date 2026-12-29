@@ -2535,7 +2535,14 @@ export function revokeApiKey(keyId: string): Promise<ApiKeyPublic> {
   });
 }
 
-export type RevalidatablePublicPath = "/equipe" | "/" | "/selecao";
+/** "/*" é o site inteiro, menu incluído (app/api/revalidate). */
+export type RevalidatablePublicPath =
+  | "/equipe"
+  | "/"
+  | "/selecao"
+  | "/postulado"
+  | `/postulado/${string}`
+  | "/*";
 
 export async function revalidatePublicPaths(
   paths: RevalidatablePublicPath[],

@@ -9,6 +9,16 @@ export function dateTimeText(iso: string): string {
   return DATE_TIME.format(new Date(iso)).replace(", ", " às ");
 }
 
+const LONG_DATE = new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "long",
+  timeZone: "America/Sao_Paulo",
+});
+
+/** "28 de dezembro de 2026", no horário de Brasília. */
+export function longDateText(iso: string): string {
+  return LONG_DATE.format(new Date(iso));
+}
+
 /** Data sem hora, como a de uma aula: "2027-03-13" -> "13/03/2027". */
 export function dateText(isoDate: string): string {
   return isoDate.split("-").reverse().join("/");
