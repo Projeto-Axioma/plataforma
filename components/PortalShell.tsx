@@ -31,6 +31,7 @@ import {
 import PasswordResetsPanel from "@/components/painel/PasswordResetsPanel";
 import { EDITION_CONFIG } from "@/config/edition";
 import { ROLE_LABELS } from "@/config/navigation";
+import { listEditorPosts, type EditorPostItem } from "@/lib/blog";
 import { buildRegistrationBadge } from "@/lib/edition-badge";
 
 const ALL_ROLES: UserRole[] = [
@@ -69,6 +70,7 @@ const ROLE_DESCRIPTION: Record<
       { label: "Lançamento de Notas", href: "/painel/notas" },
       { label: "Atividades Online", href: "/painel/atividades" },
       { label: "Dúvidas das Turmas", href: "/painel/duvidas" },
+      { label: "Postulado, o Blog", href: "/painel/postulado" },
     ],
   },
   SUPERVISOR: {
@@ -104,6 +106,7 @@ const ROLE_DESCRIPTION: Record<
       { label: "Tarefas e Horas", href: "/painel/tarefas" },
       { label: "Chaves de API / MCP", href: "/painel/chaves" },
       { label: "Gerir Turmas", href: "/painel/turmas" },
+      { label: "Postulado, o Blog", href: "/painel/postulado" },
     ],
   },
   ALUNO: {
@@ -148,6 +151,7 @@ export default function PortalShell() {
   const [passwordResets, setPasswordResets] = useState<
     WaitingPasswordReset[] | null
   >(null);
+  const [blogPosts, setBlogPosts] = useState<EditorPostItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
@@ -186,6 +190,9 @@ export default function PortalShell() {
         session.user.role === "ADM"
           ? listWaitingPasswordResets().catch(() => null)
           : null;
+      const postsRequest = ["ADM", "MEMBRO"].includes(session.user.role)
+        ? listEditorPosts().catch(() => [])
+        : [];
 
       const editionList = await editionsRequest;
       setEditions(editionList);
@@ -195,6 +202,7 @@ export default function PortalShell() {
         setAdminUsers(usersResp.items);
       }
       setPasswordResets(await resetsRequest);
+      setBlogPosts(await postsRequest);
     } catch (error) {
       if (
         error instanceof ApiError &&
@@ -349,6 +357,14 @@ export default function PortalShell() {
   }
 
   const roleMeta = ROLE_DESCRIPTION[user.role];
+  const postsToReview =
+    user.role === "ADM"
+      ? blogPosts.filter(({ status }) => status === "em_revisao").length
+      : 0;
+  const returnedPosts = blogPosts.filter(
+    ({ review_note, created_by_id }) =>
+      review_note && created_by_id === user.id,
+  );
   const currentEdition = editions[0] ?? null;
 
   return (
@@ -394,6 +410,26 @@ export default function PortalShell() {
           </a>
         </p>
       )}
+
+      {postsToReview > 0 && (
+        <p className="aviso aviso-atencao mb-6">
+          {postsToReview === 1
+            ? "Um texto do blog espera revisão."
+            : `${postsToReview} textos do blog esperam revisão.`}{" "}
+          <Link href="/painel/postulado" className="link-texto">
+            Ver no Postulado
+          </Link>
+        </p>
+      )}
+
+      {returnedPosts.map(({ id, title }) => (
+        <p key={id} className="aviso aviso-atencao mb-6">
+          O seu texto do blog voltou da revisão com um recado:{" "}
+          <Link href={`/painel/postulado/${id}`} className="link-texto">
+            {title}
+          </Link>
+        </p>
+      ))}
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <section className="cartao p-6 sm:p-8 lg:col-span-7">
