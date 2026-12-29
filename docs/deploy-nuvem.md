@@ -36,6 +36,8 @@ A arquitetura da Fase 2 foi preparada no padrão 12-Factor para rodar **localmen
 > **Observação:** em `APP_ENV=production`, a rota `/api/v1/auth/dev-login` retorna `404` automaticamente e os cookies usam `Secure=True; SameSite=Lax` (o padrão, também fixado em `render.yaml`). `Lax` basta porque o navegador fala com a API pelo proxy `/api/backend` do próprio site na Vercel, então o cookie é do mesmo site e vale também no retorno do login com o Google. Não use `SameSite=None`: ele faria o navegador enviar o cookie de sessão também em requisições vindas de outros sites.
 >
 > **Login com o Google:** ele precisa começar no mesmo host de `FRONTEND_URL`. A API grava um cookie de vínculo no host em que a pessoa clicou em "Entrar com Google" e, na volta do Google, sempre conclui o login em `FRONTEND_URL`. Se o site for aberto por outro endereço (um segundo domínio de `ALLOWED_ORIGINS`, ou `127.0.0.1` em vez de `localhost` no desenvolvimento), o login termina em `erro=oauth_estado_invalido`. Divulgue e use só o endereço de `FRONTEND_URL` (ou redirecione os outros domínios para ele).
+
+> **Chamada pelo celular:** o cadastro do celular de cada aluno vale só para o domínio de `FRONTEND_URL`. Mudar o domínio depois da primeira aula obriga a turma toda a cadastrar de novo ([chamada-pelo-celular.md](chamada-pelo-celular.md)).
 >
 > `APP_ENV` sem valor equivale a `production`. Para rodar a API fora do `docker compose` em desenvolvimento (por exemplo `uv run uvicorn` ou `alembic upgrade head` na sua máquina), defina `APP_ENV=development`; o `docker-compose.yml` já faz isso.
 

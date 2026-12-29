@@ -28,7 +28,7 @@ const DADOS_COLETADOS: Array<{ momento: string; dados: string }> = [
   {
     momento: "Aulas",
     dados:
-      "frequência (presenças e faltas, inclusive o registro por QR Code), notas dos testes e das provas, suas respostas nas atividades feitas pelo site e o que você escreve no fórum de dúvidas da turma.",
+      "frequência (presenças e faltas), notas dos testes e das provas, suas respostas nas atividades feitas pelo site e o que você escreve no fórum de dúvidas da turma. Se você marca a presença pelo celular, guardamos o tipo do aparelho e uma chave que só serve para reconhecê-lo neste site. A sua digital, o seu rosto e a senha da tela não saem do celular.",
   },
 ];
 

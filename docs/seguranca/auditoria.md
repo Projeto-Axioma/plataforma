@@ -289,7 +289,7 @@ O desenho completo está em [chaves-mcp.md](chaves-mcp.md).
 - **Correção:** validar no servidor (matrícula em edição anterior) ou marcar como "não verificado" no painel.
 
 #### EXM-05 · Presença por QR: código repassável e check-in que desfaz falta lançada à mão
-- **Severidade:** média · **Esforço:** M · **Verificação:** [E] · **Status:** pendente (T-07).
+- **Severidade:** média · **Esforço:** M · **Verificação:** [E] · **Status:** corrigido depois da auditoria (T-07).
 - **Onde:** `api/app/api/v1/academic.py:705` a `:780` (a sobrescrita está em `:770`), `api/app/schemas/academic.py:119` (validade de até 240 minutos).
 - **Cenário:** um aluno presente manda o código de 6 caracteres no grupo da turma e os colegas ausentes marcam presença de casa. Um aluno com falta lançada à mão refaz o check-in e volta a "presente". A frequência decide o certificado (regra dos 75%).
 - **O que já está certo:** não dá para marcar presença por outra pessoa, adivinhar o código, usá-lo depois do prazo nem usar o de outra turma.
@@ -391,7 +391,7 @@ O desenho completo está em [chaves-mcp.md](chaves-mcp.md).
 - **Cenário:** com o relógio atrasado, o candidato vê mais tempo do que tem e a API recusa as últimas respostas.
 
 #### WEB-08 · Token do QR na query string
-- **Severidade:** baixa · **Esforço:** P · **Verificação:** [C] · **Status:** pendente (T-07).
+- **Severidade:** baixa · **Esforço:** P · **Verificação:** [C] · **Status:** corrigido depois da auditoria (T-07).
 - **Onde:** `components/academic/StudentAttendanceWorkspace.tsx:16`. O token fica no histórico do navegador e nos logs de acesso.
 
 #### WEB-09 · Páginas autenticadas sem `noindex` e sem `robots.txt`

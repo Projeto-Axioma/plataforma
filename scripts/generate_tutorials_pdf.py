@@ -454,13 +454,13 @@ def build_site_tutorial_html() -> str:
             <td><span class="badge">Aluno</span></td>
             <td>Estudantes matriculados (após validação pelo ADM)</td>
             <td>Mesma conta de candidato</td>
-            <td>Check-in QR aos sábados, frequência contínua, notas, gabaritos, materiais e escolha sobre exibir média/CR no certificado</td>
+            <td>Presença pelo celular aos sábados, frequência contínua, notas, gabaritos, materiais e escolha sobre exibir média/CR no certificado</td>
           </tr>
           <tr>
             <td><span class="badge">Membro</span></td>
             <td>Professores, monitores e colaboradores</td>
             <td>Google OAuth com conta <code>@impatech.edu.br</code></td>
-            <td>Turmas, chamada 1-toque/QR, notas &amp; Sheets (configuração de planilha/GitHub em leitura), tarefas, suas próprias horas de extensão e chaves MCP</td>
+            <td>Turmas, chamada pelo celular e à mão, notas &amp; Sheets (configuração de planilha/GitHub em leitura), tarefas, suas próprias horas de extensão e chaves MCP</td>
           </tr>
           <tr>
             <td><span class="badge">Supervisor</span></td>
@@ -511,7 +511,7 @@ def build_site_tutorial_html() -> str:
     <div class="two-col">
       <div class="card">
         <h3>Presença aos Sábados (<code>/painel/presenca</code>)</h3>
-        <p>Durante a janela da aula, escaneie o <strong>QR Code rotativo</strong> projetado na sala (validade de 5 minutos, renovação automática a cada 30 segundos) ou informe o código curto já logado no celular. O painel mostra sua frequência contínua, na qual faltas justificadas contam positivamente: <code>(P + J) / total</code>.</p>
+        <p>Cadastre o seu celular uma vez, de preferência antes da primeira aula. Em sala, aponte a câmera para o <strong>QR Code</strong> projetado e confirme com a digital, o rosto ou a senha da tela. Na primeira vez, mostre o celular à equipe, que o confirma. O painel mostra sua frequência contínua, na qual faltas justificadas contam positivamente: <code>(P + J) / total</code>.</p>
       </div>
       <div class="card">
         <h3>Notas e Materiais (<code>/painel/notas</code> e <code>/painel/materiais</code>)</h3>
@@ -521,11 +521,12 @@ def build_site_tutorial_html() -> str:
 
     <div class="page-break"></div>
     <h2>3. Operação Diária da Equipe (<code>MEMBRO</code>)</h2>
-    <h3>3.1 Turmas e Chamada Rápida em 1 Minuto (<code>/painel/turmas</code> e <code>/painel/chamada</code>)</h3>
+    <h3>3.1 Turmas e Chamada (<code>/painel/turmas</code> e <code>/painel/chamada</code>)</h3>
     <ul>
-      <li>Abra um encontro para a data da aula e projete o <strong>QR Code rotativo</strong> na sala (validade de 5 minutos, com renovação automática a cada 30 segundos).</li>
-      <li>Para quem estiver sem celular ou internet, toque em <strong>Presente</strong>, <strong>Falta</strong> ou <strong>Justificada</strong> na lista alfabética da turma (otimizada para celular).</li>
-      <li>Ao clicar em <strong>Encerrar chamada</strong>, alunos sem registro recebem falta automaticamente e a plataforma destaca os <strong>alertas de evasão</strong> (faltas seguidas ou baixa frequência).</li>
+      <li>Crie a aula do dia e clique em <strong>Mostrar o QR Code</strong> no computador ligado ao projetor. O código muda a cada 10 segundos.</li>
+      <li>Na primeira aula, confira cada celular novo em <strong>Celulares para confirmar</strong>, com o aluno na sua frente. A presença dele entra junto.</li>
+      <li>Para quem estiver sem celular ou internet, toque em <strong>Presente</strong>, <strong>Falta</strong> ou <strong>Justificada</strong>. A lista é a mesma das presenças do celular e se atualiza sozinha.</li>
+      <li>Em <strong>Encerrar chamada</strong>, informe quantos alunos estão na sala: se o número não bater, o site pede para conferir. Quem não tem registro fica com falta, e a plataforma destaca os <strong>alertas de evasão</strong>.</li>
       <li><strong>Botão de 1 clique:</strong> direto do cartão de alerta de evasão, crie uma tarefa em <code>/painel/tarefas</code> para acompanhamento do estudante. Em <code>/painel/turmas</code>, o <code>MEMBRO</code> também consulta em modo leitura o vínculo da planilha e do repositório GitHub configurados pelo <code>ADM</code>.</li>
     </ul>
 

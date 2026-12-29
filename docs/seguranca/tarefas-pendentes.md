@@ -127,6 +127,7 @@ Tarefas que só uma pessoa com acesso aos painéis pode fazer estão no fim (H-0
 - **Não toque** em `api/app/schemas/operations.py` (é de T-09): a validação do identificador da planilha de horas fica lá.
 
 ### T-07 · Presença por QR
+- **Situação:** feita com um desenho mais forte que o do escopo abaixo. O código vale segundos, não há mais código digitado e quem marca é o celular cadastrado do aluno. Ver [chamada pelo celular](../chamada-pelo-celular.md).
 - **Achados:** EXM-05, WEB-08.
 - **Depende de:** T-06 (mesmos arquivos da API).
 - **Escopo:** validade máxima do código de cerca de 5 minutos; renovar o código na tela da equipe a cada 30 a 60 segundos; o check-in por QR não sobrescreve registro lançado à mão; limite de tentativas por aluno; token no fragmento da URL (`#token=`) com limpeza por `history.replaceState`.

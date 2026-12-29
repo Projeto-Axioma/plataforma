@@ -20,14 +20,14 @@ Plataforma web do Projeto Axioma: site público e área logada (`/painel`) em `p
 - Tudo local: `docker compose up` (site 5000, API 5001, PostgreSQL 5432)
 
 ## Structure
-- `app/` — Rotas do App Router: páginas públicas (`sobre`, `catalogo`, `equipe`, `selecao`, `contato`, `privacidade`, `cadastro`, `entrar`, `recuperar-senha`), a área logada em `painel/`, `layout.tsx`, `sitemap.ts`, `robots.ts` e os tokens de tema Tailwind v4 (`globals.css`)
-- `components/` — Seções e páginas públicas (`Hero`, `About`, `Historia`, `HowItWorks`, `Eligibility`, `Selection`, `Contact`, `PrivacyNotice`, `Navbar`, `Footer`, `Friso`, `Reveal`), os painéis por módulo (`enrollment/`, `selection/`, `academic/`, `activities/`, `forum/`, `operations/`, `team/`, `analytics/`, `painel/`) e os `*Workspace` de cada rota do painel
+- `app/` — Rotas do App Router: páginas públicas (`sobre`, `catalogo`, `equipe`, `selecao`, `contato`, `privacidade`, `cadastro`, `entrar`, `recuperar-senha`, `presenca`), a área logada em `painel/`, `layout.tsx`, `sitemap.ts`, `robots.ts` e os tokens de tema Tailwind v4 (`globals.css`)
+- `components/` — Seções e páginas públicas (`Hero`, `About`, `Historia`, `HowItWorks`, `Eligibility`, `Selection`, `Contact`, `PrivacyNotice`, `Navbar`, `Footer`, `Friso`, `Reveal`), os painéis por módulo (`enrollment/`, `selection/`, `academic/`, `attendance/`, `activities/`, `forum/`, `operations/`, `team/`, `analytics/`, `painel/`) e os `*Workspace` de cada rota do painel
 - `config/` — Edição, mídia, equipe e navegação por perfil (`navigation.ts`); `data/` — cursos, calendário, história e contornos do mapa; `lib/` — cliente da API (`api.ts`) e utilitários; `types/index.ts` — Interfaces TypeScript compartilhadas
 - `api/` — API FastAPI (`app/api/v1`, `models`, `schemas`, `services`), migrações Alembic e testes (`tests/`)
 - `mcp/` — Servidor `axioma-mcp` (acesso só pela API, chave pessoal revogável); tem README próprio
 - `scripts/` — Sincronização de fotos do Drive, kill switch, varredura de segredos e geradores dos PDFs de tutorial e do mapa dos alunos (`docs/mapa-dos-alunos.md`)
 - `tests/site/` — Testes do site (proxy, CSP, robots e prova on-line)
-- `docs/` — Deploy, integração com o Drive, atividades online e fórum (`docs/atividades-e-forum.md`) e `docs/seguranca/` (auditoria, chaves MCP, resposta a incidente)
+- `docs/` — Deploy, integração com o Drive, atividades online e fórum (`docs/atividades-e-forum.md`), chamada (`docs/chamada-pelo-celular.md`) e `docs/seguranca/` (auditoria, chaves MCP, resposta a incidente)
 - `public/` — Imagens (`brand/`, `images/`) e `llms.txt`
 
 ## Invariants
