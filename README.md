@@ -3,7 +3,7 @@
 Plataforma web do **Projeto Axioma**, projeto de extensão do [IMPA Tech](https://impatech.edu.br) que apresenta conteúdos de matemática de nível universitário a estudantes do Rio de Janeiro. O repositório reúne o site público, a área logada da equipe e dos candidatos, a API e o servidor MCP.
 
 - **Site público:** apresentação do projeto, cursos, equipe, processo seletivo, contato e aviso de privacidade (`/privacidade`).
-- **Área logada (`/painel`):** inscrição e prova on-line, matrícula e envio de documentos, presença por QR Code, notas, turmas, tarefas e horas de extensão, perfis da equipe, dashboard, auditoria e chaves de API.
+- **Área logada (`/painel`):** inscrição e prova on-line, matrícula e envio de documentos, presença por QR Code, notas, listas e provas online, fórum de dúvidas das turmas, tarefas e horas de extensão, perfis da equipe, dashboard, auditoria e chaves de API.
 - **API (`api/`):** FastAPI com PostgreSQL, perfis de acesso (ADM, SUPERVISOR, MEMBRO, ALUNO, PUBLICO) e trilha de auditoria.
 - **Servidor MCP (`mcp/`):** `axioma-mcp`, que dá a agentes de IA acesso somente pela API, com chave pessoal revogável. Tem README próprio.
 
@@ -25,7 +25,7 @@ Plataforma web do **Projeto Axioma**, projeto de extensão do [IMPA Tech](https:
 - `mcp/`: servidor MCP e seus testes.
 - `scripts/`: sincronização de fotos do Drive, kill switch, varredura de segredos e geradores dos PDFs de tutorial e do mapa dos alunos.
 - `tests/site/`: testes do site (proxy, CSP, robots e prova on-line).
-- `docs/`: guias de deploy, integração com o Drive, [mapa dos alunos](docs/mapa-dos-alunos.md) e segurança (`docs/seguranca/`).
+- `docs/`: guias de deploy, integração com o Drive, [mapa dos alunos](docs/mapa-dos-alunos.md), [atividades online e fórum](docs/atividades-e-forum.md) e segurança (`docs/seguranca/`).
 
 ## Como rodar localmente
 

@@ -28,7 +28,7 @@ const DADOS_COLETADOS: Array<{ momento: string; dados: string }> = [
   {
     momento: "Aulas",
     dados:
-      "frequência (presenças e faltas, inclusive o registro por QR Code) e notas dos testes e das provas.",
+      "frequência (presenças e faltas, inclusive o registro por QR Code), notas dos testes e das provas, suas respostas nas atividades feitas pelo site e o que você escreve no fórum de dúvidas da turma.",
   },
 ];
 
@@ -51,7 +51,7 @@ const FINALIDADES = [
   {
     titulo: "Acompanhamento",
     texto:
-      "Registrar frequência e notas para que a equipe acompanhe o seu progresso nas aulas.",
+      "Registrar frequência e notas para que a equipe acompanhe o seu progresso nas aulas, corrigir as atividades e responder às dúvidas da turma.",
   },
   {
     titulo: "Certificado de participação",
@@ -218,7 +218,14 @@ export default function PrivacyNotice() {
                 </li>
                 <li>
                   Os demais integrantes da equipe veem apenas o necessário para as
-                  aulas, como a lista da turma, a frequência e as notas.
+                  aulas, como a lista da turma, a frequência, as notas e as respostas
+                  das atividades.
+                </li>
+                <li>
+                  O que você escreve no fórum de dúvidas aparece, com o seu nome, para
+                  os colegas da sua turma e para a equipe, que pode remover mensagens.
+                  As suas respostas nas atividades e as suas notas não aparecem para os
+                  colegas.
                 </li>
                 <li>
                   Não repassamos os dados a pessoas de fora da equipe do projeto.
