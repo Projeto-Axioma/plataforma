@@ -35,6 +35,11 @@ html {
   font-size: clamp(100%, 25% + 0.8333vw, 150%);
 }
 
+/* A folha de respostas tem outra barra fixa, logo abaixo do cabeçalho. */
+html:has(.folha-de-respostas) {
+  scroll-padding-top: 8.5rem;
+}
+
 :root {
   /* Desaceleração natural: chega rápido e assenta devagar. */
   --ease-assenta: cubic-bezier(0.16, 1, 0.3, 1);
@@ -1050,21 +1055,21 @@ html .katex-display > .katex {
   transform: translate(var(--recuo), 3.6cqw);
 }
 
-/* Lista de regiões: a barra se apoia na linha que separa uma da outra. */
-.mapa-trilho {
+/* Barra de proporção, apoiada na linha que separa um item do outro. */
+.trilho {
   display: block;
   margin-top: 0.5rem;
   border-bottom: 1px solid color-mix(in oklab, var(--color-secondary) 35%, transparent);
 }
 
-.mapa-barra {
+.trilho-barra {
   display: block;
   height: 0.4375rem;
   border-top-right-radius: 0.4375rem;
   background: var(--color-primary);
 }
 
-.mapa-barra[data-aberta] {
+.trilho-barra[data-aberta] {
   background: var(--color-dados);
 }
 

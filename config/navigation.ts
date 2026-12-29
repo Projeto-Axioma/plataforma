@@ -39,6 +39,7 @@ export const ROLE_NAV_LINKS: Record<UserRole, NavItem[]> = {
   ALUNO: [
     { label: "Início", href: "/painel" },
     { label: "Check-in QR", href: "/painel/presenca" },
+    { label: "Atividades", href: "/painel/atividades" },
     { label: "Notas", href: "/painel/notas" },
     { label: "Dúvidas", href: "/painel/duvidas" },
     { label: "Materiais", href: "/painel/materiais" },
@@ -46,6 +47,7 @@ export const ROLE_NAV_LINKS: Record<UserRole, NavItem[]> = {
   MEMBRO: [
     { label: "Turmas", href: "/painel/turmas" },
     { label: "Chamada", href: "/painel/chamada" },
+    { label: "Atividades", href: "/painel/atividades" },
     { label: "Notas", href: "/painel/notas" },
     { label: "Dúvidas", href: "/painel/duvidas" },
     { label: "Tarefas", href: "/painel/tarefas" },

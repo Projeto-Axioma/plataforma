@@ -213,9 +213,9 @@ export default function MapaDosAlunos({ origens, children }: MapaDosAlunosProps)
                       <span className="sr-only"> alunos</span>
                     </span>
                   </span>
-                  <span aria-hidden="true" className="mapa-trilho">
+                  <span aria-hidden="true" className="trilho">
                     <span
-                      className="mapa-barra"
+                      className="trilho-barra"
                       data-aberta={aberta ? "" : undefined}
                       style={{ width: `${((students ?? 1.5) / maior) * 100}%` }}
                     />
