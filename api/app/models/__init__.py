@@ -23,6 +23,7 @@ from app.models.activity import (
 from app.models.api_key import ApiKey, ApiKeyScope, ApiKeyUsage
 from app.models.audit import AuditLog
 from app.models.base import Base
+from app.models.blog import BlogArea, BlogImage, BlogPost, BlogPostStatus
 from app.models.edition import Edition
 from app.models.forum import ForumPost
 from app.models.operations import (
@@ -78,6 +79,10 @@ __all__ = [
     "AttendanceRecord",
     "AttendanceStatus",
     "AuditLog",
+    "BlogArea",
+    "BlogImage",
+    "BlogPost",
+    "BlogPostStatus",
     "AuthProvider",
     "Base",
     "ClassSession",
