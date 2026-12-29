@@ -20,6 +20,7 @@ import {
   type UserRole,
   type WaitingPasswordReset,
 } from "@/lib/api";
+import ClassNotices from "@/components/ClassNotices";
 import Peca from "@/components/Peca";
 import {
   CabecalhoPainel,
@@ -66,6 +67,8 @@ const ROLE_DESCRIPTION: Record<
       { label: "Tarefas e Horas", href: "/painel/tarefas" },
       { label: "Perfis da Equipe", href: "/painel/equipe" },
       { label: "Lançamento de Notas", href: "/painel/notas" },
+      { label: "Atividades Online", href: "/painel/atividades" },
+      { label: "Dúvidas das Turmas", href: "/painel/duvidas" },
     ],
   },
   SUPERVISOR: {
@@ -81,6 +84,7 @@ const ROLE_DESCRIPTION: Record<
       { label: "Chaves de API / MCP", href: "/painel/chaves" },
       { label: "Acompanhar Seleção 2027.1", href: "/painel/selecao" },
       { label: "Consultar Turmas", href: "/painel/turmas" },
+      { label: "Dúvidas das Turmas", href: "/painel/duvidas" },
     ],
   },
   MEMBRO: {
@@ -90,10 +94,13 @@ const ROLE_DESCRIPTION: Record<
     nextModules: [
       "Fase 3 ativa: quadro de tarefas, registro de horas de extensão e emissão de chaves pessoais para o servidor axioma-mcp.",
       "Bloco 2C ativo: chamada 1-toque + QR Code rotativo, notas por questão, sync com Sheets e alerta de 2 faltas.",
+      "Atividades online (opcional) com correção automática ligada à planilha de notas e fórum de dúvidas de cada turma.",
     ],
     actions: [
       { label: "Abrir Chamada", href: "/painel/chamada" },
       { label: "Lançar Notas & Sheets", href: "/painel/notas" },
+      { label: "Atividades Online", href: "/painel/atividades" },
+      { label: "Dúvidas das Turmas", href: "/painel/duvidas" },
       { label: "Tarefas e Horas", href: "/painel/tarefas" },
       { label: "Chaves de API / MCP", href: "/painel/chaves" },
       { label: "Gerir Turmas", href: "/painel/turmas" },
@@ -105,11 +112,14 @@ const ROLE_DESCRIPTION: Record<
       "Acompanhamento individual de frequência, boletim detalhado e materiais da turma.",
     nextModules: [
       "Bloco 2C ativo: check-in por QR aos sábados, notas detalhadas e materiais liberados.",
+      "Atividades online, quando o professor usar, e fórum de dúvidas da turma.",
       "Escolha opcional para exibir ou omitir sua nota média no certificado de participação.",
     ],
     actions: [
       { label: "Check-in QR & Frequência", href: "/painel/presenca" },
+      { label: "Atividades Online", href: "/painel/atividades" },
       { label: "Boletim & Certificado", href: "/painel/notas" },
+      { label: "Dúvidas da Turma", href: "/painel/duvidas" },
       { label: "Materiais da Turma", href: "/painel/materiais" },
       { label: "Ver minha Matrícula", href: "/painel/matricula" },
     ],
@@ -371,6 +381,8 @@ export default function PortalShell() {
           {feedbackMessage}
         </div>
       )}
+
+      {user.role !== "PUBLICO" && <ClassNotices />}
 
       {passwordResets !== null && passwordResets.length > 0 && (
         <p className="aviso aviso-atencao mb-6">
