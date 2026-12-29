@@ -628,6 +628,17 @@ export class ApiError extends Error {
   }
 }
 
+/** O que dizer à pessoa quando uma chamada falha. */
+export function errorText(error: unknown): string {
+  if (error instanceof ApiError && error.status !== 0) return error.message;
+  return "Não foi possível falar com o site. Confira a internet e tente de novo.";
+}
+
+/** Opções de uma chamada que manda dados em JSON. */
+export function jsonBody(method: "POST" | "PUT", body: unknown): RequestInit {
+  return { method, body: JSON.stringify(body) };
+}
+
 export function getApiBaseUrl(): string {
   return "/api/backend";
 }
@@ -685,7 +696,10 @@ export function aguardarRedeAssentar(
   });
 }
 
-async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiRequest<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
   chamadasEmAndamento += 1;
   ultimaAtividade = Date.now();
   try {

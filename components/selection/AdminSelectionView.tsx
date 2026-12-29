@@ -32,6 +32,7 @@ import {
   type SelectionApplicationItem,
   type SelectionCurrentResponse,
 } from "@/lib/api";
+import { fromLocalInputValue, toLocalInputValue } from "@/lib/date-time";
 import {
   registrationPhase,
   type RegistrationPhase,
@@ -55,21 +56,6 @@ const PHASE_LABELS: Record<RegistrationPhase, string> = {
   em_breve: "Ainda não abertas",
   encerrada: "Encerradas",
 };
-
-/** ISO 8601 -> valor de <input type="datetime-local"> no fuso do navegador. */
-function toLocalInputValue(iso: string | null): string {
-  if (!iso) return "";
-  const date = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-/** Valor de <input type="datetime-local"> -> ISO 8601 com fuso (UTC), ou null. */
-function fromLocalInputValue(value: string): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
 
 export default function AdminSelectionView({
   user,

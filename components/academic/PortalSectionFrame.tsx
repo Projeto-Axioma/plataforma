@@ -22,6 +22,8 @@ interface PortalSectionFrameProps {
   friso?: number;
   title: string;
   subtitle: string;
+  /** Página de onde esta saiu, em telas de um item só. */
+  parent?: { href: string; texto: string };
   children: (user: AuthUser) => ReactNode;
 }
 
@@ -30,6 +32,7 @@ export default function PortalSectionFrame({
   friso = 0,
   title,
   subtitle,
+  parent,
   children,
 }: PortalSectionFrameProps) {
   const router = useRouter();
@@ -91,6 +94,7 @@ export default function PortalSectionFrame({
     <PainelPagina>
       <CabecalhoPainel
         papel={user.role}
+        acima={parent}
         titulo={title}
         descricao={subtitle}
         friso={friso}

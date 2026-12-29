@@ -7,11 +7,8 @@ import {
   type PasswordResetLink,
   type WaitingPasswordReset,
 } from "@/lib/api";
-import {
-  dateTimeText,
-  mailtoUrl,
-  passwordResetMessage,
-} from "@/lib/password-reset";
+import { dateTimeText } from "@/lib/date-time";
+import { mailtoUrl, passwordResetMessage } from "@/lib/password-reset";
 
 interface PasswordResetsPanelProps {
   /** Pedidos à espera; `null` se a consulta falhou. */

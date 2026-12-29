@@ -6,7 +6,7 @@ import BaseDoMapa from "@/components/mapa/BaseDoMapa";
 import MapaDosAlunos from "@/components/mapa/MapaDosAlunos";
 import { BAIRROS_DO_RIO, MUNICIPIOS_METROPOLITANOS } from "@/data/localidades";
 import {
-  ApiError,
+  errorText,
   getAdminStudentOrigins,
   revalidatePublicPaths,
   updateAdminApplication,
@@ -259,9 +259,3 @@ export default function ClassesStartPanel() {
 /** O piso fica na API (`MIN_STUDENTS_ON_MAP`). */
 const MIN_STUDENTS_NOTICE =
   "O mapa só aparece com pelo menos 5 alunos nele, para não expor ninguém.";
-
-function errorText(error: unknown): string {
-  return error instanceof ApiError
-    ? error.message
-    : "Não foi possível falar com o site agora. Tente de novo.";
-}

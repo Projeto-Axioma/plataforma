@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { dateTimeText } from "../../lib/date-time.ts";
 import {
   codeFromHash,
-  dateTimeText,
   mailtoUrl,
   newPasswordUrl,
   passwordResetMessage,

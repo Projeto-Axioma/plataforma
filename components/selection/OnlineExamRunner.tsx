@@ -10,6 +10,7 @@ import {
   type ExamAttemptStateResponse,
   type SelectionEditionPublic,
 } from "@/lib/api";
+import { durationText } from "@/lib/date-time";
 import { attemptIsFinished, visibleExamScore } from "@/lib/exam-result";
 import { formatRemainingSeconds } from "@/lib/selection-labels";
 
@@ -38,15 +39,6 @@ function buildTimerBase(data: ExamAttemptStateResponse): TimerBase | null {
     remainingSeconds: data.remaining_seconds,
     receivedAtMs: performance.now(),
   };
-}
-
-function formatDuracaoProva(minutos: number): string {
-  const horas = Math.floor(minutos / 60);
-  const resto = minutos % 60;
-  if (horas === 0) return `${minutos} minutos`;
-  const textoHoras = horas === 1 ? "1 hora" : `${horas} horas`;
-  if (resto === 0) return textoHoras;
-  return `${textoHoras} e ${resto} ${resto === 1 ? "minuto" : "minutos"}`;
 }
 
 export default function OnlineExamRunner({
@@ -251,7 +243,7 @@ export default function OnlineExamRunner({
   );
 
   if (!attempt) {
-    const duracaoProva = formatDuracaoProva(edition.exam_duration_minutes);
+    const duracaoProva = durationText(edition.exam_duration_minutes);
     return (
       <section className="rounded-tr-[2rem] border border-secondary/15 bg-background p-6 sm:p-8">
         <h2 className="font-display text-2xl font-semibold text-text">

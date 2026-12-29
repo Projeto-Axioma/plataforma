@@ -1,17 +1,7 @@
 /** Senha esquecida: o endereço que o ADM manda e a mensagem pronta que vai com ele. */
 
 import type { PasswordResetLink } from "@/lib/api";
-
-const DATE_TIME = new Intl.DateTimeFormat("pt-BR", {
-  dateStyle: "short",
-  timeStyle: "short",
-  timeZone: "America/Sao_Paulo",
-});
-
-/** "28/12/2026 às 19:43", no horário de Brasília. */
-export function dateTimeText(iso: string): string {
-  return DATE_TIME.format(new Date(iso)).replace(", ", " às ");
-}
+import { dateTimeText } from "./date-time.ts";
 
 /**
  * O código vai depois do "#": o navegador não manda essa parte ao servidor, então ela não
