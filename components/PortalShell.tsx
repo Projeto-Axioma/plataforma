@@ -56,7 +56,7 @@ const ROLE_DESCRIPTION: Record<
       "Gerencia perfis RBAC, contas, processo seletivo, turmas, notas, indicadores estatísticos, auditoria e chaves MCP do ecossistema.",
     nextModules: [
       "Fase 3 concluída (Blocos 3A, 3B e 3C ativos): tarefas, horas de extensão, dashboard estatístico, auditoria e servidor axioma-mcp.",
-      "Blocos 2B e 2C ativos: seleção, matrículas, presença QR, notas, Sheets e perfis da equipe.",
+      "Blocos 2B e 2C ativos: seleção, matrículas, presença pelo celular, notas, Sheets e perfis da equipe.",
     ],
     actions: [
       { label: "Dashboard Estatístico", href: "/painel/dashboard" },
@@ -90,10 +90,10 @@ const ROLE_DESCRIPTION: Record<
   MEMBRO: {
     title: "Equipe e Docentes do Axioma",
     summary:
-      "Operação diária das turmas, chamada rápida com QR, notas, tarefas, horas de extensão e chaves MCP.",
+      "Operação diária das turmas, chamada pelo celular e à mão, notas, tarefas, horas de extensão e chaves MCP.",
     nextModules: [
       "Fase 3 ativa: quadro de tarefas, registro de horas de extensão e emissão de chaves pessoais para o servidor axioma-mcp.",
-      "Bloco 2C ativo: chamada 1-toque + QR Code rotativo, notas por questão, sync com Sheets e alerta de 2 faltas.",
+      "Bloco 2C ativo: chamada pelo celular dos alunos e à mão na mesma lista, notas por questão, sync com Sheets e alerta de 2 faltas.",
       "Atividades online (opcional) com correção automática ligada à planilha de notas e fórum de dúvidas de cada turma.",
     ],
     actions: [
@@ -111,12 +111,12 @@ const ROLE_DESCRIPTION: Record<
     summary:
       "Acompanhamento individual de frequência, boletim detalhado e materiais da turma.",
     nextModules: [
-      "Bloco 2C ativo: check-in por QR aos sábados, notas detalhadas e materiais liberados.",
+      "Bloco 2C ativo: presença pelo celular aos sábados, notas detalhadas e materiais liberados.",
       "Atividades online, quando o professor usar, e fórum de dúvidas da turma.",
       "Escolha opcional para exibir ou omitir sua nota média no certificado de participação.",
     ],
     actions: [
-      { label: "Check-in QR & Frequência", href: "/painel/presenca" },
+      { label: "Presença e Frequência", href: "/painel/presenca" },
       { label: "Atividades Online", href: "/painel/atividades" },
       { label: "Boletim & Certificado", href: "/painel/notas" },
       { label: "Dúvidas da Turma", href: "/painel/duvidas" },

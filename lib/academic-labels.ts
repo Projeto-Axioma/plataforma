@@ -10,7 +10,7 @@ export const ATTENDANCE_STATUS_META: Record<
 > = {
   presente: {
     label: "Presente",
-    badgeClass: "border-computacao bg-computacao text-white",
+    badgeClass: "border-computacao bg-computacao text-text",
   },
   justificada: {
     label: "Justificada",

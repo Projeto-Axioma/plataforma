@@ -1,29 +1,17 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
-import Footer from "@/components/Footer";
 import StudentAttendanceWorkspace from "@/components/academic/StudentAttendanceWorkspace";
+import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "Check-in QR e Frequência — Projeto Axioma",
-  description:
-    "Registro de presença por QR Code rotativo e acompanhamento da frequência.",
+  title: "Presença — Projeto Axioma",
+  description: "Cadastro do celular que marca a presença e frequência do aluno.",
 };
 
 export default function PainelPresencaPage() {
   return (
     <>
       <main id="conteudo-principal" className="flex-1 bg-surface text-text">
-        <Suspense
-          fallback={
-            <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-              <p className="font-mono text-sm text-secondary/80">
-                Carregando check-in de presença...
-              </p>
-            </div>
-          }
-        >
-          <StudentAttendanceWorkspace />
-        </Suspense>
+        <StudentAttendanceWorkspace />
       </main>
       <Footer />
     </>

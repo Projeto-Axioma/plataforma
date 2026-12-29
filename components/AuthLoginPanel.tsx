@@ -59,6 +59,9 @@ export default function AuthLoginPanel() {
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Quem veio cadastrar o celular volta para a página da presença.
+  const afterLogin =
+    searchParams.get("para") === "presenca" ? "/presenca" : "/painel";
   const oauthErrorCode = searchParams.get("erro");
   const oauthErrorMessage = oauthErrorCode
     ? (Object.hasOwn(OAUTH_ERROR_MESSAGES, oauthErrorCode)
@@ -108,7 +111,7 @@ export default function AuthLoginPanel() {
 
     try {
       await loginWithPassword({ email, password });
-      router.push("/painel");
+      router.push(afterLogin);
       router.refresh();
     } catch (error) {
       if (error instanceof ApiError) {
@@ -126,7 +129,7 @@ export default function AuthLoginPanel() {
     setDevSubmittingRole(role);
     try {
       await devLoginAsRole(role);
-      router.push("/painel");
+      router.push(afterLogin);
       router.refresh();
     } catch (error) {
       if (error instanceof ApiError) {

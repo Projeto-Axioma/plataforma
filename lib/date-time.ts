@@ -9,6 +9,11 @@ export function dateTimeText(iso: string): string {
   return DATE_TIME.format(new Date(iso)).replace(", ", " às ");
 }
 
+/** Data sem hora, como a de uma aula: "2027-03-13" -> "13/03/2027". */
+export function dateText(isoDate: string): string {
+  return isoDate.split("-").reverse().join("/");
+}
+
 /** 90 -> "1 hora e 30 minutos". */
 export function durationText(totalMinutes: number): string {
   const hours = Math.floor(totalMinutes / 60);

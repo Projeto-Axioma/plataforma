@@ -439,20 +439,28 @@ export interface ClassSessionPublic {
   session_date: string;
   topic: string;
   status: SessionStatus;
-  qr_short_code: string | null;
   qr_expires_at: string | null;
+  /** Alunos contados na sala por quem encerrou a chamada. */
+  head_count: number | null;
   created_at: string;
 }
 
-export interface QRSessionResponse {
-  session_id: string;
-  short_code: string;
-  expires_at: string;
-  // Segundos até expires_at pelo relógio do servidor: a tela da equipe conta o
-  // vencimento a partir daqui, sem depender do relógio do computador.
-  remaining_seconds: number;
-  checkin_url: string;
-  qr_svg_data_uri: string;
+/** Um código do QR da sala e quanto tempo ele fica na tela. */
+export interface QRFrame {
+  svg_data_uri: string;
+  seconds: number;
+}
+
+/** Celular com que o aluno marca a própria presença. */
+export interface RosterPhone {
+  id: string;
+  label: string;
+  registered_at: string;
+}
+
+export interface WaitingPhone extends RosterPhone {
+  /** O aluno leu o QR desta aula com ele. */
+  scanned_here: boolean;
 }
 
 export interface AttendanceRowItem {
@@ -461,6 +469,11 @@ export interface AttendanceRowItem {
   email: string;
   status: AttendanceStatus | null;
   method: AttendanceMethod | null;
+  marked_at: string | null;
+  /** Quando o aluno leu o QR depois de a equipe já ter lançado outra coisa. */
+  refused_checkin_at: string | null;
+  phone: RosterPhone | null;
+  waiting_phone: WaitingPhone | null;
   note: string | null;
   frequency_pct: number;
   eligible_certificate: boolean;
@@ -1369,24 +1382,17 @@ export function updateSessionAttendance(
 }
 
 /**
- * Abre o QR da aula. Com `renew`, só prorroga um QR que a equipe já abriu: se ele
- * foi desativado, a API responde 409 em vez de reabri-lo (renovação automática).
+ * Abre o QR da aula e devolve os próximos códigos, na ordem.
+ *
+ * Com `renew`, só continua um QR já aberto: se alguém o fechou, a API responde 409.
  */
 export function openSessionQr(
   sessionId: string,
-  ttlMinutes = 20,
-  renew = false,
-): Promise<QRSessionResponse> {
-  return apiRequest<QRSessionResponse>(
+  renew: boolean,
+): Promise<{ frames: QRFrame[] }> {
+  return apiRequest(
     `/api/v1/academic/sessions/${sessionId}/qr/open`,
-    {
-      method: "POST",
-      body: JSON.stringify(
-        renew
-          ? { ttl_minutes: ttlMinutes, renew: true }
-          : { ttl_minutes: ttlMinutes },
-      ),
-    },
+    jsonBody("POST", { renew }),
   );
 }
 
@@ -1399,12 +1405,35 @@ export function closeSessionQr(
   );
 }
 
+/** Confirma que o celular é do aluno. Se ele já leu o QR da aula, a presença entra junto. */
+export function confirmPhone(phoneId: string): Promise<void> {
+  return apiRequest(`/api/v1/academic/phones/${phoneId}/confirm`, {
+    method: "POST",
+  });
+}
+
+/** Recusa um celular à espera ou descadastra um já confirmado. */
+export function removePhone(phoneId: string): Promise<void> {
+  return apiRequest(`/api/v1/academic/phones/${phoneId}`, {
+    method: "DELETE",
+  });
+}
+
+/**
+ * Encerra a chamada. Se a contagem da sala não bate com as presenças, a API responde 409, a
+ * menos que `despiteDifference` diga para encerrar assim mesmo.
+ */
 export function closeClassSession(
   sessionId: string,
+  headCount: number | null,
+  despiteDifference: boolean,
 ): Promise<SessionCloseResponse> {
   return apiRequest<SessionCloseResponse>(
     `/api/v1/academic/sessions/${sessionId}/close`,
-    { method: "POST" },
+    jsonBody("POST", {
+      head_count: headCount,
+      despite_difference: despiteDifference,
+    }),
   );
 }
 
@@ -1412,19 +1441,6 @@ export function getMyAttendance(): Promise<StudentAttendanceMeResponse> {
   return apiRequest<StudentAttendanceMeResponse>(
     "/api/v1/academic/attendance/me",
     { cache: "no-store" },
-  );
-}
-
-export function qrCheckin(input: {
-  token?: string;
-  short_code?: string;
-}): Promise<StudentAttendanceMeResponse> {
-  return apiRequest<StudentAttendanceMeResponse>(
-    "/api/v1/academic/attendance/qr-checkin",
-    {
-      method: "POST",
-      body: JSON.stringify(input),
-    },
   );
 }
 

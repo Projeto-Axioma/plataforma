@@ -200,10 +200,10 @@ function CoursesContent({ user }: { user: AuthUser }) {
               {!isSupervisor && (
                 <div className="flex flex-wrap gap-2">
                   <Link
-                    href="/painel/chamada"
+                    href={`/painel/chamada?turma=${roster.course.id}`}
                     className="font-display rounded-tl-[0.95rem] bg-secondary px-3.5 py-2 text-sm font-medium text-white hover:bg-text transition-colors"
                   >
-                    Fazer chamada & QR
+                    Fazer chamada
                   </Link>
                   <Link
                     href="/painel/notas"

@@ -38,7 +38,7 @@ export const ROLE_NAV_LINKS: Record<UserRole, NavItem[]> = {
   ],
   ALUNO: [
     { label: "Início", href: "/painel" },
-    { label: "Check-in QR", href: "/painel/presenca" },
+    { label: "Presença", href: "/painel/presenca" },
     { label: "Atividades", href: "/painel/atividades" },
     { label: "Notas", href: "/painel/notas" },
     { label: "Dúvidas", href: "/painel/duvidas" },
@@ -111,13 +111,13 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
   },
   presenca: {
     slug: "presenca",
-    title: "Check-in por QR Code e Frequência",
+    title: "Presença",
     phaseLabel: "Bloco 2C · Ativo",
     allowedRoles: ["ALUNO", "ADM"],
     summary:
-      "Registro rápido de presença aos sábados por QR Code rotativo e acompanhamento da frequência.",
+      "Presença aos sábados pelo celular cadastrado do aluno, com o QR Code da sala, e acompanhamento da frequência.",
     plannedFeatures: [
-      "Leitura de QR Code temporário projetado em sala durante a janela da aula.",
+      "Cadastro do celular uma vez, confirmado pela equipe na primeira aula.",
       "Histórico individual de encontros presentes, faltas e justificativas.",
     ],
   },
@@ -160,14 +160,14 @@ export const PORTAL_MODULES: Record<string, PortalModuleSpec> = {
   },
   chamada: {
     slug: "chamada",
-    title: "Chamada Rápida e QR Rotativo",
+    title: "Chamada",
     phaseLabel: "Bloco 2C · Ativo",
     allowedRoles: ["MEMBRO", "ADM"],
     summary:
-      "Chamada presencial de sábado pensada para durar menos de 1 minuto, combinando marcação 1-toque no celular e QR Code projetado.",
+      "Chamada de sábado em uma lista só: os alunos marcam pelo celular, com o QR Code da sala, e a equipe lança à mão quem precisar.",
     plannedFeatures: [
-      "Alternância instantânea (Presente / Falta / Justificada) mesmo sem internet do aluno.",
-      "Ativação de QR Code rotativo em sala com conferência em tempo real.",
+      "Lançamento à mão (Presente, Justificada ou Falta) para quem está sem celular ou sem internet.",
+      "Celulares dos alunos confirmados pela equipe e contagem da sala ao encerrar.",
       "Alerta automático de evasão ao detectar 2 sábados seguidos de ausência.",
     ],
   },
