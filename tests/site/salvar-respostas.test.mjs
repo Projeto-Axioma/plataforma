@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
-import { createAnswerSaver } from "../../lib/answer-saver.ts";
+import { createAnswerSaver, saveStatusText } from "../../lib/answer-saver.ts";
 
 /** Deixa rodar o que já está pronto para rodar. */
 const respira = () => new Promise((resolve) => setImmediate(resolve));
@@ -10,7 +10,7 @@ function erro(status, message = "erro") {
 }
 
 /** Site de mentira: guarda o que chega e falha quando `falha` devolve um erro. */
-function abrir({ falha = () => null } = {}) {
+function abrir({ falha = () => null, ...opcoes } = {}) {
   const site = {
     salvas: {},
     envios: [],
@@ -28,6 +28,7 @@ function abrir({ falha = () => null } = {}) {
     },
     onChange: (pendentes) => (site.pendentes = pendentes),
     onClosed: (mensagem) => (site.encerrada = mensagem),
+    ...opcoes,
   });
   return site;
 }
@@ -110,6 +111,37 @@ test("resposta recusada não trava as outras nem é enviada de novo", async () =
   site.saver.set("q1", "3");
   assert.equal(await site.saver.flush(), true);
   assert.deepEqual(site.salvas, { q1: "3", q2: "B" });
+});
+
+test("na prova, a recusa sai da fila e não impede a entrega", async () => {
+  const recusas = [];
+  const site = abrir({
+    falha: (questao) => (questao === "q1" ? erro(404, "Saiu da prova.") : null),
+    onRefused: (mensagem) => recusas.push(mensagem),
+  });
+  site.saver.set("q1", "A");
+  site.saver.set("q2", "B");
+  assert.equal(await site.saver.flush(), true);
+  assert.deepEqual(recusas, ["Saiu da prova."]);
+  assert.deepEqual(site.salvas, { q2: "B" });
+  assert.equal(site.pendentes.size, 0);
+});
+
+test("o texto da tela diz se está tudo salvo, salvando ou parado", async () => {
+  const site = abrir({ falha: () => erro(0) });
+  assert.equal(saveStatusText(site.pendentes), "Tudo salvo");
+  site.saver.set("q1", "A");
+  assert.equal(saveStatusText(site.pendentes), "Salvando...");
+  await passar(0);
+  assert.equal(saveStatusText(site.pendentes), "Há resposta sem salvar");
+  site.falha = () => null;
+  await passar(5000);
+  assert.equal(saveStatusText(site.pendentes), "Tudo salvo");
+
+  site.falha = () => erro(400, "Escreva só o número.");
+  site.saver.set("q1", "3x");
+  await passar(0);
+  assert.equal(saveStatusText(site.pendentes), "Há resposta sem salvar");
 });
 
 test("o que mudou durante um envio vale mais do que a versão antiga", async () => {

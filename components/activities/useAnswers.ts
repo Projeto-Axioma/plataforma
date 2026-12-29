@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { saveActivityAnswer, type StudentQuestion } from "@/lib/activities";
 import { isNumberText } from "@/lib/activity-text";
-import { createAnswerSaver, type PendingAnswers } from "@/lib/answer-saver";
+import { useAnswerSaver } from "@/lib/use-answer-saver";
 
 /** Enquanto a pessoa escreve, salva no máximo a cada três segundos. */
 const TYPING_DELAY_MS = 3000;
@@ -17,39 +17,11 @@ export function useAnswers(
   const [values, setValues] = useState<ReadonlyMap<string, string>>(
     () => new Map(questions.map(({ id, value }) => [id, value ?? ""])),
   );
-  const [pending, setPending] = useState<PendingAnswers>(new Map());
-  const [saver] = useState(() =>
-    createAnswerSaver({
-      send: (questionId, value) =>
-        saveActivityAnswer(activityId, questionId, value),
-      onChange: setPending,
-      onClosed,
-    }),
-  );
-
-  // Ao trocar de aba ou de aplicativo, ou quando a conexão volta, salva logo o que falta.
-  useEffect(() => {
-    function saveNow() {
-      saver.flush();
-    }
-    document.addEventListener("visibilitychange", saveNow);
-    window.addEventListener("online", saveNow);
-    return () => {
-      document.removeEventListener("visibilitychange", saveNow);
-      window.removeEventListener("online", saveNow);
-      saver.flush();
-    };
-  }, [saver]);
-
-  const isSaved = pending.size === 0;
-  useEffect(() => {
-    if (isSaved) return;
-    // O navegador pergunta antes de fechar a página com resposta por salvar.
-    const askBeforeLeaving = (event: BeforeUnloadEvent) =>
-      event.preventDefault();
-    window.addEventListener("beforeunload", askBeforeLeaving);
-    return () => window.removeEventListener("beforeunload", askBeforeLeaving);
-  }, [isSaved]);
+  const { pending, saver } = useAnswerSaver({
+    send: (questionId, value) =>
+      saveActivityAnswer(activityId, questionId, value),
+    onClosed,
+  });
 
   function change({ id, kind }: StudentQuestion, value: string) {
     setValues((current) => new Map(current).set(id, value));

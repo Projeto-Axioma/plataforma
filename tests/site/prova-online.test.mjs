@@ -56,6 +56,11 @@ test("a tela da prova usa a nota visível e reabre a atualização que falhou", 
   assert.match(runner, /Nota divulgada com o resultado/);
   // Falha na atualização do fim do tempo: a trava é liberada para tentar de novo.
   assert.match(runner, /\.catch\(\(\) => \{[\s\S]*?expiredRefreshSentRef\.current = false/);
+  // Entregar com resposta por salvar a deixaria de fora.
+  assert.match(
+    runner,
+    /if \(!\(await saver\.flush\(\)\)\) \{[\s\S]*?return;\s*\}\s*showState\(await submitExamAttempt\(\)\)/,
+  );
   // O aviso de prova enviada depende do status, não só de a atualização ter respondido.
   assert.match(runner, /if \(attemptIsFinished\(updated\)\) \{\s*onAttemptSubmitted\?\.\(\);/);
 });

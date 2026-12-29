@@ -27,7 +27,7 @@ O título, o peso, a nota máxima e o prazo dessa coluna só mudam pela atividad
 
 ### Entrega
 
-As respostas são salvas enquanto o aluno escreve. Sem conexão, a página avisa e tenta de novo até conseguir. Quando o tempo de prova ou o prazo acaba, o site entrega o que estiver salvo, mesmo com a página fechada: a entrega é registrada quando alguém abre a atividade, as notas ou o painel. Cada resposta salva renova o login, que dura 60 minutos e acabaria no meio de uma prova longa.
+As respostas são salvas enquanto o aluno escreve. Sem conexão, a página avisa e tenta de novo até conseguir. Quando o tempo de prova ou o prazo acaba, o site entrega o que estiver salvo, mesmo com a página fechada: a entrega é registrada quando alguém abre a atividade, as notas ou o painel. O login de quem está em uma prova com tempo marcado vale até o fim dela; na atividade sem tempo, os 60 minutos recomeçam a cada resposta salva. A prova do processo seletivo segue as mesmas regras: usa a mesma fila de respostas e o mesmo login.
 
 As respostas certas e a resolução só aparecem quando o aluno não tem mais tentativa. A nota ainda não liberada fica fora do boletim e da média que ele vê.
 

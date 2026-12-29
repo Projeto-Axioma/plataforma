@@ -15,17 +15,30 @@ export interface PendingAnswer {
 
 export type PendingAnswers = ReadonlyMap<string, PendingAnswer>;
 
-interface AnswerSaverOptions {
+/** Quanto do que a pessoa respondeu já está guardado no site. */
+export function saveStatusText(pending: PendingAnswers): string {
+  if (pending.size === 0) return "Tudo salvo";
+  return [...pending.values()].some(({ problem }) => problem !== null)
+    ? "Há resposta sem salvar"
+    : "Salvando...";
+}
+
+export interface AnswerSaverOptions {
   send: (questionId: string, value: string) => Promise<void>;
   /** O que falta salvar mudou. */
   onChange: (pending: PendingAnswers) => void;
   /** A tentativa acabou no servidor e não aceita mais respostas. */
   onClosed: (message: string) => void;
+  /**
+   * O site não aceita esta resposta. Sem esta função, ela continua na fila, marcada, até a
+   * pessoa a corrigir; com ela, sai da fila.
+   */
+  onRefused?: (message: string) => void;
   retryMs?: number;
 }
 
 /**
- * Guarda as respostas de uma atividade conforme o aluno escreve.
+ * Guarda as respostas de uma prova ou atividade conforme a pessoa responde.
  *
  * Envia uma por vez, sempre a versão mais recente de cada questão. Sem conexão, ou com o
  * login vencido, a resposta continua na fila e é enviada de novo até chegar.
@@ -34,6 +47,7 @@ export function createAnswerSaver({
   send,
   onChange,
   onClosed,
+  onRefused,
   retryMs = 5000,
 }: AnswerSaverOptions) {
   const pending = new Map<string, PendingAnswer>();
@@ -97,7 +111,11 @@ export function createAnswerSaver({
       schedule(retryMs);
       return true;
     }
-    if (pending.get(questionId) === answer) {
+    if (pending.get(questionId) !== answer) return false;
+    if (onRefused) {
+      pending.delete(questionId);
+      onRefused(message);
+    } else {
       pending.set(questionId, { ...answer, problem: message, refused: true });
     }
     return false;

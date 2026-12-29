@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import UnsavedAnswersAlert from "@/components/UnsavedAnswersAlert";
+import { saveStatusText } from "@/lib/answer-saver";
 import {
-  ApiError,
+  errorText,
   getMyExamAttempt,
   saveExamAnswer,
   startOrResumeExam,
@@ -13,6 +15,7 @@ import {
 import { durationText } from "@/lib/date-time";
 import { attemptIsFinished, visibleExamScore } from "@/lib/exam-result";
 import { formatRemainingSeconds } from "@/lib/selection-labels";
+import { useAnswerSaver } from "@/lib/use-answer-saver";
 
 interface OnlineExamRunnerProps {
   edition: SelectionEditionPublic;
@@ -22,6 +25,7 @@ interface OnlineExamRunnerProps {
 }
 
 const OPTION_KEYS = ["A", "B", "C", "D", "E"] as const;
+type OptionKey = (typeof OPTION_KEYS)[number];
 
 // Se a atualização no fim do tempo falhar (rede instável), tenta de novo depois disto.
 const EXPIRED_REFRESH_RETRY_MS = 5000;
@@ -61,11 +65,43 @@ export default function OnlineExamRunner({
   const [submitting, setSubmitting] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [timerBase, setTimerBase] = useState<TimerBase | null>(null);
   const [clockMs, setClockMs] = useState(0);
   const expiredRefreshSentRef = useRef(false);
+
+  const showState = useCallback((data: ExamAttemptStateResponse) => {
+    setState(data);
+    setTimerBase(buildTimerBase(data));
+  }, []);
+
+  const { pending, saver } = useAnswerSaver({
+    send: async (questionId, option) => {
+      const saved = await saveExamAnswer(questionId, option as OptionKey);
+      setState(
+        (prev) =>
+          prev && {
+            ...prev,
+            answers: [
+              ...prev.answers.filter((a) => a.question_id !== questionId),
+              saved,
+            ],
+          },
+      );
+    },
+    onClosed: (message) => {
+      // A prova acabou no servidor: com o relógio em zero, a tela se atualiza sozinha.
+      setErrorMessage(message);
+      setTimerBase({ remainingSeconds: 0, receivedAtMs: performance.now() });
+    },
+    onRefused: (message) => {
+      // A questão saiu da prova, por exemplo: mostra o motivo e o que vale agora.
+      setErrorMessage(message);
+      getMyExamAttempt()
+        .then(showState)
+        .catch(() => undefined);
+    },
+  });
 
   useEffect(() => {
     let active = true;
@@ -73,24 +109,19 @@ export default function OnlineExamRunner({
     getMyExamAttempt()
       .then((data) => {
         if (!active) return;
-        setState(data);
-        setTimerBase(buildTimerBase(data));
+        showState(data);
         setLoading(false);
       })
       .catch((error) => {
         if (!active) return;
-        setErrorMessage(
-          error instanceof ApiError
-            ? error.message
-            : "Não foi possível carregar os dados da prova online.",
-        );
+        setErrorMessage(errorText(error));
         setLoading(false);
       });
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [showState]);
 
   useEffect(() => {
     if (!timerBase) return;
@@ -99,15 +130,16 @@ export default function OnlineExamRunner({
       const now = performance.now();
       setClockMs(now);
       const elapsedSeconds = Math.max(0, now - timerBase.receivedAtMs) / 1000;
-      if (
-        timerBase.remainingSeconds - elapsedSeconds <= 0 &&
-        !expiredRefreshSentRef.current
-      ) {
+      const secondsLeft = timerBase.remainingSeconds - elapsedSeconds;
+      // O servidor não aceita nada depois do fim: antes dele, tenta salvar a cada segundo.
+      if (secondsLeft > 0 && secondsLeft <= 3) saver.flush();
+      if (secondsLeft <= 0 && !expiredRefreshSentRef.current) {
         expiredRefreshSentRef.current = true;
-        getMyExamAttempt()
+        saver
+          .flush()
+          .then(getMyExamAttempt)
           .then((updated) => {
-            setState(updated);
-            setTimerBase(buildTimerBase(updated));
+            showState(updated);
             if (attemptIsFinished(updated)) {
               onAttemptSubmitted?.();
             } else {
@@ -127,101 +159,41 @@ export default function OnlineExamRunner({
     return () => {
       window.clearInterval(interval);
     };
-  }, [timerBase, onAttemptSubmitted]);
+  }, [timerBase, onAttemptSubmitted, saver, showState]);
 
   async function handleStartOrResume() {
     setErrorMessage(null);
     setStarting(true);
     try {
-      const data = await startOrResumeExam();
-      setState(data);
-      setTimerBase(buildTimerBase(data));
+      showState(await startOrResumeExam());
       expiredRefreshSentRef.current = false;
     } catch (error) {
-      setErrorMessage(
-        error instanceof ApiError
-          ? error.message
-          : "Não foi possível iniciar a prova online.",
-      );
+      setErrorMessage(errorText(error));
     } finally {
       setStarting(false);
     }
   }
 
-  async function handleSelectOption(
-    questionId: string,
-    selectedOption: (typeof OPTION_KEYS)[number],
-  ) {
-    if (!state || state.attempt?.status !== "em_andamento") return;
+  function handleSelectOption(questionId: string, option: OptionKey) {
     setErrorMessage(null);
-    setSaveFeedback("Salvando resposta...");
-
-    setState((prev) => {
-      if (!prev) return prev;
-      const existing = prev.answers.some((a) => a.question_id === questionId);
-      const nextAnswers = existing
-        ? prev.answers.map((a) =>
-            a.question_id === questionId
-              ? { ...a, selected_option: selectedOption }
-              : a,
-          )
-        : [
-            ...prev.answers,
-            {
-              question_id: questionId,
-              selected_option: selectedOption,
-              updated_at: new Date().toISOString(),
-            },
-          ];
-      return { ...prev, answers: nextAnswers };
-    });
-
-    try {
-      const saved = await saveExamAnswer(questionId, selectedOption);
-      setState((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          answers: prev.answers.map((a) =>
-            a.question_id === questionId ? saved : a,
-          ),
-        };
-      });
-      setSaveFeedback("Salvo automaticamente");
-    } catch (error) {
-      setSaveFeedback(null);
-      setErrorMessage(
-        error instanceof ApiError
-          ? error.message
-          : "Erro ao salvar sua resposta.",
-      );
-      getMyExamAttempt()
-        .then((refreshed) => {
-          setState(refreshed);
-          setTimerBase(buildTimerBase(refreshed));
-          if (refreshed.attempt?.status !== "em_andamento") {
-            onAttemptSubmitted?.();
-          }
-        })
-        .catch(() => undefined);
-    }
+    saver.set(questionId, option);
   }
 
   async function handleSubmitExam() {
     setErrorMessage(null);
     setSubmitting(true);
     try {
-      const finished = await submitExamAttempt();
-      setState(finished);
-      setTimerBase(buildTimerBase(finished));
+      if (!(await saver.flush())) {
+        setErrorMessage(
+          "A prova não foi entregue porque há resposta sem salvar. Tente de novo em alguns segundos.",
+        );
+        return;
+      }
+      showState(await submitExamAttempt());
       setConfirmSubmit(false);
       onAttemptSubmitted?.();
     } catch (error) {
-      setErrorMessage(
-        error instanceof ApiError
-          ? error.message
-          : "Não foi possível finalizar a prova.",
-      );
+      setErrorMessage(errorText(error));
     } finally {
       setSubmitting(false);
     }
@@ -238,9 +210,6 @@ export default function OnlineExamRunner({
   }
 
   const attempt = state?.attempt ?? null;
-  const answersMap = new Map(
-    (state?.answers ?? []).map((ans) => [ans.question_id, ans.selected_option]),
-  );
 
   if (!attempt) {
     const duracaoProva = durationText(edition.exam_duration_minutes);
@@ -389,7 +358,7 @@ export default function OnlineExamRunner({
               Questões respondidas
             </p>
             <p className="mt-1 font-display text-2xl font-semibold text-text">
-              {answersMap.size} de {state?.questions.length ?? 0}
+              {state?.answers.length ?? 0} de {state?.questions.length ?? 0}
             </p>
           </div>
           <div className="rounded-tr-[1.25rem] border border-secondary/15 bg-surface p-4">
@@ -424,7 +393,13 @@ export default function OnlineExamRunner({
         ),
       )
     : 0;
-  const answeredCount = answersMap.size;
+  // Na tela vale o que a pessoa marcou por último, mesmo que ainda falte salvar.
+  const answersMap = new Map<string, string>(
+    (state?.answers ?? []).map((ans) => [ans.question_id, ans.selected_option]),
+  );
+  for (const [questionId, { value }] of pending) {
+    answersMap.set(questionId, value);
+  }
 
   return (
     <section
@@ -437,16 +412,14 @@ export default function OnlineExamRunner({
             Caderno de Questões Objetivas
           </h2>
           <p className="mt-1 text-sm font-medium text-secondary">
-            Prova em andamento, {answeredCount}/{questions.length} respondidas
+            Prova em andamento, {answersMap.size}/{questions.length} respondidas
           </p>
         </div>
 
         <div className="flex items-center gap-3">
-          {saveFeedback && (
-            <span className="text-sm text-computacao">
-              {saveFeedback}
-            </span>
-          )}
+          <span className="text-sm text-secondary">
+            {saveStatusText(pending)}
+          </span>
           <div className="rounded-tl-[1.25rem] bg-secondary px-4 py-2 text-white">
             <span className="block text-sm text-alternative">
               Tempo restante
@@ -460,15 +433,6 @@ export default function OnlineExamRunner({
           </div>
         </div>
       </div>
-
-      {errorMessage && (
-        <div
-          role="alert"
-          className="mt-4 rounded-tr-[1.25rem] border border-fisica/35 bg-fisica/10 px-4 py-3 text-sm font-medium text-fisica"
-        >
-          {errorMessage}
-        </div>
-      )}
 
       {/* Navegador de questões */}
       <div
@@ -548,6 +512,14 @@ export default function OnlineExamRunner({
             })}
           </div>
         </div>
+      )}
+
+      {/* Perto dos botões, para serem vistos também na tela do celular. */}
+      <UnsavedAnswersAlert pending={pending} className="mt-4" />
+      {errorMessage && (
+        <p role="alert" className="aviso aviso-erro mt-4">
+          {errorMessage}
+        </p>
       )}
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-secondary/15 pt-5">

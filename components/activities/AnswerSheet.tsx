@@ -5,12 +5,13 @@ import QuestionAnswer from "@/components/activities/QuestionAnswer";
 import { useAnswers } from "@/components/activities/useAnswers";
 import { useCountdown } from "@/components/activities/useCountdown";
 import MathText from "@/components/MathText";
+import UnsavedAnswersAlert from "@/components/UnsavedAnswersAlert";
 import {
   submitActivity,
   type StudentActivityState,
   type StudentAttempt,
 } from "@/lib/activities";
-import { LOGIN_EXPIRED } from "@/lib/answer-saver";
+import { saveStatusText } from "@/lib/answer-saver";
 import { errorText } from "@/lib/api";
 import { dateTimeText } from "@/lib/date-time";
 import { formatRemainingSeconds } from "@/lib/selection-labels";
@@ -60,9 +61,6 @@ export default function AnswerSheet({
   const blanks = questions.flatMap(({ id }, index) =>
     values.get(id)?.trim() ? [] : [String(index + 1)],
   );
-  const waiting = [...pending.values()];
-  // Falta de conexão ou de login vale para todas: aparece uma vez só, no topo.
-  const blocked = waiting.find(({ problem, refused }) => problem && !refused);
 
   /** Entregar com resposta por salvar a deixaria de fora: salva tudo, ou para e avisa. */
   async function saveAndThen(action: () => void | Promise<void>) {
@@ -96,13 +94,7 @@ export default function AnswerSheet({
             Respondidas: {questions.length - blanks.length} de{" "}
             {questions.length}
           </p>
-          <p className="text-secondary">
-            {waiting.some(({ refused }) => refused) || blocked
-              ? "Há resposta sem salvar"
-              : waiting.length > 0
-                ? "Salvando..."
-                : "Tudo salvo"}
-          </p>
+          <p className="text-secondary">{saveStatusText(pending)}</p>
           {secondsLeft !== null && (
             <p className="font-medium text-text">
               Faltam{" "}
@@ -115,16 +107,7 @@ export default function AnswerSheet({
             </p>
           )}
         </div>
-        {blocked && (
-          <p role="alert" className="aviso aviso-erro mt-2">
-            {blocked.problem}{" "}
-            {blocked.problem === LOGIN_EXPIRED && (
-              <a href="/entrar" target="_blank" className="link-texto">
-                Abrir o login em outra aba
-              </a>
-            )}
-          </p>
-        )}
+        <UnsavedAnswersAlert pending={pending} className="mt-2" />
         <p role="status" className="sr-only">
           {secondsLeft !== null &&
             secondsLeft <= 300 &&
