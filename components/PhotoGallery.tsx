@@ -13,7 +13,7 @@ export default function PhotoGallery() {
 
   return (
     <section id="galeria" className="px-4 pb-12 sm:px-6 lg:px-12 lg:pb-20">
-      <div className="mx-auto max-w-pagina border-t border-secondary/30 pt-10 lg:pt-12">
+      <div className="mx-auto max-w-pagina pt-10 lg:pt-12">
         <h2 className="font-display text-4xl font-semibold tracking-tight sm:text-5xl">
           O Axioma em sala de aula
         </h2>
