@@ -2,6 +2,7 @@ import DeOndeVem from "@/components/DeOndeVem";
 import Eligibility from "@/components/Eligibility";
 import FeaturedCarousel from "@/components/FeaturedCarousel";
 import Footer from "@/components/Footer";
+import Frase from "@/components/Frase";
 import Hero from "@/components/Hero";
 import HowItWorks from "@/components/HowItWorks";
 import PhotoGallery from "@/components/PhotoGallery";
@@ -21,6 +22,7 @@ export default async function Home() {
         <FeaturedCarousel />
         <Eligibility edition={edition} />
         <DeOndeVem />
+        <Frase />
         <PhotoGallery />
       </main>
       <Footer />

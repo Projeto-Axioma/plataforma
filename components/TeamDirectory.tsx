@@ -489,6 +489,11 @@ export default function TeamDirectory({ groups, members }: TeamDirectoryProps) {
           <h1 className="mt-6 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl">
             Equipe
           </h1>
+          <p className="mt-4 max-w-[60ch] text-lg leading-relaxed text-text">
+            Quem dá aula no Axioma cursa matemática no IMPA&nbsp;Tech. A
+            orientação é de professores do IMPA e do IMPA&nbsp;Tech. Toque em uma
+            pessoa para ver o perfil.
+          </p>
 
           {frentes.map((item) => (
             <section

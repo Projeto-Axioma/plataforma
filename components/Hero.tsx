@@ -26,9 +26,8 @@ export default function Hero({ edition }: { edition: PublicEditionView }) {
             <span aria-hidden="true" className="selo-seta">→</span>
           </Link>
 
-          <h1 className="mt-0 max-w-[7em] font-display text-[clamp(2.25rem,10vw,2.75rem)] font-semibold leading-[1.04] tracking-tight md:mt-4 md:leading-[1.02] md:text-[clamp(3.25rem,6vw,5.25rem)]">
-            Matemática universitária{" "}
-            <span className="block text-secondary">aos sábados</span>
+          <h1 className="mt-0 max-w-[7em] font-display text-[clamp(2.25rem,10vw,2.75rem)] font-semibold leading-[1.04] tracking-tight text-secondary md:mt-4 md:leading-[1.02] md:text-[clamp(3.25rem,6vw,5.25rem)]">
+            Matemática de&nbsp;alto&nbsp;nível aos&nbsp;sábados
           </h1>
 
           <p className="mt-3 max-w-[42ch] text-[1.0625rem] leading-snug lg:mt-6 lg:text-xl">

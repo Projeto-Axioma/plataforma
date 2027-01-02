@@ -21,7 +21,7 @@ Plataforma web do Projeto Axioma: site público e área logada (`/painel`) em `p
 
 ## Structure
 - `app/` — Rotas do App Router: páginas públicas (`sobre`, `catalogo`, `equipe`, `selecao`, `contato`, `privacidade`, `cadastro`, `entrar`, `recuperar-senha`, `presenca`, `postulado`), a área logada em `painel/`, `layout.tsx`, `sitemap.ts`, `robots.ts` e os tokens de tema Tailwind v4 (`globals.css`)
-- `components/` — Seções e páginas públicas (`Hero`, `About`, `Historia`, `HowItWorks`, `Eligibility`, `Selection`, `Contact`, `PrivacyNotice`, `Navbar`, `Footer`, `Friso`, `Reveal`), os painéis por módulo (`enrollment/`, `selection/`, `academic/`, `attendance/`, `activities/`, `forum/`, `blog/`, `operations/`, `team/`, `analytics/`, `painel/`) e os `*Workspace` de cada rota do painel
+- `components/` — Seções e páginas públicas (`Hero`, `About`, `Historia`, `HowItWorks`, `Eligibility`, `Selection`, `Frase`, `Contact`, `PrivacyNotice`, `Navbar`, `Footer`, `Friso`, `Reveal`), os painéis por módulo (`enrollment/`, `selection/`, `academic/`, `attendance/`, `activities/`, `forum/`, `blog/`, `operations/`, `team/`, `analytics/`, `painel/`) e os `*Workspace` de cada rota do painel
 - `config/` — Edição, mídia, equipe e navegação por perfil (`navigation.ts`); `data/` — cursos, calendário, história e contornos do mapa; `lib/` — cliente da API (`api.ts`) e utilitários; `types/index.ts` — Interfaces TypeScript compartilhadas
 - `api/` — API FastAPI (`app/api/v1`, `models`, `schemas`, `services`), migrações Alembic e testes (`tests/`)
 - `mcp/` — Servidor `axioma-mcp` (acesso só pela API, chave pessoal revogável); tem README próprio
